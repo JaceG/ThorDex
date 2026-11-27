@@ -8,7 +8,7 @@ you can catch on the route you're standing on.
 
 [![Watch the 2½-minute tour](docs/tour-preview.gif)](https://github.com/JaceG/ThorPokeMMODex/releases/download/v1.2.0/ThorPokeMMODex-tour.mp4)
 
-**[▶ Watch the full tour (2 min 36 s)](https://github.com/JaceG/ThorPokeMMODex/releases/download/v1.2.0/ThorPokeMMODex-tour.mp4)**
+**[🌐 thorpokemmodex.vercel.app](https://thorpokemmodex.vercel.app)** · **[▶ Watch the full tour (2 min 36 s)](https://github.com/JaceG/ThorPokeMMODex/releases/download/v1.2.0/ThorPokeMMODex-tour.mp4)**
 · **[⬇ Download the latest APK](https://github.com/JaceG/ThorPokeMMODex/releases/latest/download/ThorPokeMMODex.apk)**
 
 ![The app on the AYN Thor's top screen, with PokeMMO below](docs/thor.jpg)
