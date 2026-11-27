@@ -1,0 +1,225 @@
+package local.thor.mmochecklist;
+
+import android.app.Activity;
+import android.app.ActivityOptions;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.database.sqlite.SQLiteDatabase;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.display.DisplayManager;
+import android.os.Bundle;
+import android.view.Display;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+/**
+ * What the app's two windows have in common. MainActivity is the tabbed window (normally on the bottom screen);
+ * TopActivity shows a two-pane layout on the big screen. They run in one process and share the filters, the
+ * databases and the checklist through the static fields here.
+ */
+abstract class Base extends Activity {
+    static final String GAME = "eu.pokemmo.client";
+
+    static SharedPreferences prefs;
+    static SQLiteDatabase guide, save;
+    static Dex dex;
+    static final Filters filters = new Filters();
+    static MainActivity main; // the window that is alive right now, or null
+    static TopActivity top;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        if (prefs != null) return; // the other window already set things up
+        prefs = getApplicationContext().getSharedPreferences("state", MODE_PRIVATE);
+        guide = SQLiteDatabase.openDatabase(copyDb("PokeMMODb.db", "guide.db", null).getPath(), null, SQLiteDatabase.OPEN_READONLY);
+        save = getApplicationContext().openOrCreateDatabase("progress.db", MODE_PRIVATE, null);
+        save.execSQL("CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL)");
+        save.execSQL("CREATE TABLE IF NOT EXISTS done(user INTEGER, region TEXT, step INTEGER, PRIMARY KEY(user, region, step))");
+        if (prefs.contains("filters")) filters.decode(prefs.getString("filters", null));
+        else filters.season.set(prefs.getString("season", Filters.SEASONS[0]), Filters.ONLY); // a season is picked from the start
+    }
+
+    Dex dex() {
+        if (dex == null) {
+            File db = copyDb("dex.db", "dex.db", readAsset("dex.version"));
+            dex = new Dex(SQLiteDatabase.openDatabase(db.getPath(), null, SQLiteDatabase.OPEN_READONLY), getApplicationContext().getAssets());
+        }
+        return dex;
+    }
+
+    /**
+     * Copies a database out of the APK so SQLite can open it. With a version, it is copied again whenever the
+     * bundled version changes; without one it is copied once.
+     */
+    File copyDb(String asset, String name, String version) {
+        // shortcut: PokeMMODb.db has no version, so rename guide.db if that bundled data ever changes
+        File f = getDatabasePath(name);
+        String key = "version:" + name;
+        if (f.exists() && (version == null || version.equals(prefs.getString(key, null)))) return f;
+        f.getParentFile().mkdirs();
+        try (InputStream in = getAssets().open(asset); OutputStream out = new FileOutputStream(f)) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        } catch (IOException e) {
+            f.delete(); // never leave a half-copied database behind
+            throw new RuntimeException(e);
+        }
+        if (version != null) prefs.edit().putString(key, version).apply();
+        return f;
+    }
+
+    String readAsset(String name) {
+        try (InputStream in = getAssets().open(name)) {
+            byte[] buf = new byte[256];
+            int n = in.read(buf);
+            return new String(buf, 0, Math.max(n, 0), "UTF-8").trim();
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    // ---------- what each window does with a link, and with a change made in the other window ----------
+
+    /** Jump the map to one place (from a location row or a checklist heading). */
+    abstract void openOnMap(Dex.Place place);
+
+    /** Light up every place a Pokémon is found (from its entry). */
+    abstract void showMonOnMap(Dex.Mon m);
+
+    /** Open a Pokémon's entry at one place (from a list of the Pokémon there). */
+    abstract void openEntry(Dex.Mon m, String locKey);
+
+    /** Something shared changed. own is true in the window where the change was made. */
+    abstract void onShared(boolean checklist, boolean own);
+
+    /**
+     * The map asks this when a place is tapped (null when it is cleared). Return true if another pane lists that
+     * place's Pokémon, so the map doesn't need its own side panel.
+     */
+    boolean placePicked(Dex.Shape place) { return false; }
+
+    /** A screen calls this for each top bar it builds, so the top window can add its pane button. */
+    void addPaneButtons(LinearLayout bar, Object screen) { }
+
+    /** Every change to the shared filters comes through here: it is saved and both windows redraw. */
+    void filtersChanged() {
+        prefs.edit().putString("filters", filters.encode()).apply();
+        tellBoth(false);
+    }
+
+    /** A step was ticked or unticked. */
+    void checklistChanged() { tellBoth(true); }
+
+    private void tellBoth(boolean checklist) {
+        if (main != null) main.onShared(checklist, main == this);
+        if (top != null) top.onShared(checklist, top == this);
+    }
+
+    // ---------- the two screens ----------
+
+    int displayId() { return getWindowManager().getDefaultDisplay().getDisplayId(); }
+
+    /** The Thor's big (top) screen, or its small (bottom) one. -1 if there is only one screen. */
+    int screen(boolean big) {
+        Display[] all = ((DisplayManager) getSystemService(DISPLAY_SERVICE)).getDisplays();
+        if (all.length < 2) return -1;
+        Display pick = all[0];
+        for (Display d : all) if (big ? area(d) > area(pick) : area(d) < area(pick)) pick = d;
+        return pick.getDisplayId();
+    }
+
+    private static long area(Display d) {
+        // the panel's own resolution. getRealSize() answers for the window that asks: from the tabs on the top screen
+        // it made both screens look the same size, and Swap screens sent this app to the screen it was already on.
+        Display.Mode m = d.getMode();
+        return (long) m.getPhysicalWidth() * m.getPhysicalHeight();
+    }
+
+    /** Exactly what a home-screen icon sends. PokeMMO kills itself if its activity is started any other way. */
+    Intent launcherIntent(String pkg) {
+        Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+        return i == null ? null : i.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+    }
+
+    /** Brings an app (ours or the game) to the front of one screen, moving it there if it is on the other. */
+    boolean bringTo(String pkg, int display) {
+        Intent i = launcherIntent(pkg);
+        if (i == null || display < 0) return false;
+        try {
+            startActivity(i, ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle());
+            // shortcut: where the game is gets remembered, not asked for (an app can't see another app's windows);
+            // it goes stale if the game is moved by other means
+            if (pkg.equals(GAME)) prefs.edit().putBoolean("gameOnSmall", display == screen(false)).apply();
+            return true;
+        } catch (RuntimeException e) {
+            toast("Couldn't move it: " + e.getMessage());
+            return false;
+        }
+    }
+
+    // ---------- small view helpers ----------
+
+    int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    LinearLayout vbox() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l; }
+
+    LinearLayout hbox() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.HORIZONTAL); return l; }
+
+    TextView label(String s, int sp, boolean bold, int topDp) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        if (topDp > 0) t.setPadding(0, dp(topDp), 0, dp(4));
+        return t;
+    }
+
+    Button button(String s) { Button b = new Button(this); b.setText(s); b.setAllCaps(false); return b; }
+
+    /** A filter chip in one of its three states: off (outlined), show only (filled), hide (red, struck through). */
+    TextView chip(String text, int state) {
+        TextView t = label(text, 13, false, 0);
+        t.setPadding(dp(11), dp(6), dp(11), dp(6));
+        styleChip(t, state);
+        return t;
+    }
+
+    void styleChip(TextView t, int state) {
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(17));
+        g.setColor(state == Filters.ONLY ? MainActivity.ACCENT : state == Filters.HIDE ? 0x24EF5350 : 0x00000000);
+        g.setStroke(dp(1), state == Filters.ONLY ? MainActivity.ACCENT : state == Filters.HIDE ? 0xFFEF5350 : 0xFF8A8A8A);
+        t.setBackground(g);
+        t.setTextColor(state == Filters.ONLY ? MainActivity.BAR : state == Filters.HIDE ? 0xFFEF9A9A : 0xFFE6E6E6);
+        t.setTypeface(state == Filters.ONLY ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        t.setPaintFlags(state == Filters.HIDE ? t.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG : t.getPaintFlags() & ~Paint.STRIKE_THRU_TEXT_FLAG);
+    }
+
+    GradientDrawable rounded(int color, int radiusDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(radiusDp));
+        return g;
+    }
+
+    /** Marks one of a pair of buttons as the picked one. */
+    void toggle(Button b, boolean on) {
+        b.setBackgroundTintList(ColorStateList.valueOf(on ? MainActivity.ACCENT : 0xFF5A595B)); // the grey is the theme's normal button colour
+        b.setTextColor(on ? MainActivity.BAR : 0xFFFFFFFF);
+    }
+
+    void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+}

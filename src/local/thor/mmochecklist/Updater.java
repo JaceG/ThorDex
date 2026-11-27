@@ -1,0 +1,253 @@
+package local.thor.mmochecklist;
+
+import android.app.AlertDialog;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+
+/**
+ * Keeps the app up to date from its GitHub releases. When the app opens (at most every 6 hours) it reads the latest
+ * release; if that is newer than what's installed it offers it, downloads the release's APK and hands it to Android,
+ * which asks the person to confirm. Android only installs it over this app if it's signed with the same key.
+ */
+public final class Updater {
+    static final String REPO = "JaceG/ThorPokeMMODex";
+    static final String FEED = "https://api.github.com/repos/" + REPO + "/releases/latest";
+    static final String INSTALLED = "local.thor.mmochecklist.UPDATE_RESULT";
+    static final long EVERY = 6 * 60 * 60 * 1000L;
+
+    static final class Release { String tag, notes, url; long size; int code; }
+
+    final Base a;
+    boolean busy;
+    Release waiting; // offered, waiting for the person to allow installs from this app
+    static boolean listening;
+
+    Updater(Base a) { this.a = a; }
+
+    /** v1.2.3 or 1.2.3 as a number that grows with the version (10203); -1 if the tag isn't a version. */
+    public static int code(String tag) {
+        String[] p = tag.trim().replaceFirst("^[vV]", "").split("\\.");
+        if (p.length != 3) return -1;
+        try {
+            int x = Integer.parseInt(p[0]), y = Integer.parseInt(p[1]), z = Integer.parseInt(p[2]);
+            return x < 0 || y < 0 || y > 99 || z < 0 || z > 99 ? -1 : x * 10000 + y * 100 + z;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /**
+     * For testing on the device: launching the app with --es updateFeed http://127.0.0.1:PORT/latest.json reads
+     * releases from a local server instead of GitHub (an empty value goes back to GitHub). Only this device's own
+     * address is accepted; whatever it serves still has to be signed with this app's key to install.
+     */
+    void takeTestFeed(Intent i) {
+        String feed = i == null ? null : i.getStringExtra("updateFeed");
+        if (feed == null) return;
+        if (feed.isEmpty()) a.prefs.edit().remove("updateFeed").apply();
+        else if (feed.startsWith("http://127.0.0.1:") || feed.startsWith("http://localhost:")) a.prefs.edit().putString("updateFeed", feed).putLong("updateChecked", 0).apply();
+    }
+
+    int installed() {
+        try {
+            PackageInfo p = a.getPackageManager().getPackageInfo(a.getPackageName(), 0);
+            return (int) (Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : p.versionCode);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    static String installedName(Context c) {
+        try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
+    }
+
+    /** byHand: the person asked, so say so when there's nothing new or the check failed. */
+    void check(boolean byHand) {
+        long now = System.currentTimeMillis();
+        if (busy || (!byHand && now - a.prefs.getLong("updateChecked", 0) < EVERY)) return;
+        busy = true;
+        String feed = a.prefs.getString("updateFeed", FEED);
+        new Thread(() -> {
+            Release found = null;
+            String error = null;
+            try { found = latest(feed); } catch (Exception e) { error = e.getMessage(); }
+            Release r = found;
+            String err = error;
+            a.runOnUiThread(() -> {
+                busy = false;
+                if (err == null) a.prefs.edit().putLong("updateChecked", now).apply();
+                offer(r, err, byHand);
+            });
+        }).start();
+    }
+
+    static Release latest(String feed) throws IOException, org.json.JSONException {
+        HttpURLConnection c = (HttpURLConnection) new URL(feed).openConnection();
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(15000);
+        c.setRequestProperty("Accept", "application/vnd.github+json");
+        c.setRequestProperty("User-Agent", "ThorPokeMMODex-updater");
+        if (c.getResponseCode() == 404) return null; // no release published yet
+        if (c.getResponseCode() != 200) throw new IOException("GitHub answered " + c.getResponseCode());
+        JSONObject j = new JSONObject(read(c.getInputStream()));
+        Release r = new Release();
+        r.tag = j.getString("tag_name");
+        r.code = code(r.tag);
+        r.notes = j.optString("body", "").trim();
+        JSONArray assets = j.getJSONArray("assets");
+        for (int k = 0; k < assets.length(); k++) {
+            JSONObject f = assets.getJSONObject(k);
+            if (f.getString("name").endsWith(".apk")) { r.url = f.getString("browser_download_url"); r.size = f.optLong("size", 0); }
+        }
+        return r.url == null || r.code < 0 ? null : r;
+    }
+
+    void offer(Release r, String error, boolean byHand) {
+        if (a.isFinishing()) return;
+        if (error != null) { if (byHand) a.toast("Couldn't check for updates: " + error); return; }
+        if (r == null || r.code <= installed()) { if (byHand) a.toast("You have the latest version (" + installedName(a) + ")"); return; }
+        String notes = r.notes.length() > 700 ? r.notes.substring(0, 700) + "…" : r.notes;
+        new AlertDialog.Builder(a)
+                .setTitle("Version " + r.tag.replaceFirst("^[vV]", "") + " is available")
+                .setMessage((notes.isEmpty() ? "" : notes + "\n\n") + "You have " + installedName(a) + ". Your characters and ticked steps are kept.")
+                .setPositiveButton("Update", (d, w) -> install(r))
+                .setNegativeButton("Later", null)
+                .show();
+    }
+
+    /** Called when the window comes back: carries on once installs from this app have been allowed. */
+    void resume() {
+        if (waiting != null && a.getPackageManager().canRequestPackageInstalls()) {
+            Release r = waiting;
+            waiting = null;
+            install(r);
+        }
+    }
+
+    void install(Release r) {
+        if (!a.getPackageManager().canRequestPackageInstalls()) {
+            waiting = r; // Android asks once whether this app may install updates
+            a.toast("Allow installs from ThorPokeMMODex, then come back");
+            a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName())));
+            return;
+        }
+        ProgressBar bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(1000);
+        TextView status = a.label("Downloading…", 15, false, 0);
+        LinearLayout box = a.vbox();
+        box.setPadding(a.dp(20), a.dp(12), a.dp(20), a.dp(4));
+        box.addView(status);
+        box.addView(bar);
+        AlertDialog progress = new AlertDialog.Builder(a).setTitle("Updating to " + r.tag).setView(box).setCancelable(false).show();
+        File apk = new File(a.getCacheDir(), "update.apk");
+        new Thread(() -> {
+            String error = null;
+            try {
+                download(r, apk, done -> a.runOnUiThread(() -> bar.setProgress((int) (done * 1000))));
+                PackageInfo p = a.getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
+                if (p == null || !a.getPackageName().equals(p.packageName)) throw new IOException("the download isn't this app");
+                commit(apk);
+            } catch (Exception e) {
+                error = e.getMessage();
+            }
+            String err = error;
+            a.runOnUiThread(() -> {
+                progress.dismiss();
+                if (err != null) a.toast("Update failed: " + err);
+            });
+        }).start();
+    }
+
+    interface Progress { void at(double done); }
+
+    static void download(Release r, File to, Progress progress) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(r.url).openConnection(); // GitHub redirects to its file host; https to https is followed
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(30000);
+        c.setRequestProperty("User-Agent", "ThorPokeMMODex-updater");
+        if (c.getResponseCode() != 200) throw new IOException("download answered " + c.getResponseCode());
+        long total = r.size > 0 ? r.size : c.getContentLengthLong(), got = 0;
+        try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(to)) {
+            byte[] buf = new byte[65536];
+            int n, shown = -1;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                got += n;
+                int now = total > 0 ? (int) (got * 100 / total) : 0;
+                if (now != shown) { shown = now; progress.at(now / 100.0); }
+            }
+        }
+        if (r.size > 0 && got != r.size) throw new IOException("download stopped early");
+    }
+
+    /** Hands the APK to Android's installer, which shows its own confirm screen. */
+    void commit(File apk) throws IOException {
+        Context app = a.getApplicationContext();
+        if (!listening) {
+            listening = true;
+            BroadcastReceiver result = new BroadcastReceiver() {
+                @Override public void onReceive(Context c, Intent i) {
+                    int status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+                    if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                        Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT);
+                        if (confirm != null) a.startActivity(confirm);
+                    } else if (status != PackageInstaller.STATUS_SUCCESS && status != PackageInstaller.STATUS_FAILURE_ABORTED) {
+                        a.toast("Update failed: " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+                    }
+                }
+            };
+            IntentFilter f = new IntentFilter(INSTALLED);
+            if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(result, f, Context.RECEIVER_NOT_EXPORTED);
+            else app.registerReceiver(result, f);
+        }
+        PackageInstaller installer = app.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(app.getPackageName());
+        int id = installer.createSession(params);
+        try (PackageInstaller.Session s = installer.openSession(id)) {
+            try (InputStream in = new FileInputStream(apk); OutputStream out = s.openWrite("app.apk", 0, apk.length())) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                s.fsync(out);
+            }
+            Intent back = new Intent(INSTALLED).setPackage(app.getPackageName());
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0); // the installer adds its result
+            s.commit(PendingIntent.getBroadcast(app, id, back, flags).getIntentSender());
+        }
+    }
+
+    static String read(InputStream in) throws IOException {
+        try (InputStream i = in) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = i.read(buf)) > 0) out.write(buf, 0, n);
+            return out.toString("UTF-8");
+        }
+    }
+}

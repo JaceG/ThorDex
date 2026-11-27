@@ -1,0 +1,110 @@
+import local.thor.mmochecklist.Dex;
+import local.thor.mmochecklist.Filters;
+import local.thor.mmochecklist.MainActivity;
+import local.thor.mmochecklist.Updater;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/** Run by build.sh on the Mac; exits non-zero if the checklist's text/jump logic, the catch-rate maths, the filters or the game clock break. */
+public class SelfCheck {
+    static void check(boolean ok, String what) { if (!ok) throw new AssertionError(what); }
+
+    public static void main(String[] a) {
+        check(MainActivity.tidy("Go north.Talk to Elm.").equals("• Go north\n• Talk to Elm"), "splits sentences");
+        check(MainActivity.tidy("Board the S.S. ANNE").equals("• Board the S.S. ANNE"), "keeps S.S. ANNE whole");
+        check(MainActivity.tidy("trade your abra for a mr.mime by talking").contains("mr.mime"), "keeps mr.mime whole");
+
+        List<MainActivity.Row> rows = Arrays.asList(
+                new MainActivity.Row(true, -1, "PALLET TOWN"),
+                new MainActivity.Row(false, 1, "a"),
+                new MainActivity.Row(false, 2, "b"),
+                new MainActivity.Row(true, -1, "ROUTE 1"),
+                new MainActivity.Row(false, 3, "c"));
+        Set<Integer> done = new HashSet<>();
+        check(MainActivity.firstOpen(rows, done) == 0, "jumps to first heading");
+        done.add(1);
+        check(MainActivity.firstOpen(rows, done) == 2, "jumps to step 2");
+        done.add(2);
+        check(MainActivity.firstOpen(rows, done) == 3, "jumps to ROUTE 1 heading");
+        done.add(3);
+        check(MainActivity.firstOpen(rows, done) == 4, "all done -> last row");
+
+        // catch chances, checked by hand against the formula on PokeMMO Hub's pokedex page
+        check(Dex.catchChance(255, 40, true, 1, false) == 33.3, "Pidgey, Poké Ball, full HP");
+        check(Dex.catchChance(255, 40, false, 1, false) == 98.3, "Pidgey, Poké Ball, 1 HP");
+        check(Dex.catchChance(255, 40, true, 1, true) == 66.7, "Pidgey, Poké Ball, full HP, asleep");
+        check(Dex.catchChance(255, 40, false, 1, true) == 100, "Pidgey, Poké Ball, 1 HP, asleep caps at 100");
+        check(Dex.catchChance(255, 40, true, 1.5, false) == 50, "Pidgey, Great Ball, full HP");
+        check(Dex.catchChance(45, 45, true, 1, false) == 5.9, "Bulbasaur, Poké Ball, full HP");
+        check(Dex.catchChance(45, 45, false, 1, false) == 17.4, "Bulbasaur, Poké Ball, 1 HP");
+        check(Dex.percent(50).equals("50%") && Dex.percent(33.3).equals("33.3%"), "percent text");
+        check(Dex.levels(17, 17).equals("17") && Dex.levels(2, 5).equals("2-5"), "level text");
+        check(Dex.number(16).equals("#016"), "dex number text");
+        check(Dex.dexLine(10, new int[]{10, 24, 0, 0, 208}).equals("National #10 · Kanto #10 · Johto #24 · Unova #208"), "regional dex line");
+
+        check(Dex.clean("MT. MOON").equals("mt moon") && Dex.clean("Route 24").equals(Dex.clean("ROUTE 24")), "place names compare alike");
+
+        // a point inside and outside Route 1's shape on the Kanto map
+        float[] xs = {479, 478, 575, 570}, ys = {1256, 1060, 1057, 1243};
+        check(Dex.inside(xs, ys, 520, 1150), "point inside a place");
+        check(!Dex.inside(xs, ys, 600, 1150) && !Dex.inside(xs, ys, 520, 1300), "points outside a place");
+
+        // rarity words follow the percentage
+        check("Very Common".equals(Filters.rarityWord("20%")) && "Common".equals(Filters.rarityWord("15%")), "rarity bands, upper");
+        check("Uncommon".equals(Filters.rarityWord("5%")) && "Rare".equals(Filters.rarityWord("2.5%")) && "Very Rare".equals(Filters.rarityWord("1%")), "rarity bands, lower");
+        check("Lure".equals(Filters.rarityWord("Lure")) && Filters.rarityWord("--") == null, "rarity words that aren't numbers");
+
+        // the three chip states, on Pidgey at Route 1 in spring: 40% morning, 50% day, 10% night
+        Filters f = new Filters();
+        check(f.rowPasses("Grass", 0, "Spring", "40%", "50%", "10%"), "no filters: everything passes");
+        f.season.set("Winter", Filters.ONLY);
+        check(!f.rowPasses("Grass", 0, "Spring", "40%", "50%", "10%") && f.rowPasses("Grass", 0, "Any", "5%", "5%", "5%"), "show only Winter");
+        f.clear();
+        f.season.set("Spring", Filters.HIDE);
+        check(!f.rowPasses("Grass", 0, "Spring", "40%", "50%", "10%") && f.rowPasses("Grass", 0, "Summer", "40%", "50%", "10%"), "hide Spring");
+        f.clear();
+        f.method.set("Water", Filters.ONLY);
+        check(!f.rowPasses("Grass", 0, "Spring", "40%", "50%", "10%") && !f.rowPasses("Grass", 3, "Spring", "50%", "50%", "--"), "show only Water leaves out grass and hordes");
+        f.clear();
+        f.rarity.set("Common", Filters.ONLY);
+        check(f.rowPasses("Grass", 0, "Spring", "40%", "50%", "10%"), "show only Common: it is Common at night");
+        f.time.set("Night", Filters.HIDE);
+        check(!f.rowPasses("Grass", 0, "Spring", "40%", "50%", "10%"), "show only Common but hide Night: Very Common the rest of the day");
+        f.clear();
+        f.rarity.set("Very Common", Filters.HIDE);
+        check(f.rowPasses("Grass", 0, "Spring", "40%", "50%", "10%"), "hide Very Common: still shown, it is Common at night");
+        f.rarity.set("Common", Filters.HIDE);
+        check(!f.rowPasses("Grass", 0, "Spring", "40%", "50%", "10%"), "hide Very Common and Common: every rarity it has is hidden");
+        f.clear();
+        f.time.set("Night", Filters.ONLY);
+        check(!f.rowPasses("Grass", 0, "Spring", "40%", "50%", "--") && f.rowPasses("Grass", 0, "Spring", "--", "--", "35%"), "show only Night");
+        f.clear();
+        f.type.set("Bug", Filters.HIDE);
+        check(!f.monPasses("Butterfree", "Bug", "Flying") && f.monPasses("Pidgey", "Normal", "Flying"), "hide Bug hides Bug/Flying too");
+        f.type.set("Flying", Filters.ONLY);
+        check(f.monPasses("Pidgey", "Normal", "Flying") && !f.monPasses("Rattata", "Normal", null), "show only Flying");
+        f.name = "pid";
+        check(f.monPasses("Pidgey", "Normal", "Flying") && !f.monPasses("Spearow", "Normal", "Flying"), "name filter");
+        f.rarity.cycle("Rare"); f.rarity.cycle("Rare");
+        check(f.rarity.get("Rare") == Filters.HIDE, "a chip cycles off -> show only -> hide");
+        Filters g = new Filters();
+        g.decode(f.encode());
+        check(g.encode().equals(f.encode()) && g.type.get("Bug") == Filters.HIDE && g.name.equals("pid"), "filters survive saving");
+
+        // the game's clock, against three readings taken from the running game on 2026-11-26 (UTC time -> game time)
+        check(Filters.gameMinutes((16 * 3600 + 18 * 60 + 53) * 1000L) == 17 * 60 + 15, "16:18:53 UTC was 17:15 in game");
+        check(Filters.gameMinutes((16 * 3600 + 28 * 60 + 35) * 1000L) == 17 * 60 + 54, "16:28:35 UTC was 17:54 in game");
+        check(Filters.gameMinutes((17 * 3600 + 4 * 60 + 36) * 1000L) == 20 * 60 + 18, "17:04:36 UTC was 20:18 in game");
+        check(Filters.timeOfDay(20 * 60 + 18).equals("Day") && Filters.timeOfDay(21 * 60).equals("Night") && Filters.timeOfDay(4 * 60).equals("Morning"), "time-of-day bands");
+        check(Filters.seasonOf(1795651200000L).equals("Autumn"), "November 2026 was Autumn in game");
+        check(Filters.seasonOf(1799971200000L).equals("Spring"), "January is Spring");
+        // release tags as the updater compares them; build.sh derives the version code the same way
+        check(Updater.code("v1.1.0") == 10100 && Updater.code("1.2.3") == 10203 && Updater.code("V2.0.10") == 20010, "release tags");
+        check(Updater.code("v1.10.0") > Updater.code("v1.9.9") && Updater.code("v2.0.0") > Updater.code("v1.99.99"), "newer tags are bigger");
+        check(Updater.code("v1.2") == -1 && Updater.code("latest") == -1 && Updater.code("v1.100.0") == -1, "tags that aren't versions");
+        System.out.println("self-check ok");
+    }
+}

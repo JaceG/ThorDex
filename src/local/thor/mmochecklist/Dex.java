@@ -1,0 +1,343 @@
+package local.thor.mmochecklist;
+
+import android.content.res.AssetManager;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.util.LruCache;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Read-only access to dex.db and the bundled images. tools/import_data.py builds them: Pokémon, encounters and
+ * sprites from PokeMMO Hub's pokedex; maps, area shapes and markers from Team Synergy's region maps.
+ */
+public final class Dex {
+    public static final class Mon {
+        int id, catchRate, hp, sprite;
+        int[] regional = new int[5]; // number in the Kanto, Johto, Hoenn, Sinnoh and Unova dexes; 0 = not in it
+        String name, type1, type2;
+    }
+
+    /** One encounter: a Pokémon at a place by one method in one season. */
+    public static final class Row {
+        int mon, horde, min, max;
+        String region, place, method, season, morning, day, night, locKey;
+
+        String methodLabel() { return horde > 0 ? "Horde " + horde + "x" : method; }
+    }
+
+    public static final class MapInfo {
+        String id, region, name, image;
+        int width, height;
+    }
+
+    /** A shape on a map: a tappable place, or a spot that switches to another map (then target is set). */
+    public static final class Shape {
+        String id, name, kind, locKey, target;
+        float[] xs, ys;
+    }
+
+    public static final class Marker {
+        String label;
+        float x, y;
+    }
+
+    /** Somewhere the map can jump to: a place's shape, or (for towns that have no shape) a marker's spot. */
+    public static final class Place {
+        String mapId, areaId, locKey; // areaId and locKey are null for a marker
+        float x, y;
+    }
+
+    final SQLiteDatabase db;
+    final AssetManager assets;
+    final LruCache<Integer, Bitmap> sprites = new LruCache<>(160);
+    private List<Mon> all;
+    private final Map<Integer, Mon> byId = new HashMap<>();
+    private Map<Integer, List<Row>> rowsByMon;
+    private Map<String, List<Row>> rowsByPlace;
+    private List<MapInfo> maps;
+    private Map<String, Place> placeByKey, placeByName;
+
+    Dex(SQLiteDatabase db, AssetManager assets) { this.db = db; this.assets = assets; }
+
+    List<Mon> all() {
+        if (all != null) return all;
+        all = new ArrayList<>();
+        String sql = "SELECT id, name, type1, type2, catch_rate, hp, sprite, kanto_dex, johto_dex, hoenn_dex, sinnoh_dex, unova_dex"
+                + " FROM pokemon ORDER BY id";
+        try (Cursor c = db.rawQuery(sql, null)) {
+            while (c.moveToNext()) {
+                Mon m = new Mon();
+                m.id = c.getInt(0); m.name = c.getString(1); m.type1 = c.getString(2); m.type2 = c.getString(3);
+                m.catchRate = c.getInt(4); m.hp = c.getInt(5); m.sprite = c.isNull(6) ? 0 : c.getInt(6);
+                for (int r = 0; r < 5; r++) m.regional[r] = c.getInt(7 + r);
+                all.add(m);
+                byId.put(m.id, m);
+            }
+        }
+        return all;
+    }
+
+    Mon mon(int id) { all(); return byId.get(id); }
+
+    /** All 33,000-odd encounter rows, read once and kept: filtering them in memory is quicker than asking SQLite. */
+    private void loadRows() {
+        if (rowsByMon != null) return;
+        rowsByMon = new HashMap<>();
+        rowsByPlace = new HashMap<>();
+        // rowid keeps the Hub's own order (Route 2 before Route 11); regions go in game order
+        String sql = "SELECT pokemon_id, region, name_full, method, horde, min_level, max_level, season, morning, day, night, loc_key"
+                + " FROM location ORDER BY CASE region WHEN 'Kanto' THEN 0 WHEN 'Johto' THEN 1 WHEN 'Hoenn' THEN 2"
+                + " WHEN 'Sinnoh' THEN 3 ELSE 4 END, rowid";
+        try (Cursor c = db.rawQuery(sql, null)) {
+            while (c.moveToNext()) {
+                Row r = new Row();
+                r.mon = c.getInt(0); r.region = c.getString(1); r.place = c.getString(2); r.method = c.getString(3);
+                r.horde = c.getInt(4); r.min = c.getInt(5); r.max = c.getInt(6); r.season = c.getString(7);
+                r.morning = c.getString(8); r.day = c.getString(9); r.night = c.getString(10); r.locKey = c.getString(11);
+                rowsByMon.computeIfAbsent(r.mon, k -> new ArrayList<>()).add(r);
+                rowsByPlace.computeIfAbsent(r.locKey, k -> new ArrayList<>()).add(r);
+            }
+        }
+    }
+
+    static boolean passes(Filters f, Row r) { return f.rowPasses(r.method, r.horde, r.season, r.morning, r.day, r.night); }
+
+    /** Where one Pokémon is found, after the filters. */
+    List<Row> rowsFor(Mon m, Filters f) {
+        loadRows();
+        List<Row> out = new ArrayList<>();
+        List<Row> rows = rowsByMon.get(m.id);
+        if (rows != null) for (Row r : rows) if (passes(f, r)) out.add(r);
+        return out;
+    }
+
+    /** The Pokémon to list: name and type always count; rarity, method and time count once one of them is set. */
+    List<Mon> matching(Filters f) {
+        List<Mon> out = new ArrayList<>();
+        boolean byEncounter = f.encounterFiltersOn();
+        if (byEncounter) loadRows();
+        for (Mon m : all()) {
+            if (!f.monPasses(m.name, m.type1, m.type2)) continue;
+            if (byEncounter) {
+                boolean found = false;
+                List<Row> rows = rowsByMon.get(m.id);
+                if (rows != null) for (Row r : rows) if (passes(f, r)) { found = true; break; }
+                if (!found) continue;
+            }
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** The encounters at one place on the map, after the filters. */
+    List<Row> rowsAt(String locKey, Filters f) {
+        loadRows();
+        List<Row> out = new ArrayList<>();
+        List<Row> rows = locKey == null ? null : rowsByPlace.get(locKey);
+        if (rows != null) for (Row r : rows) {
+            Mon m = mon(r.mon);
+            if (m != null && f.monPasses(m.name, m.type1, m.type2) && passes(f, r)) out.add(r);
+        }
+        return out;
+    }
+
+    /** The Pokémon at one place, each once, after the filters. */
+    List<Mon> monsAt(String locKey, Filters f) {
+        List<Mon> out = new ArrayList<>();
+        for (Row r : rowsAt(locKey, f)) { Mon m = mon(r.mon); if (!out.contains(m)) out.add(m); }
+        return out;
+    }
+
+    /** Every place that has an encounter passing the filters. */
+    Set<String> placesMatching(Filters f) {
+        loadRows();
+        Set<String> out = new HashSet<>();
+        for (Map.Entry<String, List<Row>> e : rowsByPlace.entrySet()) {
+            for (Row r : e.getValue()) {
+                Mon m = mon(r.mon);
+                if (m != null && f.monPasses(m.name, m.type1, m.type2) && passes(f, r)) { out.add(e.getKey()); break; }
+            }
+        }
+        return out;
+    }
+
+    // ---------- maps ----------
+
+    private void loadPlaces() {
+        if (placeByKey != null) return;
+        placeByKey = new HashMap<>();
+        placeByName = new HashMap<>();
+        // markers first, so a place's shape wins over a marker of the same name
+        try (Cursor c = db.rawQuery("SELECT m.region, k.label, k.map_id, k.x, k.y FROM marker k JOIN map m ON m.id = k.map_id", null)) {
+            while (c.moveToNext()) {
+                Place p = new Place();
+                p.mapId = c.getString(2); p.x = c.getFloat(3); p.y = c.getFloat(4);
+                placeByName.put(c.getString(0) + "|" + clean(c.getString(1)), p);
+            }
+        }
+        try (Cursor c = db.rawQuery("SELECT id, map_id, loc_key, name_key FROM area ORDER BY rowid DESC", null)) {
+            while (c.moveToNext()) { // newest first, so the first area listed for a key is the one kept
+                Place p = new Place();
+                p.areaId = c.getString(0); p.mapId = c.getString(1); p.locKey = c.isNull(2) ? null : c.getString(2);
+                if (!c.isNull(2)) { placeByKey.put(c.getString(2), p); placeByName.put(c.getString(2), p); }
+                placeByName.put(c.getString(3), p);
+            }
+        }
+    }
+
+    /** The map place for an encounter row's location, or null if the map has no shape for it. */
+    Place placeFor(String locKey) { loadPlaces(); return locKey == null ? null : placeByKey.get(locKey); }
+
+    /** The map that has the most of these places on it, or null if no map has any. */
+    String bestMapFor(Set<String> locKeys) {
+        loadPlaces();
+        Map<String, Integer> count = new HashMap<>();
+        for (String key : locKeys) {
+            Place p = placeByKey.get(key);
+            if (p != null) count.merge(p.mapId, 1, Integer::sum);
+        }
+        String best = null;
+        for (MapInfo m : maps()) if (count.containsKey(m.id) && (best == null || count.get(m.id) > count.get(best))) best = m.id;
+        return best;
+    }
+
+    /** The map place for a name as the checklist writes it ("ROUTE 24", "PEWTER CITY"), or null. */
+    Place placeNamed(String region, String name) { loadPlaces(); return placeByName.get(region + "|" + clean(name)); }
+
+    List<MapInfo> maps() {
+        if (maps != null) return maps;
+        maps = new ArrayList<>();
+        try (Cursor c = db.rawQuery("SELECT id, region, name, image, width, height FROM map ORDER BY position", null)) {
+            while (c.moveToNext()) {
+                MapInfo m = new MapInfo();
+                m.id = c.getString(0); m.region = c.getString(1); m.name = c.getString(2); m.image = c.getString(3);
+                m.width = c.getInt(4); m.height = c.getInt(5);
+                maps.add(m);
+            }
+        }
+        return maps;
+    }
+
+    /** Tappable places first, then the spots that switch to another map. */
+    List<Shape> shapes(String mapId) {
+        List<Shape> out = new ArrayList<>();
+        try (Cursor c = db.rawQuery("SELECT id, name, kind, loc_key, points FROM area WHERE map_id=?", new String[]{mapId})) {
+            while (c.moveToNext()) {
+                Shape s = new Shape();
+                s.id = c.getString(0); s.name = c.getString(1); s.kind = c.getString(2); s.locKey = c.getString(3);
+                if (points(s, c.getString(4))) out.add(s);
+            }
+        }
+        try (Cursor c = db.rawQuery("SELECT label, target_map, points FROM switch WHERE map_id=?", new String[]{mapId})) {
+            while (c.moveToNext()) {
+                Shape s = new Shape();
+                s.name = c.getString(0); s.target = c.getString(1);
+                if (points(s, c.getString(2))) out.add(s);
+            }
+        }
+        return out;
+    }
+
+    private static boolean points(Shape s, String json) {
+        try {
+            JSONArray a = new JSONArray(json);
+            s.xs = new float[a.length()];
+            s.ys = new float[a.length()];
+            for (int i = 0; i < a.length(); i++) {
+                s.xs[i] = (float) a.getJSONArray(i).getDouble(0);
+                s.ys[i] = (float) a.getJSONArray(i).getDouble(1);
+            }
+            return a.length() >= 3;
+        } catch (JSONException e) {
+            return false; // one bad shape shouldn't take the map down
+        }
+    }
+
+    List<Marker> markers(String mapId) {
+        List<Marker> out = new ArrayList<>();
+        try (Cursor c = db.rawQuery("SELECT label, x, y FROM marker WHERE map_id=?", new String[]{mapId})) {
+            while (c.moveToNext()) {
+                Marker m = new Marker();
+                m.label = c.getString(0); m.x = c.getFloat(1); m.y = c.getFloat(2);
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
+    Bitmap mapImage(MapInfo m) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inPreferredConfig = Bitmap.Config.RGB_565; // the maps are opaque; this halves the memory of a 3076x1924 image
+        try (InputStream in = assets.open(m.image)) {
+            return BitmapFactory.decodeStream(in, null, o);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** Null when there is no sprite for this Pokémon (a few event forms). */
+    Bitmap sprite(Mon m) {
+        if (m.sprite == 0) return null;
+        Bitmap b = sprites.get(m.sprite);
+        if (b != null) return b;
+        try (InputStream in = assets.open(String.format(Locale.US, "sprites/%03d.png", m.sprite))) {
+            b = BitmapFactory.decodeStream(in);
+        } catch (IOException e) {
+            return null;
+        }
+        if (b != null) sprites.put(m.sprite, b);
+        return b;
+    }
+
+    // ---------- small pure helpers (covered by test/SelfCheck.java) ----------
+
+    /** How place names are compared: lowercase letters and digits only. Must match clean() in tools/import_data.py. */
+    public static String clean(String name) { return name.toLowerCase(Locale.US).replaceAll("[^a-z0-9]+", " ").trim(); }
+
+    /** Is the point inside the polygon? (Even-odd rule.) */
+    public static boolean inside(float[] xs, float[] ys, float x, float y) {
+        boolean in = false;
+        for (int i = 0, j = xs.length - 1; i < xs.length; j = i++) {
+            if ((ys[i] > y) != (ys[j] > y) && x < (xs[j] - xs[i]) * (y - ys[i]) / (ys[j] - ys[i]) + xs[i]) in = !in;
+        }
+        return in;
+    }
+
+    public static String levels(int min, int max) { return min == max ? String.valueOf(min) : min + "-" + max; }
+
+    /** "National #10 · Kanto #10 · Johto #24 · Unova #208", leaving out the regional dexes it isn't in. */
+    public static String dexLine(int id, int[] regional) {
+        StringBuilder b = new StringBuilder("National #").append(id);
+        for (int r = 0; r < regional.length; r++)
+            if (regional[r] != 0) b.append(" · ").append(MainActivity.REGIONS[r]).append(" #").append(regional[r]);
+        return b.toString();
+    }
+
+    public static String number(int id) { return String.format(Locale.US, "#%03d", id); }
+
+    /**
+     * Catch chance in percent, the way PokeMMO Hub's pokedex page works it out: it uses the Pokémon's base HP
+     * stat as its full health, so "1 HP" means 1 out of that number. Sleep doubles the chance.
+     */
+    public static double catchChance(int catchRate, int baseHp, boolean fullHp, double ball, boolean asleep) {
+        int hp = fullHp ? baseHp : 1;
+        double d = (3.0 * baseHp - 2.0 * hp) * catchRate * ball / (3.0 * baseHp) * (asleep ? 2 : 1);
+        return d >= 255 ? 100 : Math.round(d / 255 * 1000) / 10.0;
+    }
+
+    public static String percent(double p) { return p == Math.rint(p) ? (int) p + "%" : p + "%"; }
+}
