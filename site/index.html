@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ThorPokeMMODex: your second screen for PokeMMO</title>
+<meta name="description" content="A free story checklist, Pokédex and region maps for PokeMMO, made for the AYN Thor's two screens. Download it from GitHub.">
+<meta name="theme-color" content="#0e0d14">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ThorPokeMMODex: your second screen for PokeMMO">
+<meta property="og:description" content="Story checklist, Pokédex and region maps, made for the AYN Thor's two screens. Free and open source.">
+<meta property="og:url" content="https://thorpokemmodex.vercel.app/">
+<meta property="og:image" content="https://thorpokemmodex.vercel.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Outfit:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/glass-arc-carousel.css">
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav wrap">
+  <a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>ThorPokeMMODex</a>
+  <nav aria-label="Sections">
+    <a href="#features">Features</a>
+    <a href="#tour">Tour</a>
+    <a href="#install">Install</a>
+  </nav>
+  <a class="btn btn-ghost btn-sm" href="https://github.com/JaceG/ThorPokeMMODex">GitHub <span aria-hidden="true">↗</span></a>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <canvas class="hero-shader" aria-hidden="true"></canvas>
+    <div class="hero-inner wrap">
+      <div class="hero-copy">
+        <span class="chip">Free · Open source · Android</span>
+        <h1>Your second screen for PokeMMO.</h1>
+        <p class="lede">A story checklist, a full Pokédex and every region map, built for the AYN Thor's two screens. Keep playing on one and look things up on the other.</p>
+        <div class="ctas">
+          <a class="btn btn-primary" href="https://github.com/JaceG/ThorPokeMMODex/releases/latest">Download on GitHub</a>
+          <a class="btn btn-ghost" href="#tour"><span aria-hidden="true">▶</span> Watch the tour</a>
+        </div>
+        <p class="meta">v1.2.0 · Android 8.0+ · 44 MB · Updates itself</p>
+      </div>
+      <img class="hero-art" src="thor.jpg" width="1280" height="720" alt="The AYN Thor with ThorPokeMMODex's map on the top screen and PokeMMO on the bottom screen.">
+    </div>
+  </section>
+
+  <section class="stats wrap" aria-label="In numbers">
+    <div><strong>2,867</strong><span>story steps, 5 regions</span></div>
+    <div><strong>720</strong><span>Pokémon with sprites</span></div>
+    <div><strong>33k</strong><span>encounter rows</span></div>
+    <div><strong>2</strong><span>screens, one tap to swap</span></div>
+  </section>
+
+  <section class="section wrap center" id="tour">
+    <span class="chip">Tour</span>
+    <h2>See it in two and a half minutes.</h2>
+    <p class="sub">Every feature on the Thor, then up close.</p>
+    <div class="player">
+      <video src="media/tour.mp4" poster="thor.jpg" preload="none" playsinline aria-label="ThorPokeMMODex tour, 2 minutes 36 seconds, no sound"></video>
+      <button class="play" type="button" aria-label="Play the tour"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a.6.6 0 0 0 .9.5l10.4-6.5a.6.6 0 0 0 0-1L8.9 5a.6.6 0 0 0-.9.5Z"/></svg></button>
+    </div>
+  </section>
+
+  <section class="section wrap" id="features">
+    <div class="center">
+      <span class="chip">Features</span>
+      <h2>Everything you'd tab out for.</h2>
+      <p class="sub">No more alt-tabbing to wikis and maps mid-route.</p>
+    </div>
+
+    <article class="feature">
+      <div class="feature-copy">
+        <p class="eyebrow">01 · Story checklist</p>
+        <h3>Never lose your place in the story.</h3>
+        <p>The whole storyline for Kanto, Johto, Hoenn, Sinnoh and Unova, split under place headings. Tick steps as you go; each character keeps its own progress.</p>
+        <ul><li>Next step jumps to where you are</li><li>Tap a heading to open it on the map</li></ul>
+      </div>
+      <img class="shot" src="shots/checklist.jpg" width="1280" height="646" loading="lazy" alt="The story checklist with ticked steps under Route 9.">
+    </article>
+
+    <article class="feature flip">
+      <div class="feature-copy">
+        <p class="eyebrow">02 · Pokédex</p>
+        <h3>Where it lives, and how to catch it.</h3>
+        <p>720 Pokémon with sprites, types and every regional dex number. Each entry lists where it's found, at what level, in which season, and its odds by morning, day and night.</p>
+        <ul><li>Catch odds for every ball</li><li>List or swipe-through carousel</li></ul>
+      </div>
+      <div class="stack">
+        <img class="shot" src="shots/entry-locations.jpg" width="1280" height="646" loading="lazy" alt="Squirtle's entry listing where it is found.">
+        <img class="shot" src="shots/entry-catch.jpg" width="1280" height="646" loading="lazy" alt="Squirtle's catch odds for every ball.">
+      </div>
+    </article>
+
+    <article class="feature">
+      <div class="feature-copy">
+        <p class="eyebrow">03 · Region maps</p>
+        <h3>Tap a route. See what lives there.</h3>
+        <p>Every region with its caves and islands. Tap any place for its encounters and odds, or light up everywhere one Pokémon can be found.</p>
+        <ul><li>Show on map from any entry</li><li>City and landmark markers</li></ul>
+      </div>
+      <img class="shot" src="shots/show-on-map.jpg" width="1280" height="646" loading="lazy" alt="The Kanto map with Route 12's Pokémon and their odds listed beside it.">
+    </article>
+
+    <article class="feature flip">
+      <div class="feature-copy">
+        <p class="eyebrow">04 · Filters</p>
+        <h3>Show only what you want. Hide what you don't.</h3>
+        <p>One set of filters for the Pokédex and the map: type, rarity, method, time of day and season. Tap a chip once to show only that, twice to hide it.</p>
+        <ul><li>Now sets the game's time and season</li><li>Shared by the list and the map</li></ul>
+      </div>
+      <img class="shot" src="shots/filters.jpg" width="1280" height="646" loading="lazy" alt="The filters screen, with Morning shown only and three seasons hidden.">
+    </article>
+
+    <article class="feature">
+      <div class="feature-copy">
+        <p class="eyebrow">05 · Both screens</p>
+        <h3>Built for the Thor's two screens.</h3>
+        <p>Open a layout on the big screen and the game moves to the small one. Four layouts: Hunt, Story, Browse and Compare. Swap screens trades them in one tap.</p>
+        <ul><li>The Thor's buttons drive the panes</li><li>Your progress follows you across screens</li></ul>
+      </div>
+      <div class="grid4">
+        <img class="shot" src="shots/hunt.jpg" width="1280" height="720" loading="lazy" alt="Hunt: the map beside a route's Pokémon.">
+        <img class="shot" src="shots/story.jpg" width="1280" height="720" loading="lazy" alt="Story: the checklist beside the Pokémon at your next step.">
+        <img class="shot" src="shots/browse.jpg" width="1280" height="720" loading="lazy" alt="Browse: the Pokédex list beside an entry.">
+        <img class="shot" src="shots/compare.jpg" width="1280" height="720" loading="lazy" alt="Compare: catch rates beside locations.">
+      </div>
+    </article>
+  </section>
+
+  <section class="section center" id="gallery">
+    <span class="chip">A closer look</span>
+    <h2>Every screen, full size.</h2>
+    <div class="gallery"></div>
+  </section>
+
+  <section class="section wrap center" id="install">
+    <span class="chip">Install</span>
+    <h2>Three steps, then it keeps itself up to date.</h2>
+    <ol class="steps">
+      <li><span class="num">1</span><h3>Download the APK</h3><p>Open the latest release on GitHub from your Thor or Android device and download ThorPokeMMODex.apk.</p></li>
+      <li><span class="num">2</span><h3>Open it to install</h3><p>Android asks once whether your browser may install apps. Allow it and tap Install.</p></li>
+      <li><span class="num">3</span><h3>Updates come to you</h3><p>When a new version is out, the app offers it with what's new. Your characters and ticks are kept.</p></li>
+    </ol>
+  </section>
+
+  <section class="section wrap center" id="download">
+    <div class="download-card bgl-card">
+      <span class="bgl-lamp" aria-hidden="true"><span class="bgl-wash"></span><span class="bgl-bloom"><i class="bgl-bloom-ring"></i></span><span class="bgl-rim"></span></span>
+      <div class="download-inner">
+        <span class="chip">Free · No ads · Open source</span>
+        <h2>Get ThorPokeMMODex</h2>
+        <p class="sub">Download it from GitHub, where every version and the source code live.</p>
+        <div class="ctas center-row">
+          <a class="btn btn-primary" href="https://github.com/JaceG/ThorPokeMMODex/releases/latest">Download v1.2.0 on GitHub</a>
+          <a class="btn btn-ghost" href="https://github.com/JaceG/ThorPokeMMODex">View the source</a>
+        </div>
+        <p class="meta">Android 8.0 or newer · made for the AYN Thor · tested on the Thor only</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer wrap">
+  <div class="footer-top">
+    <span class="brand"><span class="mark" aria-hidden="true"></span>ThorPokeMMODex</span>
+    <nav aria-label="Project">
+      <a href="https://github.com/JaceG/ThorPokeMMODex">GitHub</a>
+      <a href="https://github.com/JaceG/ThorPokeMMODex/releases">Releases</a>
+      <a href="https://github.com/JaceG/ThorPokeMMODex/blob/main/LICENSE">MIT License</a>
+    </nav>
+  </div>
+  <p>Story steps from MightyBoxer's PokeMMO storyline guide, via BirdKeeperSneg's Story Progress Tracker. Pokédex data and sprites from <a href="https://pokemmohub.com">PokeMMO Hub</a>. Region maps from <a href="https://synergymmo.com/region-maps/">Team Synergy</a>. Used with their permission.</p>
+  <p>A fan project, not affiliated with PokeMMO, Nintendo, Game Freak, Creatures or The Pokémon Company. Pokémon names and art belong to their owners.</p>
+</footer>
+</body>
+</html>
