@@ -111,6 +111,7 @@ public class MainActivity extends Base {
         updater.check(false);
         AddGuides.takeTestFeed(getIntent());
         if (state == null) AddGuides.offerOnce(this);
+        if (AddGuides.testInstall != null) new AddGuides(this, false);
     }
 
     @Override
@@ -118,6 +119,7 @@ public class MainActivity extends Base {
         super.onNewIntent(i);
         if (updater != null) updater.takeTestFeed(i);
         AddGuides.takeTestFeed(i);
+        if (AddGuides.testInstall != null) new AddGuides(this, false);
     }
 
     @Override protected void onResume() { super.onResume(); resumed = true; if (updater != null) updater.resume(); }

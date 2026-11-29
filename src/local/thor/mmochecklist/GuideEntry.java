@@ -99,15 +99,33 @@ final class GuideEntry {
         if (!in.optString("co").isEmpty()) fact(facts, "Body color", in.optString("co"));
         fact(facts, "Catch rate", m.catchRate > 0 ? String.valueOf(m.catchRate) : "—");
         col.addView(facts);
+        if (in.optInt("bs") == 1) col.addView(dim(a.label("Pokédex text, height and weight are the base form's.", 13, false, 6)));
 
         // ---- base stats, EV yield, abilities ----
         if (m.stats != null) {
             col.addView(title("BASE STATS"));
-            for (int i = 0; i < m.stats.length && i < STAT_NAMES.length; i++) col.addView(statBar(STAT_NAMES[i], m.stats[i]));
+            JSONArray st = in.optJSONArray("st"); // the original game's stats: the guide marks what this hack changed
+            int[] was = new int[m.stats.length];
+            boolean changed = false, ups = false, downs = false;
+            for (int i = 0; i < was.length; i++) {
+                was[i] = st != null && i < st.length() ? st.optInt(i, m.stats[i]) : m.stats[i];
+                changed |= was[i] != m.stats[i]; ups |= m.stats[i] > was[i]; downs |= m.stats[i] < was[i];
+            }
+            int wasTotal = 0;
+            for (int i = 0; i < m.stats.length && i < STAT_NAMES.length; i++) {
+                col.addView(statBar(STAT_NAMES[i], m.stats[i], was[i]));
+                wasTotal += was[i];
+            }
             LinearLayout total = a.hbox();
             total.addView(a.label("Total", 15, true, 0), new LinearLayout.LayoutParams(a.dp(80), WRAP));
-            total.addView(a.label(String.valueOf(m.total()), 15, true, 0));
+            total.addView(a.label(String.valueOf(m.total()), 15, true, 0), new LinearLayout.LayoutParams(0, WRAP, 1));
+            total.addView(delta(m.total() - wasTotal));
             col.addView(total);
+            if (changed) {
+                TextView note = a.label((ups ? "▲ " : "") + (downs ? "▼ " : "") + "Changed for this hack", 13, false, 4);
+                note.setTextColor(ups && !downs ? UP : downs && !ups ? DOWN : DexScreen.WHITE);
+                col.addView(dim(note));
+            }
         }
         String ev = evText(m.ev);
         if (!ev.isEmpty()) {
@@ -152,6 +170,21 @@ final class GuideEntry {
         if (in.has("gr")) pair(col, "Growth rate", in.optString("gr"));
         if (in.has("fr")) pair(col, "Base friendship", String.valueOf(in.optInt("fr")));
         if (in.has("ex")) pair(col, "Base exp", String.valueOf(in.optInt("ex")));
+        JSONArray held = in.optJSONArray("hi"); // [item, percent, note]
+        for (int i = 0; held != null && i < held.length(); i++) {
+            JSONArray h = held.optJSONArray(i);
+            if (h == null) continue;
+            String note = h.optString(2);
+            pair(col, i == 0 ? "Wild held item" : "", h.optString(0) + " · " + h.optInt(1) + "%" + (note.isEmpty() ? "" : "\n" + note));
+            Dex.Item item = null;
+            for (Dex.Item it : dex.items()) if (it.name.equals(h.optString(0))) item = it;
+            Dex.Item open = item;
+            if (open != null) {
+                View row = col.getChildAt(col.getChildCount() - 1);
+                ((TextView) ((LinearLayout) row).getChildAt(1)).setTextColor(MainActivity.ACCENT);
+                row.setOnClickListener(v -> ItemsScreen.show(a, dex, open));
+            }
+        }
 
         // ---- evolution ----
         List<Dex.Evo> chain = chain(m);
@@ -288,7 +321,19 @@ final class GuideEntry {
         return box;
     }
 
-    View statBar(String label, int value) {
+    static final int UP = 0xFF66BB6A, DOWN = 0xFFEF5350;
+
+    /** "+10" in green or "−5" in red; empty when unchanged. */
+    TextView delta(int d) {
+        TextView t = a.label(d == 0 ? "" : (d > 0 ? "+" : "−") + Math.abs(d), 14, true, 0);
+        t.setTextColor(d > 0 ? UP : DOWN);
+        t.setGravity(Gravity.END);
+        t.setMinWidth(a.dp(44));
+        return t;
+    }
+
+    /** A stat bar; what this hack added shows green past the original value, what it took away red. */
+    View statBar(String label, int value, int was) {
         LinearLayout row = a.hbox();
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, a.dp(2), 0, a.dp(2));
@@ -301,10 +346,17 @@ final class GuideEntry {
         View fill = new View(a);
         fill.setBackground(a.rounded(MainActivity.ACCENT, 4));
         LinearLayout bar = a.hbox(); // the fill's share of the track is the stat out of 255
-        bar.addView(fill, new LinearLayout.LayoutParams(0, MATCH, Math.max(1, value)));
-        bar.addView(new View(a), new LinearLayout.LayoutParams(0, MATCH, Math.max(0, 255 - value)));
+        int base = Math.min(value, was), d = value - was;
+        bar.addView(fill, new LinearLayout.LayoutParams(0, MATCH, Math.max(1, base)));
+        if (d != 0) {
+            View change = new View(a);
+            change.setBackgroundColor(d > 0 ? UP : DOWN);
+            bar.addView(change, new LinearLayout.LayoutParams(0, MATCH, Math.abs(d)));
+        }
+        bar.addView(new View(a), new LinearLayout.LayoutParams(0, MATCH, Math.max(0, 255 - Math.max(value, was))));
         track.addView(bar, new FrameLayout.LayoutParams(MATCH, MATCH));
         row.addView(track, new LinearLayout.LayoutParams(0, a.dp(10), 1));
+        row.addView(delta(d));
         return row;
     }
 

@@ -120,6 +120,17 @@ final class ItemsScreen {
         box.setPadding(a.dp(20), a.dp(12), a.dp(20), a.dp(4));
         box.addView(a.label(it.description == null ? "" : it.description, 15, false, 0));
         if (it.price > 0) box.addView(GuideEntry.dimmed(a.label("Price ¥" + String.format(Locale.US, "%,d", it.price), 14, false, 8)));
+        Dex.Move mv = it.move == null ? null : dex.move(it.move);
+        if (mv != null) { // a TM or HM: the move it teaches, as the guide's item page shows it
+            TextView head = a.label("MOVE TAUGHT", 14, true, 12);
+            head.setTextColor(MainActivity.ACCENT);
+            box.addView(head);
+            TextView name = a.label(mv.name + "  ·  " + GuideEntry.cap(mv.type) + " · " + GuideEntry.kind(mv.kind), 15, true, 0);
+            name.setTextColor(MainActivity.ACCENT);
+            name.setOnClickListener(v -> GuideEntry.showMove(a, mv));
+            box.addView(name);
+            box.addView(GuideEntry.dimmed(a.label("Power " + mv.power + " · Accuracy " + mv.accuracy + " · PP " + mv.pp, 14, false, 0)));
+        }
         TextView where = a.label("WHERE TO FIND IT", 14, true, 12);
         where.setTextColor(MainActivity.ACCENT);
         box.addView(where);

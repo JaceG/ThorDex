@@ -30,6 +30,7 @@ import java.util.Locale;
 final class InfoScreen {
     static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
     static final int CARD_DP = 200; // a tutor card's width
+    static final int SMALL_DP = 360; // a written page's short cards, three across on the big screen
 
     final Base a;
     final Dex dex;
@@ -52,7 +53,7 @@ final class InfoScreen {
         bar.setPadding(a.dp(16), a.dp(6), a.dp(8), a.dp(6));
         bar.setBackgroundColor(MainActivity.BAR);
         search = new EditText(a);
-        search.setHint("Search tutors, moves, abilities, items");
+        search.setHint(info.has("doc") ? "Search the guide's info" : "Search tutors, moves, abilities, items");
         search.setSingleLine();
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         // landscape keyboards otherwise go full-screen and hide the app
@@ -229,8 +230,146 @@ final class InfoScreen {
             }
         }
 
+        // ---- a guide whose Info is a written page (RiverTeal): its sections and cards, in its order ----
+        JSONArray doc = info.optJSONArray("doc");
+        for (int i = 0; doc != null && i < doc.length(); i++) matches += docSection(doc.optJSONObject(i), words);
+
         count.setText(words[0].isEmpty() ? "" : matches + (matches == 1 ? " match" : " matches"));
         if (!words[0].isEmpty() && matches == 0) body.addView(GuideEntry.dimmed(a.label("Nothing matches your search.", 15, false, 16)));
+    }
+
+    // ---------- a written Info page ----------
+
+    boolean spoilersShown; // a spoiler section stays folded until it is tapped open, as on the guide's page
+
+    /** One section of a written Info page: its cards side by side when they are all short, else one under another. */
+    int docSection(JSONObject sec, String[] words) {
+        JSONArray cards = sec.optJSONArray("cards");
+        List<JSONObject> shown = new ArrayList<>();
+        boolean small = true;
+        for (int i = 0; cards != null && i < cards.length(); i++) {
+            JSONObject c = cards.optJSONObject(i);
+            String text = c.toString();
+            if (!matches(text.replaceAll("\"img\":\"[^\"]*\"", ""), words)) continue;
+            shown.add(c);
+            small &= text.length() < 900 && !text.contains("\"img\"") && !text.contains("\"table\"");
+        }
+        if (shown.isEmpty() && !words[0].isEmpty()) return 0;
+        section(sec.optString("title"), sec.optBoolean("spoiler") ? "spoilers" : "");
+        if (sec.optBoolean("spoiler") && !spoilersShown && words[0].isEmpty()) {
+            Button open = a.button("⚠ Contains spoilers — tap to reveal");
+            open.setOnClickListener(v -> { spoilersShown = true; refresh(); });
+            body.addView(open);
+            return 0;
+        }
+        ViewGroup into = small ? new FiltersScreen.Flow(a, a.dp(8)) : body;
+        for (JSONObject c : shown) {
+            View card = docCard(c, small);
+            if (!small) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
+                lp.bottomMargin = a.dp(8);
+                into.addView(card, lp);
+            } else into.addView(card);
+        }
+        if (small) body.addView(into);
+        return shown.size();
+    }
+
+    View docCard(JSONObject c, boolean small) {
+        LinearLayout card = a.vbox();
+        card.setBackground(a.rounded(DexScreen.TILE, 6));
+        card.setPadding(a.dp(14), a.dp(10), a.dp(14), a.dp(10));
+        if (!c.optString("title").isEmpty()) {
+            TextView t = a.label(c.optString("title"), 17, true, 0);
+            t.setTextColor(DexScreen.WHITE);
+            card.addView(t);
+        }
+        if (!c.optString("sub").isEmpty()) {
+            TextView t = a.label(c.optString("sub"), 14, true, 2);
+            t.setTextColor(MainActivity.ACCENT);
+            card.addView(t);
+        }
+        JSONArray blocks = c.optJSONArray("blocks");
+        for (int i = 0; blocks != null && i < blocks.length(); i++) {
+            JSONObject b = blocks.optJSONObject(i);
+            if (b.has("img")) docImage(card, b); // before "h": a picture's "h" is its height
+            else if (b.has("p")) card.addView(a.label(b.optString("p"), 15, false, 6));
+            else if (b.has("h")) {
+                TextView h = a.label(b.optString("h"), 15, true, 10);
+                h.setTextColor(MainActivity.ACCENT);
+                card.addView(h);
+            } else if (b.has("ul")) {
+                JSONArray ul = b.optJSONArray("ul");
+                // a long index (the map's numbered places) flows in columns; a list of points reads down
+                ViewGroup list = b.optBoolean("ix") ? new FiltersScreen.Flow(a, 0) : card;
+                for (int k = 0; k < ul.length(); k++) {
+                    TextView t = a.label((b.optBoolean("ix") ? "" : "•  ") + ul.optString(k), 15, false, 0);
+                    t.setPadding(0, a.dp(3), a.dp(12), a.dp(3));
+                    if (b.optBoolean("ix")) t.setWidth(a.dp(260));
+                    list.addView(t);
+                }
+                if (list != card) card.addView(list);
+            } else if (b.has("table")) docTable(card, b);
+        }
+        if (small) { // cards side by side are all one width, their text wrapping inside it, like the guide's grid
+            card.setMinimumWidth(a.dp(SMALL_DP));
+            for (int i = 0; i < card.getChildCount(); i++)
+                if (card.getChildAt(i) instanceof TextView) ((TextView) card.getChildAt(i)).setMaxWidth(a.dp(SMALL_DP - 28));
+        }
+        return card;
+    }
+
+    void docTable(LinearLayout card, JSONObject b) {
+        JSONArray head = b.optJSONArray("head"), rows = b.optJSONArray("table");
+        int cols = head != null && head.length() > 0 ? head.length() : rows.length() > 0 ? rows.optJSONArray(0).length() : 1;
+        float[] w = new float[cols];
+        java.util.Arrays.fill(w, 1f);
+        if (head != null && head.length() > 0) {
+            String[] h = new String[cols];
+            for (int i = 0; i < cols; i++) h[i] = head.optString(i);
+            card.addView(head(w, h));
+        }
+        for (int r = 0; r < rows.length(); r++) {
+            JSONArray row = rows.optJSONArray(r);
+            LinearLayout line = a.hbox();
+            line.setPadding(a.dp(12), a.dp(6), a.dp(12), a.dp(6));
+            line.setBackground(new DexScreen.RowRule(a.dp(12), a.dp(1)));
+            for (int i = 0; i < cols; i++) {
+                Object cell = i < row.length() ? row.opt(i) : "";
+                TextView t;
+                if (cell instanceof JSONObject) { // a move the guide links: it opens what the move does
+                    JSONObject o = (JSONObject) cell;
+                    Dex.Move mv = dex.move(o.optString("move"));
+                    t = a.label(o.optString("t"), 15, true, 0);
+                    if (mv != null) { colorType(t, mv.type); t.setOnClickListener(v -> GuideEntry.showMove(a, mv)); }
+                } else t = a.label(String.valueOf(cell), 15, i == 0, 0);
+                t.setPadding(0, 0, a.dp(8), 0);
+                line.addView(t, new LinearLayout.LayoutParams(0, WRAP, w[i]));
+            }
+            card.addView(line);
+        }
+    }
+
+    /** A picture from the page, as wide as the card allows; big ones are decoded at a size the screen can show. */
+    void docImage(LinearLayout card, JSONObject b) {
+        int w = b.optInt("w"), h = b.optInt("h");
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+        o.inSampleSize = 1;
+        while (w / (o.inSampleSize * 2) >= 1000) o.inSampleSize *= 2;
+        try (java.io.InputStream in = dex.assets.open(b.optString("img"))) {
+            android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeStream(in, null, o);
+            if (bm == null) return;
+            ImageView img = new ImageView(a);
+            img.setImageBitmap(bm);
+            img.setAdjustViewBounds(true);
+            img.setScaleType(ImageView.ScaleType.FIT_START);
+            img.setPadding(0, a.dp(8), 0, a.dp(4));
+            int maxW = Math.min(a.dp(w < 100 ? w * 2 : 900), a.getResources().getDisplayMetrics().widthPixels);
+            img.setMaxWidth(maxW);
+            card.addView(img, new LinearLayout.LayoutParams(WRAP, WRAP));
+        } catch (java.io.IOException e) {
+            // a picture that didn't come with the pack: leave it out
+        }
     }
 
     // ---------- pieces ----------

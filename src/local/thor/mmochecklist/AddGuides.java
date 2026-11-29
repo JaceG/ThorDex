@@ -34,10 +34,17 @@ final class AddGuides {
     /** For testing: --es packsFeed http://127.0.0.1:PORT/packs.json (an empty value goes back to GitHub). */
     static void takeTestFeed(Intent i) {
         String feed = i == null ? null : i.getStringExtra("packsFeed");
-        if (feed == null) return;
-        if (feed.isEmpty()) Base.prefs.edit().remove("packsFeed").apply();
-        else if (feed.startsWith("http://127.0.0.1:") || feed.startsWith("http://localhost:")) Base.prefs.edit().putString("packsFeed", feed).apply();
+        if (feed != null) {
+            if (feed.isEmpty()) Base.prefs.edit().remove("packsFeed").apply();
+            else if (feed.startsWith("http://127.0.0.1:") || feed.startsWith("http://localhost:")) Base.prefs.edit().putString("packsFeed", feed).apply();
+        }
+        // --es testInstall <id>: install (or reinstall) that guide from the local feed and open it; never from GitHub
+        String id = i == null ? null : i.getStringExtra("testInstall");
+        if (i != null) i.removeExtra("testInstall"); // once: reopening the guide recreates the window with this intent
+        testInstall = id != null && !Packs.feed().equals(Packs.FEED) ? id : null;
     }
+
+    static String testInstall;
 
     /** First launch: offer the guides once, however the sheet is closed. */
     static void offerOnce(MainActivity a) {
@@ -107,7 +114,8 @@ final class AddGuides {
             CheckBox box = new CheckBox(a);
             box.setText(p.name);
             box.setTextSize(16);
-            box.setEnabled(have == null || have.version < p.version);
+            box.setEnabled(have == null || have.version < p.version || p.id.equals(testInstall));
+            if (p.id.equals(testInstall)) box.setChecked(true);
             box.setOnCheckedChangeListener((b, on) -> canInstall(anyTicked()));
             LinearLayout row = a.hbox();
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -119,6 +127,7 @@ final class AddGuides {
         }
         status.setText(packs.isEmpty() ? "No guides to add yet." : "");
         status.setVisibility(packs.isEmpty() ? View.VISIBLE : View.GONE);
+        if (testInstall != null && anyTicked()) installTicked();
     }
 
     /** Disabled, the accent fill would still look pressable, so it fades too. */
@@ -168,7 +177,8 @@ final class AddGuides {
         status.setText((ok > 0 ? ok + (ok == 1 ? " guide" : " guides") + " installed. Switch games in Options → Game." : "")
                 + (failed.isEmpty() ? "" : (ok > 0 ? "\n" : "") + "Couldn't install " + String.join("; ", failed)));
         // a guide that was open when it was updated reopens on its new files
-        for (Packs.Pack p : todo) if (p.id.equals(Base.game.id) && !failedIds.contains(p.id)) {
+        for (Packs.Pack p : todo) if ((p.id.equals(Base.game.id) || p.id.equals(testInstall)) && !failedIds.contains(p.id)) {
+            testInstall = null;
             dialog.dismiss();
             a.switchGame(Game.find(Game.installed(a.getFilesDir()), p.id));
             return;

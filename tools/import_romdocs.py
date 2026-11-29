@@ -21,11 +21,13 @@ and running this again only offers installed copies an update when the guide or 
 """
 import base64, json, os, re, shutil, sqlite3, struct, sys, zlib
 
+import info_doc
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "data-src", "romdocs")
 OUT = os.path.join(ROOT, "data-src", "packs")
 APP_DB = os.path.join(ROOT, "assets", "dex.db")  # its schema is the layout the app reads
-FORMAT = 5  # bump when this script's output changes, so every pack gets a new version
+FORMAT = 6  # bump when this script's output changes, so every pack gets a new version
 CREDIT = "Encounters, Pokédex data and sprites from ROMDocs by veturian (veturian.github.io/pokemon), used as published there."
 PARTS = ["Morning", "Day", "Night"]
 KIND = {"land": "Land route", "water": "Sea route", "city": "City / Town", "cave": "Cave / Dungeon"}  # the guide's own labels
@@ -33,7 +35,7 @@ KIND = {"land": "Land route", "water": "Sea route", "city": "City / Town", "cave
 GUIDE = {
     "crystal-inheritance": {"filters": ["method", "time", "type", "ev"]},  # its encounters differ by Morning/Day/Night
 }
-DEFAULT = {"filters": ["method", "type", "ev"]}  # the filters ROMDocs' guides have
+DEFAULT = {"filters": ["method", "time", "type", "ev"]}  # time only shows for a guide that has times of day  # the filters ROMDocs' guides have
 TYPE_ORDER = ["normal", "fire", "water", "grass", "electric", "ice", "fighting", "poison", "ground", "flying", "psychic",
               "bug", "rock", "ghost", "dragon", "dark", "steel", "fairy"]
 
@@ -307,7 +309,7 @@ def import_guide(slug, names, ver=""):
         CREATE TABLE evolution(from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, how TEXT, mega INTEGER NOT NULL);
         CREATE TABLE item_category(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
         CREATE TABLE item(id INTEGER PRIMARY KEY, name TEXT NOT NULL, category INTEGER, description TEXT, icon INTEGER,
-            price INTEGER, places TEXT, key TEXT);
+            price INTEGER, places TEXT, key TEXT, move TEXT);
     """)
 
     def sprite_files(i, s):
@@ -327,7 +329,7 @@ def import_guide(slug, names, ver=""):
             sprite_files(i, SPR[e["k"]])
             sprite = i
         info = {k: e[k] for k in ("cat", "tx", "h", "w", "s", "ev", "ab", "g", "eg", "cy", "fr", "ex", "gr", "co",
-                                   "lv", "tm", "tu", "eggm", "nl", "nt", "nu", "ne", "mg", "tg", "rn") if k in e}
+                                   "lv", "tm", "tu", "eggm", "nl", "nt", "nu", "ne", "mg", "tg", "rn", "st", "hi", "bs") if k in e}
         db.execute("INSERT INTO pokemon(id, name, type1, type2, catch_rate, hp, sprite, kanto_dex, johto_dex, hoenn_dex,"
                    " sinnoh_dex, unova_dex, egg_groups, held_items, num, info, ev, stats, abilities)"
                    " VALUES (?,?,?,?,?,?,?,0,0,0,0,0,?,NULL,?,?,?,?,?)",
@@ -361,8 +363,8 @@ def import_guide(slug, names, ver=""):
                 icon = None
             # places: [area, how in the guide's words (Ground item, Shop...), note]
             places = [[l[0], how.get(l[2], l[2]), l[3] if len(l) > 3 else ""] for l in it.get("loc") or []]
-            db.execute("INSERT INTO item VALUES (?,?,?,?,?,?,?,?)", (n, it["n"], it.get("c"), it.get("d"), icon, it.get("pr"),
-                       json.dumps(places, ensure_ascii=False), it.get("k")))
+            db.execute("INSERT INTO item VALUES (?,?,?,?,?,?,?,?,?)", (n, it["n"], it.get("c"), it.get("d"), icon, it.get("pr"),
+                       json.dumps(places, ensure_ascii=False), it.get("k"), it.get("mv")))  # mv: the move a TM teaches
 
     unknown, stubs = set(), set()
     rows = 0
@@ -418,10 +420,11 @@ def import_guide(slug, names, ver=""):
     # shortcut: two ROMDocs updates on the same day give the same version; bump FORMAT to force a new one
     version = int(max(dates, default="2026-01-01").replace("-", "")) * 100 + FORMAT
     guide = GUIDE.get(slug, DEFAULT)
-    info = const("INFO")
-    if isinstance(info, dict):
+    info = const("INFO") or info_doc.build(html, dest)  # Info as data (Gen 3 Evolved) or as a written page (RiverTeal)
+    if isinstance(info, dict) and "TUT" in info:
         # a tutor's place links to its area in Wild Encounters: the guide gives the area's index, the app goes by name
         info["TUT"] = [[loc, DATA[i]["name"] if 0 <= i < len(DATA) else None, ms] for loc, i, ms in info.get("TUT", [])]
+    if isinstance(info, dict):
         json.dump(info, open(os.path.join(dest, "info.json"), "w"), ensure_ascii=False)
     atlas = import_atlas(html, dest, DATA, items)
     tabs = ["dex"] + (["wild"] if rows else []) + (["items"] if items else []) + (["info"] if isinstance(info, dict) else []) \

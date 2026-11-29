@@ -51,7 +51,7 @@ public final class Dex {
     /** A guide's evolution step: how is its words ("Lv. 18", "Use Odd Souvenir"). */
     public static final class Evo { int from, to; String how; boolean mega; }
 
-    public static final class Item { int id, category, icon, price; String name, description, places, key; }
+    public static final class Item { int id, category, icon, price; String name, description, places, key, move; }
 
     public static final class MapInfo {
         String id, region, name, image;
@@ -191,12 +191,13 @@ public final class Dex {
     List<Item> items() {
         List<Item> out = new ArrayList<>();
         String key = hasColumn("item", "key") ? "key" : "NULL"; // packs from before item keys
-        try (Cursor c = db.rawQuery("SELECT id, name, category, description, icon, price, places, " + key + " FROM item ORDER BY id", null)) {
+        String move = hasColumn("item", "move") ? "move" : "NULL"; // and before a TM's move
+        try (Cursor c = db.rawQuery("SELECT id, name, category, description, icon, price, places, " + key + ", " + move + " FROM item ORDER BY id", null)) {
             while (c.moveToNext()) {
                 Item it = new Item();
                 it.id = c.getInt(0); it.name = c.getString(1); it.category = c.getInt(2); it.description = c.getString(3);
                 it.icon = c.isNull(4) ? -1 : c.getInt(4); it.price = c.isNull(5) ? 0 : c.getInt(5); it.places = c.getString(6);
-                it.key = c.getString(7);
+                it.key = c.getString(7); it.move = c.getString(8);
                 out.add(it);
             }
         }
