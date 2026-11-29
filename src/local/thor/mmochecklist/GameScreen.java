@@ -26,7 +26,9 @@ final class GameScreen {
     /** The intent that brings an emulator's running game forward, or null to use its launcher entry. */
     static Intent forApp(Context c, String pkg) {
         ComponentName screen = hasUsageAccess(c) ? lastOpen(c, pkg) : null;
-        if (screen == null) screen = opensGames(c, pkg);
+        String how = "usage access";
+        if (screen == null) { screen = opensGames(c, pkg); how = "the emulator's game-file screen"; }
+        android.util.Log.i("ThorDex", "Swap screens: " + pkg + " -> " + (screen == null ? "launcher entry" : screen.getClassName() + " (" + how + ")"));
         if (screen == null) return null;
         return new Intent().setComponent(screen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
     }
