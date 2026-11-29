@@ -460,7 +460,7 @@ final class DexScreen {
         head.addView(titles, new LinearLayout.LayoutParams(0, WRAP, 1));
         Button onMap = a.button("Show on map");
         onMap.setOnClickListener(v -> a.showMonOnMap(m));
-        head.addView(onMap);
+        if (dex.hasMaps()) head.addView(onMap);
         col.addView(head);
 
         if (wide) { // room for both: catch rates on the left, locations on the right

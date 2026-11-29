@@ -53,7 +53,7 @@ public class MainActivity extends Base {
     static final String[] REGIONS = {"Kanto", "Johto", "Hoenn", "Sinnoh", "Unova"};
     static final int ACCENT = 0xFFB39DDB, BAR = 0xFF1E1E2A, PANE = 0xFF26262E, TEAL = 0xFF80CBC4,
             PICKED = 0xFF4A4560; // fill of the picked one in a list: the open layout, the tile whose entry is showing
-    static final int TAB_CHECKLIST = 0, TAB_DEX = 1, TAB_MAP = 2, TAB_FILTERS = 3;
+    static final int TAB_CHECKLIST = 0, TAB_DEX = 1, TAB_MAP = 2, TAB_FILTERS = 3, TAB_OPTIONS = 4;
     /** The top-screen layouts: name, then what its two panes are. */
     static final String[][] LAYOUTS = {
             {"Hunt", "Map + the Pokémon at a place"},
@@ -69,6 +69,7 @@ public class MainActivity extends Base {
     DexScreen dexScreen;
     MapScreen mapScreen;
     FiltersScreen filtersScreen;
+    OptionsScreen optionsScreen;
     int tab;
     boolean resumed;
     Updater updater;
@@ -117,18 +118,21 @@ public class MainActivity extends Base {
     // ---------- tab rail ----------
 
     void selectTab(int which) {
+        dex();
+        if ((which == TAB_CHECKLIST && !hasChecklist()) || (which == TAB_MAP && !dex.hasMaps())) which = TAB_DEX; // a tab this game doesn't have
         tab = which;
         prefs.edit().putInt("tab", tab).apply();
-        dex();
         if (tab == TAB_DEX && dexScreen == null) content.addView((dexScreen = new DexScreen(this, dex, 2)).root);
         if (tab == TAB_MAP && mapScreen == null) content.addView((mapScreen = new MapScreen(this, dex)).root);
         if (tab == TAB_FILTERS && filtersScreen == null) content.addView((filtersScreen = new FiltersScreen(this)).root);
+        if (tab == TAB_OPTIONS && optionsScreen == null) content.addView((optionsScreen = new OptionsScreen(this)).root);
         refreshTab(); // pick up filter changes made on another tab
         // tabs are hidden and shown, never removed: a list put back on screen ignores taps until its next layout
         checklistView.setVisibility(tab == TAB_CHECKLIST ? View.VISIBLE : View.GONE);
         if (dexScreen != null) dexScreen.root.setVisibility(tab == TAB_DEX ? View.VISIBLE : View.GONE);
         if (mapScreen != null) mapScreen.root.setVisibility(tab == TAB_MAP ? View.VISIBLE : View.GONE);
         if (filtersScreen != null) filtersScreen.root.setVisibility(tab == TAB_FILTERS ? View.VISIBLE : View.GONE);
+        if (optionsScreen != null) optionsScreen.root.setVisibility(tab == TAB_OPTIONS ? View.VISIBLE : View.GONE);
         drawRail();
     }
 
@@ -136,6 +140,7 @@ public class MainActivity extends Base {
         if (tab == TAB_DEX && dexScreen != null) dexScreen.refresh();
         if (tab == TAB_MAP && mapScreen != null) mapScreen.refresh();
         if (tab == TAB_FILTERS && filtersScreen != null) filtersScreen.refresh();
+        if (tab == TAB_OPTIONS && optionsScreen != null) optionsScreen.refresh();
     }
 
     @Override
@@ -170,11 +175,12 @@ public class MainActivity extends Base {
     void drawRail() {
         rail.removeAllViews();
         int on = filters.activeCount();
-        railItem("Checklist", tab == TAB_CHECKLIST, v -> selectTab(TAB_CHECKLIST));
-        railItem("Map", tab == TAB_MAP, v -> selectTab(TAB_MAP));
+        if (hasChecklist()) railItem("Checklist", tab == TAB_CHECKLIST, v -> selectTab(TAB_CHECKLIST));
+        if (dex().hasMaps()) railItem("Map", tab == TAB_MAP, v -> selectTab(TAB_MAP));
         railItem("Pokédex", tab == TAB_DEX, v -> selectTab(TAB_DEX));
         railItem(on == 0 ? "Filters" : "Filters (" + on + ")", tab == TAB_FILTERS, v -> selectTab(TAB_FILTERS));
         rail.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
+        railItem("Options", tab == TAB_OPTIONS, v -> selectTab(TAB_OPTIONS));
         railItem("Screens", false, v -> showScreensSheet());
         railItem("Minimize", false, v -> moveTaskToBack(true)); // behind whatever was open on this screen; ticks are already saved
     }
@@ -353,7 +359,7 @@ public class MainActivity extends Base {
     void swapScreens() {
         int here = displayId(), other = here == screen(true) ? screen(false) : screen(true);
         if (other < 0) { toast("No second screen found"); return; }
-        if (bringTo(getPackageName(), other)) bringTo(GAME, here);
+        if (bringTo(getPackageName(), other)) bringTo(swapApp(), here);
     }
 
     /** Opens one of the two-pane layouts on the big screen. */
@@ -366,7 +372,7 @@ public class MainActivity extends Base {
         startActivity(i, ActivityOptions.makeBasic().setLaunchDisplayId(big).toBundle());
         // the layout takes the top screen, so the game comes down here and stays playable; Swap screens shows the tabs.
         // shortcut: this starts the game if it isn't running (an app can't tell), so a layout always brings the game up
-        if (first) bringTo(GAME, screen(false));
+        if (first) bringTo(swapApp(), screen(false));
     }
 
     /** The rail's Screens item: pick a top-screen layout, swap screens, or close the top screen. */
@@ -378,7 +384,7 @@ public class MainActivity extends Base {
         title.setTextColor(ACCENT);
         sheet.addView(title);
         String current = top == null ? null : top.layout;
-        for (String[] l : LAYOUTS) {
+        for (String[] l : layouts()) {
             boolean on = l[0].equals(current);
             LinearLayout row = hbox();
             row.setGravity(Gravity.CENTER_VERTICAL);

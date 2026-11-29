@@ -1,0 +1,145 @@
+package local.thor.mmochecklist;
+
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** The Options tab: which game is open, the app Swap screens trades places with, the checklist's character, updates. */
+final class OptionsScreen {
+    static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+
+    final MainActivity a;
+    final LinearLayout root, body;
+
+    OptionsScreen(MainActivity a) {
+        this.a = a;
+        root = a.vbox();
+        LinearLayout bar = a.hbox();
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(a.dp(16), a.dp(6), a.dp(8), a.dp(6));
+        bar.setBackgroundColor(MainActivity.BAR);
+        bar.addView(a.label("Options", 20, true, 0), new LinearLayout.LayoutParams(0, WRAP, 1));
+        bar.setMinimumHeight(a.dp(52)); // as tall as the other tabs' bars, which hold buttons
+        root.addView(bar);
+        ScrollView scroll = new ScrollView(a);
+        body = a.vbox();
+        body.setPadding(a.dp(16), a.dp(4), a.dp(16), a.dp(16));
+        scroll.addView(body);
+        root.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        refresh();
+    }
+
+    void refresh() {
+        body.removeAllViews();
+
+        body.addView(title("GAME"));
+        for (Game g : Game.installed(a.getFilesDir())) {
+            boolean on = g.id.equals(Base.game.id);
+            body.addView(row(g.name, g.builtIn() ? "Built in" : g.platform.toUpperCase(java.util.Locale.US), on ? "on now" : null,
+                    on, () -> a.switchGame(g)));
+        }
+
+        body.addView(title("SWAP SCREENS WITH"));
+        String pkg = Base.swapApp();
+        body.addView(row(pkg == null ? "Not picked yet" : appName(pkg), "Swap screens trades places with this app while " + Base.game.name
+                + " is open. Pick the emulator, not a launcher: the game runs inside the emulator.", "Change", false, this::pickApp));
+
+        if (Base.hasChecklist()) {
+            body.addView(title("CHECKLIST"));
+            body.addView(row("Character and region", "Pick or add a character and the region you're playing", null, false, () -> {
+                a.selectTab(MainActivity.TAB_CHECKLIST);
+                a.showStart();
+            }));
+        }
+
+        body.addView(title("APP"));
+        LinearLayout version = a.hbox();
+        version.setGravity(Gravity.CENTER_VERTICAL);
+        TextView v = a.label("ThorDex " + Updater.installedName(a), 16, false, 0);
+        version.addView(v, new LinearLayout.LayoutParams(0, WRAP, 1));
+        Button check = a.button("Check for updates");
+        check.setOnClickListener(x -> a.updater.check(true));
+        version.addView(check);
+        body.addView(version);
+    }
+
+    /** Every app with a home-screen icon, by name; picking one saves it for the open game. */
+    void pickApp() {
+        PackageManager pm = a.getPackageManager();
+        List<ResolveInfo> found = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+        List<String[]> apps = new ArrayList<>(); // name, package
+        for (ResolveInfo r : found) {
+            String p = r.activityInfo.packageName;
+            if (p.equals(a.getPackageName())) continue;
+            boolean seen = false;
+            for (String[] x : apps) if (x[1].equals(p)) seen = true;
+            if (!seen) apps.add(new String[]{r.loadLabel(pm).toString(), p});
+        }
+        apps.sort((x, y) -> x[0].compareToIgnoreCase(y[0]));
+        String[] names = new String[apps.size()];
+        for (int i = 0; i < names.length; i++) names[i] = apps.get(i)[0];
+        new AlertDialog.Builder(a)
+                .setTitle("Swap screens with")
+                .setItems(names, (d, i) -> {
+                    Base.prefs.edit().putString("swapApp:" + Base.game.id, apps.get(i)[1]).apply();
+                    refresh();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    String appName(String pkg) {
+        try {
+            PackageManager pm = a.getPackageManager();
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (PackageManager.NameNotFoundException e) {
+            return pkg + " (not installed)";
+        }
+    }
+
+    TextView title(String s) {
+        TextView t = a.label(s, 15, true, 16);
+        t.setTextColor(MainActivity.ACCENT);
+        return t;
+    }
+
+    /** A row in the Screens sheet's style: name, what it is, and a note or action on the right. */
+    LinearLayout row(String name, String what, String right, boolean on, Runnable tap) {
+        LinearLayout row = a.hbox();
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(a.dp(10), a.dp(8), a.dp(10), a.dp(8));
+        GradientDrawable bg = a.rounded(on ? MainActivity.PICKED : DexScreen.TILE, 4);
+        if (on) bg.setStroke(a.dp(2), MainActivity.ACCENT);
+        row.setBackground(bg);
+        LinearLayout text = a.vbox();
+        TextView n = a.label(name, 16, true, 0);
+        n.setTextColor(DexScreen.WHITE);
+        text.addView(n);
+        TextView w = a.label(what, 13, false, 0);
+        w.setAlpha(0.6f);
+        text.addView(w);
+        row.addView(text, new LinearLayout.LayoutParams(0, WRAP, 1));
+        if (right != null) {
+            TextView r = a.label(right, 13, true, 0);
+            r.setTextColor(MainActivity.ACCENT);
+            r.setPadding(a.dp(12), 0, 0, 0);
+            row.addView(r);
+        }
+        row.setOnClickListener(x -> tap.run());
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(MATCH, WRAP);
+        at.topMargin = a.dp(6);
+        row.setLayoutParams(at);
+        return row;
+    }
+}

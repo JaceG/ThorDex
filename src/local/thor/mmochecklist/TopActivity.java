@@ -50,7 +50,9 @@ public class TopActivity extends Base {
 
     String layoutFrom(Intent i) {
         String name = i.getStringExtra("layout");
-        return name != null ? name : prefs.getString("layout", MainActivity.LAYOUTS[0][0]);
+        if (name == null) name = prefs.getString("layout", MainActivity.LAYOUTS[0][0]);
+        for (String[] l : layouts()) if (l[0].equals(name)) return name;
+        return layouts().get(0)[0]; // the saved layout needs data this game doesn't have
     }
 
     @Override protected void onDestroy() { super.onDestroy(); if (top == this) top = null; }
@@ -133,7 +135,7 @@ public class TopActivity extends Base {
         title.setAlpha(0.6f);
         title.setPadding(0, 0, dp(8), 0);
         s.addView(title);
-        for (String[] l : MainActivity.LAYOUTS) {
+        for (String[] l : layouts()) {
             Button b = button(l[0]);
             toggle(b, l[0].equals(layout));
             b.setOnClickListener(v -> build(l[0]));
@@ -235,7 +237,7 @@ public class TopActivity extends Base {
     void swapBelow() {
         int small = screen(false);
         boolean tabsBelow = main != null && main.resumed && main.displayId() == small;
-        bringTo(tabsBelow || main == null ? GAME : getPackageName(), small);
+        bringTo(tabsBelow || main == null ? swapApp() : getPackageName(), small);
     }
 
     /** Closes the top screen, and puts the game back on it if it had been swapped to the bottom. */
@@ -243,7 +245,7 @@ public class TopActivity extends Base {
         int small = screen(false), big = screen(true);
         boolean gameBelow = prefs.getBoolean("gameOnSmall", false) && main != null && main.displayId() == small;
         finish();
-        if (gameBelow && bringTo(GAME, big)) bringTo(getPackageName(), small);
+        if (gameBelow && bringTo(swapApp(), big)) bringTo(getPackageName(), small);
     }
 
     @Override

@@ -1,0 +1,60 @@
+package local.thor.mmochecklist;
+
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * One guide the app can show. PokeMMO is built into the APK; every other game is a pack in files/packs/<id>/ with a
+ * pack.json ({"id", "name", "platform"}), its dex.db and its images.
+ */
+final class Game {
+    static final String BUILT_IN = "mmo";
+
+    final String id, name, platform; // platform: "gba", "gbc"... shown in the list, and later a hint for the emulator
+    final File dir; // null for the built-in game, whose files are the APK's assets
+
+    Game(String id, String name, String platform, File dir) { this.id = id; this.name = name; this.platform = platform; this.dir = dir; }
+
+    boolean builtIn() { return dir == null; }
+
+    /** The built-in game first, then every installed pack by name. A pack whose pack.json can't be read is left out. */
+    static List<Game> installed(File filesDir) {
+        List<Game> out = new ArrayList<>();
+        out.add(new Game(BUILT_IN, "PokeMMO", "PokeMMO", null));
+        File[] packs = new File(filesDir, "packs").listFiles(File::isDirectory);
+        List<Game> found = new ArrayList<>();
+        if (packs != null) for (File d : packs) {
+            try {
+                found.add(parse(read(new File(d, "pack.json")), d));
+            } catch (Exception e) {
+                // a half-installed or broken pack: skip it rather than stop the app
+            }
+        }
+        found.sort((x, y) -> x.name.compareToIgnoreCase(y.name));
+        out.addAll(found);
+        return out;
+    }
+
+    /** The folder's name must be the pack's id, so a pack can't pose as another one. */
+    static Game parse(String json, File dir) throws org.json.JSONException {
+        JSONObject j = new JSONObject(json);
+        String id = j.getString("id");
+        if (!id.matches("[a-z0-9-]+") || id.equals(BUILT_IN) || (dir != null && !dir.getName().equals(id)))
+            throw new org.json.JSONException("bad pack id " + id);
+        return new Game(id, j.getString("name"), j.optString("platform", ""), dir);
+    }
+
+    static Game find(List<Game> games, String id) {
+        for (Game g : games) if (g.id.equals(id)) return g;
+        return games.get(0);
+    }
+
+    private static String read(File f) throws IOException {
+        try (FileInputStream in = new FileInputStream(f)) { return Updater.read(in); }
+    }
+}

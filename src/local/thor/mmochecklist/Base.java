@@ -18,10 +18,13 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * What the app's two windows have in common. MainActivity is the tabbed window (normally on the bottom screen);
@@ -34,6 +37,7 @@ abstract class Base extends Activity {
     static SharedPreferences prefs;
     static SQLiteDatabase guide, save;
     static Dex dex;
+    static Game game; // the guide that is open: its data, filters and swap app
     static final Filters filters = new Filters();
     static MainActivity main; // the window that is alive right now, or null
     static TopActivity top;
@@ -47,16 +51,56 @@ abstract class Base extends Activity {
         save = getApplicationContext().openOrCreateDatabase("progress.db", MODE_PRIVATE, null);
         save.execSQL("CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL)");
         save.execSQL("CREATE TABLE IF NOT EXISTS done(user INTEGER, region TEXT, step INTEGER, PRIMARY KEY(user, region, step))");
-        if (prefs.contains("filters")) filters.decode(prefs.getString("filters", null));
-        else filters.season.set(prefs.getString("season", Filters.SEASONS[0]), Filters.ONLY); // a season is picked from the start
+        game = Game.find(Game.installed(getFilesDir()), prefs.getString("game", Game.BUILT_IN));
+        loadFilters();
     }
+
+    void loadFilters() {
+        if (prefs.contains(filtersKey())) filters.decode(prefs.getString(filtersKey(), null));
+        else if (game.builtIn()) filters.season.set(prefs.getString("season", Filters.SEASONS[0]), Filters.ONLY); // a season is picked from the start
+        else filters.clear();
+    }
+
+    /** Each game keeps its own filters. PokeMMO's keep the key they had before there were other games. */
+    static String filtersKey() { return game.builtIn() ? "filters" : "filters:" + game.id; }
 
     Dex dex() {
         if (dex == null) {
-            File db = copyDb("dex.db", "dex.db", readAsset("dex.version"));
-            dex = new Dex(SQLiteDatabase.openDatabase(db.getPath(), null, SQLiteDatabase.OPEN_READONLY), getApplicationContext().getAssets());
+            if (game.builtIn()) {
+                File db = copyDb("dex.db", "dex.db", readAsset("dex.version"));
+                dex = new Dex(SQLiteDatabase.openDatabase(db.getPath(), null, SQLiteDatabase.OPEN_READONLY), getApplicationContext().getAssets()::open);
+            } else {
+                File dir = game.dir;
+                dex = new Dex(SQLiteDatabase.openDatabase(new File(dir, "dex.db").getPath(), null, SQLiteDatabase.OPEN_READONLY),
+                        path -> new FileInputStream(new File(dir, path)));
+            }
         }
         return dex;
+    }
+
+    /** The story checklist is PokeMMO's alone. */
+    static boolean hasChecklist() { return game.builtIn(); }
+
+    /** The top-screen layouts this game has the data for: Hunt needs maps, Story needs the checklist. */
+    List<String[]> layouts() {
+        List<String[]> out = new ArrayList<>();
+        for (String[] l : MainActivity.LAYOUTS)
+            if (!(l[0].equals("Hunt") && !dex().hasMaps()) && !(l[0].equals("Story") && !hasChecklist())) out.add(l);
+        return out;
+    }
+
+    /** The app Swap screens trades places with for this game, or null until one is picked in Options. */
+    static String swapApp() { return prefs.getString("swapApp:" + game.id, game.builtIn() ? GAME : null); }
+
+    /** Opens another game: its data, filters and tabs replace this one's in both windows. */
+    void switchGame(Game g) {
+        if (g.id.equals(game.id)) return;
+        prefs.edit().putString("game", g.id).apply();
+        game = g;
+        dex = null; // shortcut: the old database is left to be collected, not closed, since a screen may still draw from it once
+        loadFilters();
+        if (top != null) top.finish(); // its layout may need data the new game doesn't have
+        if (main != null) main.recreate();
     }
 
     /**
@@ -116,7 +160,7 @@ abstract class Base extends Activity {
 
     /** Every change to the shared filters comes through here: it is saved and both windows redraw. */
     void filtersChanged() {
-        prefs.edit().putString("filters", filters.encode()).apply();
+        prefs.edit().putString(filtersKey(), filters.encode()).apply();
         tellBoth(false);
     }
 
@@ -156,13 +200,14 @@ abstract class Base extends Activity {
 
     /** Brings an app (ours or the game) to the front of one screen, moving it there if it is on the other. */
     boolean bringTo(String pkg, int display) {
-        Intent i = launcherIntent(pkg);
+        Intent i = pkg == null ? null : launcherIntent(pkg);
+        if (pkg == null) toast("Pick the app to swap with in Options");
         if (i == null || display < 0) return false;
         try {
             startActivity(i, ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle());
             // shortcut: where the game is gets remembered, not asked for (an app can't see another app's windows);
             // it goes stale if the game is moved by other means
-            if (pkg.equals(GAME)) prefs.edit().putBoolean("gameOnSmall", display == screen(false)).apply();
+            if (!pkg.equals(getPackageName())) prefs.edit().putBoolean("gameOnSmall", display == screen(false)).apply();
             return true;
         } catch (RuntimeException e) {
             toast("Couldn't move it: " + e.getMessage());

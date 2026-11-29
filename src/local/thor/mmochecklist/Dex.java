@@ -1,6 +1,5 @@
 package local.thor.mmochecklist;
 
-import android.content.res.AssetManager;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Bitmap;
@@ -61,8 +60,11 @@ public final class Dex {
         float x, y;
     }
 
+    /** Where a game's images come from: the APK's assets for PokeMMO, a pack's folder for the others. */
+    interface Files { InputStream open(String path) throws IOException; }
+
     final SQLiteDatabase db;
-    final AssetManager assets;
+    final Files assets;
     final LruCache<Integer, Bitmap> sprites = new LruCache<>(160);
     private List<Mon> all;
     private final Map<Integer, Mon> byId = new HashMap<>();
@@ -71,7 +73,7 @@ public final class Dex {
     private List<MapInfo> maps;
     private Map<String, Place> placeByKey, placeByName;
 
-    Dex(SQLiteDatabase db, AssetManager assets) { this.db = db; this.assets = assets; }
+    Dex(SQLiteDatabase db, Files assets) { this.db = db; this.assets = assets; }
 
     List<Mon> all() {
         if (all != null) return all;
@@ -231,6 +233,9 @@ public final class Dex {
         }
         return maps;
     }
+
+    /** Games without maps get no Map tab, no Hunt layout and no Show on map. */
+    boolean hasMaps() { return !maps().isEmpty(); }
 
     /** Tappable places first, then the spots that switch to another map. */
     List<Shape> shapes(String mapId) {

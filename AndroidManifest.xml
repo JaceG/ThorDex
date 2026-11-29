@@ -9,6 +9,11 @@
     <!-- lets the Swap screens button find PokeMMO's launcher entry -->
     <queries>
         <package android:name="eu.pokemmo.client" />
+        <!-- Options lists every app with a home-screen icon, to pick the emulator Swap screens trades places with -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application
