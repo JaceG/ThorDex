@@ -29,6 +29,7 @@ import java.util.Objects;
 final class WildScreen {
     static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
     static final int AREA = 0, GROUP = 1, ROW = 2;
+    static final int LV_DP = 52, CHANCE_DP = 58; // narrow enough that names fit in half the top screen (Area layout)
 
     interface Target { void open(Dex.Mon m, String locKey); }
 
@@ -208,11 +209,11 @@ final class WildScreen {
         box.addView(text, new LinearLayout.LayoutParams(0, WRAP, 1));
         TextView lv = a.label("Lv.", 13, true, 0);
         lv.setAlpha(0.7f);
-        box.addView(lv, new LinearLayout.LayoutParams(a.dp(70), WRAP));
+        box.addView(lv, new LinearLayout.LayoutParams(a.dp(LV_DP), WRAP));
         for (String s : new String[]{"Morning", "Day", "Night"}) {
             TextView t = a.label(s, 13, true, 0);
             t.setAlpha(0.7f);
-            box.addView(t, new LinearLayout.LayoutParams(a.dp(DexScreen.CHANCE_DP), WRAP));
+            box.addView(t, new LinearLayout.LayoutParams(a.dp(CHANCE_DP), WRAP));
         }
         return box;
     }
@@ -227,14 +228,16 @@ final class WildScreen {
         LinearLayout text = a.vbox();
         text.setPadding(a.dp(8), 0, 0, 0);
         TextView name = a.label("", 17, true, 0);
+        name.setSingleLine();
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END); // a long form name in a narrow pane, rather than two lines
         name.setTextColor(DexScreen.WHITE);
         text.addView(name);
         TextView sub = a.label("", 13, false, 0);
         sub.setAlpha(0.6f);
         text.addView(sub);
         box.addView(text, new LinearLayout.LayoutParams(0, WRAP, 1));
-        box.addView(a.label("", 15, false, 0), new LinearLayout.LayoutParams(a.dp(70), WRAP));
-        for (int k = 0; k < 3; k++) box.addView(a.label("", 15, false, 0), new LinearLayout.LayoutParams(a.dp(DexScreen.CHANCE_DP), WRAP));
+        box.addView(a.label("", 15, false, 0), new LinearLayout.LayoutParams(a.dp(LV_DP), WRAP));
+        for (int k = 0; k < 3; k++) box.addView(a.label("", 15, false, 0), new LinearLayout.LayoutParams(a.dp(CHANCE_DP), WRAP));
         return box;
     }
 }
