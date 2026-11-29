@@ -125,6 +125,11 @@ public final class Filters {
      * and at night ("--" when it doesn't appear then). A row marked season "Any" is there in every season.
      */
     public boolean rowPasses(String rowMethod, int horde, String rowSeason, String morning, String day, String night) {
+        return rowPasses(rowMethod, horde, rowSeason, TIMES, new String[]{morning, day, night});
+    }
+
+    /** The same, over a guide's own times of day (Silver Mirror has an Evening). */
+    public boolean rowPasses(String rowMethod, int horde, String rowSeason, String[] times, String[] chances) {
         if (!"Any".equals(rowSeason) && !season.passes(rowSeason)) return false;
         if (horde == 0 && !method.passes(rowMethod)) return false;
         if (horde != 0 && method.any(ONLY)) return false; // hordes are not one of the method chips
@@ -133,10 +138,9 @@ public final class Filters {
         // Times: the row passes if it appears at one or more of the times still allowed.
         // Rarity: judged over those same times. Shown if any of its rarities is picked; hidden only when every
         // rarity it has is hidden (Pidgey can be Very Common by day and Uncommon at night in the same row).
-        String[] chances = {morning, day, night};
         boolean appears = false, rarityPicked = !rarity.any(ONLY), allHidden = true;
-        for (int t = 0; t < 3; t++) {
-            if (!time.passes(TIMES[t]) || chances[t] == null || chances[t].equals("--")) continue;
+        for (int t = 0; t < times.length; t++) {
+            if (!time.passes(times[t]) || chances[t] == null || chances[t].equals("--")) continue;
             appears = true;
             String word = horde != 0 ? "Horde" : rarityWord(chances[t]);
             int s = word == null ? OFF : rarity.get(word);

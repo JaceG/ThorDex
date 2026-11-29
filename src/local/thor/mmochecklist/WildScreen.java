@@ -83,6 +83,11 @@ final class WildScreen {
         bar.addView(jump);
         a.addPaneButtons(bar, this);
         root.addView(bar);
+        if (!Base.game.dayparts.isEmpty()) { // the guide's note on the hours of each time of day
+            TextView note = GuideEntry.dimmed(a.label("Day parts: " + Base.game.dayparts, 13, false, 0));
+            note.setPadding(a.dp(16), a.dp(6), a.dp(16), a.dp(2));
+            root.addView(note);
+        }
 
         list = new ListView(a);
         list.setDivider(null);

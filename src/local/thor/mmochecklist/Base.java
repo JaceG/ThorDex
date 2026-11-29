@@ -71,9 +71,10 @@ abstract class Base extends Activity {
                 File db = copyDb("dex.db", "dex.db", readAsset("dex.version"));
                 dex = new Dex(SQLiteDatabase.openDatabase(db.getPath(), null, SQLiteDatabase.OPEN_READONLY), getApplicationContext().getAssets()::open);
             } else {
-                File dir = game.dir, ver = new File(dir, version()); // a version holds its own dex.db and sprites
+                File dir = game.dir, ver = new File(dir, version()); // a version holds its own dex.db, and sprites if they differ
+                File sprites = new File(ver, "sprites").isDirectory() ? ver : dir;
                 dex = new Dex(SQLiteDatabase.openDatabase(new File(ver, "dex.db").getPath(), null, SQLiteDatabase.OPEN_READONLY),
-                        path -> new FileInputStream(new File(path.startsWith("sprites/") ? ver : dir, path)));
+                        path -> new FileInputStream(new File(path.startsWith("sprites/") ? sprites : dir, path)));
             }
         }
         return dex;

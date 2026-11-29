@@ -36,13 +36,13 @@ public final class Dex {
     /** One encounter: a Pokémon at a place by one method in one season. */
     public static final class Row {
         int mon, horde, min, max;
-        String region, place, method, season, morning, day, night, locKey;
+        String region, place, method, season, morning, day, evening, night, locKey;
         String area, detail, note, needs, kind; // a guide's: area name, rod, static note, HM needed, area kind
 
         String methodLabel() { return horde > 0 ? "Horde " + horde + "x" : detail != null ? method + " · " + detail : method; }
 
         /** The chance at one time of day; "Chance" (a guide without times of day) is the same all day. */
-        String at(String time) { return "Morning".equals(time) ? morning : "Night".equals(time) ? night : day; }
+        String at(String time) { return "Morning".equals(time) ? morning : "Night".equals(time) ? night : "Evening".equals(time) ? evening : day; }
     }
 
     /** A guide's move. kind is the guide's code: "p" physical, "s" special, "o" other (status). */
@@ -234,7 +234,8 @@ public final class Dex {
         rowsByPlace = new HashMap<>();
         // rowid keeps the Hub's own order (Route 2 before Route 11); regions go in game order
         String sql = "SELECT pokemon_id, region, name_full, method, horde, min_level, max_level, season, morning, day, night, loc_key, "
-                + (hasInfo() ? "name, detail, note, needs, kind" : "name, NULL, NULL, NULL, NULL") + " FROM location ORDER BY CASE region WHEN 'Kanto' THEN 0 WHEN 'Johto' THEN 1 WHEN 'Hoenn' THEN 2"
+                + (hasInfo() ? "name, detail, note, needs, kind" : "name, NULL, NULL, NULL, NULL")
+                + (hasColumn("location", "evening") ? ", evening" : ", NULL") + " FROM location ORDER BY CASE region WHEN 'Kanto' THEN 0 WHEN 'Johto' THEN 1 WHEN 'Hoenn' THEN 2"
                 + " WHEN 'Sinnoh' THEN 3 ELSE 4 END, rowid";
         try (Cursor c = db.rawQuery(sql, null)) {
             while (c.moveToNext()) {
@@ -243,6 +244,7 @@ public final class Dex {
                 r.horde = c.getInt(4); r.min = c.getInt(5); r.max = c.getInt(6); r.season = c.getString(7);
                 r.morning = c.getString(8); r.day = c.getString(9); r.night = c.getString(10); r.locKey = c.getString(11);
                 r.area = c.getString(12); r.detail = c.getString(13); r.note = c.getString(14); r.needs = c.getString(15); r.kind = c.getString(16);
+                r.evening = c.getString(17);
                 rowsByMon.computeIfAbsent(r.mon, k -> new ArrayList<>()).add(r);
                 allRows.add(r);
                 rowsByPlace.computeIfAbsent(r.locKey, k -> new ArrayList<>()).add(r);
@@ -264,7 +266,12 @@ public final class Dex {
         return out;
     }
 
-    static boolean passes(Filters f, Row r) { return f.rowPasses(r.method, r.horde, r.season, r.morning, r.day, r.night); }
+    static final String[] TIMES4 = {"Morning", "Day", "Evening", "Night"};
+
+    static boolean passes(Filters f, Row r) {
+        return r.evening == null ? f.rowPasses(r.method, r.horde, r.season, r.morning, r.day, r.night)
+                : f.rowPasses(r.method, r.horde, r.season, TIMES4, new String[]{r.morning, r.day, r.evening, r.night});
+    }
 
     /** Where one Pokémon is found, after the filters. */
     List<Row> rowsFor(Mon m, Filters f) {

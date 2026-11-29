@@ -27,8 +27,12 @@ final class Game {
     /** A guide's times of day as its page shows them (Morning, Day, Night; Day, Night; or none), and its region's name. */
     String[] times = {};
     String region = "";
-    /** A guide's game versions as its page's switch shows them: [folder, label], the first at the pack's root. */
+    /** A guide's game versions or modes as its page's switch shows them: [folder, label, what it changes (or "")],
+     *  the first at the pack's root; and what Options calls them. */
     List<String[]> versions = new ArrayList<>();
+    String versionsTitle = "Game version";
+    /** The guide's note on when each time of day is: "Morning 6:00 AM – 9:59 AM · Day …", or "". */
+    String dayparts = "";
 
     Game(String id, String name, String platform, File dir, int version) {
         this.id = id; this.name = name; this.platform = platform; this.dir = dir; this.version = version;
@@ -74,8 +78,13 @@ final class Game {
         if (vs != null) for (int i = 0; i < vs.length(); i++) {
             String folder = vs.getJSONArray(i).getString(0);
             if (!folder.matches("[a-z0-9]*")) throw new org.json.JSONException("bad version " + folder);
-            g.versions.add(new String[]{folder, vs.getJSONArray(i).getString(1)});
+            g.versions.add(new String[]{folder, vs.getJSONArray(i).getString(1), vs.getJSONArray(i).optString(2, "")});
         }
+        g.versionsTitle = j.optString("versionsTitle", g.versionsTitle);
+        org.json.JSONArray dp = j.optJSONArray("dayparts");
+        List<String> parts = new ArrayList<>();
+        for (int i = 0; dp != null && i < dp.length(); i++) parts.add(dp.getJSONArray(i).optString(0) + " " + dp.getJSONArray(i).optString(1));
+        g.dayparts = String.join(" · ", parts);
         return g;
     }
 

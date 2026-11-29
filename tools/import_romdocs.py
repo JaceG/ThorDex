@@ -27,15 +27,18 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "data-src", "romdocs")
 OUT = os.path.join(ROOT, "data-src", "packs")
 APP_DB = os.path.join(ROOT, "assets", "dex.db")  # its schema is the layout the app reads
-FORMAT = 6  # bump when this script's output changes, so every pack gets a new version
+FORMAT = 7  # bump when this script's output changes, so every pack gets a new version
 CREDIT = "Encounters, Pokédex data and sprites from ROMDocs by veturian (veturian.github.io/pokemon), used as published there."
-PARTS = ["Morning", "Day", "Night"]
+PARTS = ["Morning", "Day", "Evening", "Night"]  # Evening: Silver Mirror
 KIND = {"land": "Land route", "water": "Sea route", "city": "City / Town", "cave": "Cave / Dungeon"}  # the guide's own labels
 # What each guide shows, decided one guide at a time with Jace. Unlisted guides get the default below.
 GUIDE = {
-    "crystal-inheritance": {"filters": ["method", "time", "type", "ev"]},  # its encounters differ by Morning/Day/Night
+    # its encounter tables switch between two modes; the Pokédex is the same in both
+    "silver-mirror": {"modes": {"title": "Encounter mode", "swap": {"DATA": "DATA_G"}, "versions": [
+        ["", "Classic", "Wild encounters as Classic mode has them"],
+        ["g", "Alternate Gen 2", "Wild encounters as Alternate Gen 2 mode has them"]]}},
 }
-DEFAULT = {"filters": ["method", "time", "type", "ev"]}  # time only shows for a guide that has times of day  # the filters ROMDocs' guides have
+DEFAULT = {"filters": ["method", "time", "type", "ev"]}  # the filters ROMDocs' guides have; time only with times of day
 TYPE_ORDER = ["normal", "fire", "water", "grass", "electric", "ice", "fighting", "poison", "ground", "flying", "psychic",
               "bug", "rock", "ghost", "dragon", "dark", "steel", "fairy"]
 
@@ -49,7 +52,8 @@ def consts(html):
     dec = json.JSONDecoder()
 
     def const(name):
-        m = re.search(r"\b(?:const|let|var)\s+" + name + r"\s*=\s*", html)
+        # `const NAME =`, or a later name in one declaration: `const DATA_C=DATA,DATA_G=[...]`
+        m = re.search(r"\b(?:const|let|var)\s+" + name + r"\s*=\s*", html) or re.search(r"\b(?:const|let|var)\s+\w+\s*=\s*\w+\s*,\s*" + name + r"\s*=\s*", html)
         if not m:
             return None
         try:
@@ -95,7 +99,8 @@ def by_part(row):
                 out[label] = table
         return out
     night = row.get("n", "same")
-    return {"Morning": row["d"], "Day": row["d"], "Night": row["d"] if night == "same" else night}
+    # Evening (only kept for a guide that has one) goes with the day, as the night table is the one that differs
+    return {"Morning": row["d"], "Day": row["d"], "Evening": row["d"], "Night": row["d"] if night == "same" else night}
 
 
 def flat(table):
@@ -244,9 +249,13 @@ def import_atlas(html, dest, DATA, ITEMS):
     return True
 
 
-def versioned(const, ver):
+def versioned(const, ver, slug=""):
     """The guide's data for one game version. ALT holds what the other version changes; this applies it the way the
-    guide's page does when you pick that version (Aesthetic Red: Normal / Faithful)."""
+    guide's page does when you pick that version (Aesthetic Red: Normal / Faithful). A guide's modes swap whole
+    constants instead (Silver Mirror: DATA_G for DATA)."""
+    swap = GUIDE.get(slug, {}).get("modes", {}).get("swap", {})
+    if ver and swap:
+        return lambda name: const(swap.get(name, name))
     ALT = const("ALT")
     if not ver or not ALT:
         return const
@@ -270,8 +279,12 @@ def versioned(const, ver):
     return c
 
 
-def versions(html):
-    """The guide's game versions from its header switch: [[folder, label]], the first (its default) at the pack's root."""
+def versions(html, slug=""):
+    """The guide's game versions from its header switch: [[folder, label]], the first (its default) at the pack's root.
+    A guide's modes (GUIDE) come with a third part, what the mode changes."""
+    modes = GUIDE.get(slug, {}).get("modes")
+    if modes:
+        return modes["versions"]
     found = re.findall(r'data-v="(\w+)"[^>]*>([^<]+)<', html)
     return [["" if i == 0 else v, label] for i, (v, label) in enumerate(found)]
 
@@ -279,7 +292,8 @@ def versions(html):
 def import_guide(slug, names, ver=""):
     """ver: a game version's folder ("f"): only its dex.db and sprites are built there, beside the default version's."""
     html = open(os.path.join(SRC, slug, "index.html"), encoding="utf-8").read()
-    const = versioned(consts(html), ver)
+    const = versioned(consts(html), ver, slug)
+    shared_sprites = ver and GUIDE.get(slug, {}).get("modes")  # a mode changes encounters only: sprites stay at the root
     DATA, DX, SPR, IM, PL = const("DATA"), const("DX"), const("SPR"), const("IM"), const("PL")
     NAMEKEY, TYPES = const("NAMEKEY") or {}, const("DEX") or {}  # DEX: types of every species in the encounters
     if not isinstance(DATA, list) or not isinstance(DX, list):
@@ -290,7 +304,7 @@ def import_guide(slug, names, ver=""):
 
     dest = os.path.join(OUT, slug, ver) if ver else os.path.join(OUT, slug)
     shutil.rmtree(dest, ignore_errors=True)
-    os.makedirs(os.path.join(dest, "sprites"))
+    os.makedirs(os.path.join(dest, "sprites") if not shared_sprites else dest)
     db = sqlite3.connect(os.path.join(dest, "dex.db"))
     for (sql,) in sqlite3.connect(APP_DB).execute("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type DESC"):
         db.execute(sql)
@@ -304,6 +318,7 @@ def import_guide(slug, names, ver=""):
         ALTER TABLE location ADD COLUMN note TEXT;
         ALTER TABLE location ADD COLUMN needs TEXT;
         ALTER TABLE location ADD COLUMN kind TEXT;
+        ALTER TABLE location ADD COLUMN evening TEXT;
         CREATE TABLE move(key TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT, kind TEXT, power TEXT, accuracy TEXT,
             pp INTEGER, description TEXT, effect TEXT);
         CREATE TABLE evolution(from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, how TEXT, mega INTEGER NOT NULL);
@@ -326,7 +341,8 @@ def import_guide(slug, names, ver=""):
         t = [x.capitalize() for x in e["t"]]
         sprite = None
         if SPR and e["k"] in SPR and IM:
-            sprite_files(i, SPR[e["k"]])
+            if not shared_sprites:
+                sprite_files(i, SPR[e["k"]])
             sprite = i
         info = {k: e[k] for k in ("cat", "tx", "h", "w", "s", "ev", "ab", "g", "eg", "cy", "fr", "ex", "gr", "co",
                                    "lv", "tm", "tu", "eggm", "nl", "nt", "nu", "ne", "mg", "tg", "rn", "st", "hi", "bs") if k in e}
@@ -368,6 +384,7 @@ def import_guide(slug, names, ver=""):
 
     unknown, stubs = set(), set()
     rows = 0
+    evening = any("Evening" in labels for a in DATA for r in a["rows"] for labels, _ in r.get("g", []))
     for area in DATA:
         for row in area["rows"]:
             # one row per Pokémon, rod, level range and note, with its chance in each part of the day
@@ -403,10 +420,11 @@ def import_guide(slug, names, ver=""):
             needs = row.get("hm") if row.get("hm") not in (None, "", "None") else None
             for (rod, mon, lv, note), at in found.items():
                 lo, hi = levels(lv)
-                db.execute("INSERT INTO location VALUES (?,?,?,?,?,0,?,?,'Any',?,?,?,?,?,?,?,?)",
+                cell = lambda p: chance(at[p]) if p in at else "--"
+                db.execute("INSERT INTO location VALUES (?,?,?,?,?,0,?,?,'Any',?,?,?,?,?,?,?,?,?)",
                            (mon, region, area["name"], full, row["m"], lo, hi,
-                            *[chance(at[p]) if p in at else "--" for p in PARTS], region + "|" + clean(area["name"]),
-                            rod, note, needs, KIND.get(area.get("kind"), area.get("kind"))))
+                            cell("Morning"), cell("Day"), cell("Night"), region + "|" + clean(area["name"]),
+                            rod, note, needs, KIND.get(area.get("kind"), area.get("kind")), cell("Evening") if evening else None))
                 rows += 1
     db.commit()
     db.execute("VACUUM")
@@ -419,7 +437,7 @@ def import_guide(slug, names, ver=""):
     dates = [e["date"] for e in updates.get("entries", []) if slug in e.get("hacks", [])]
     # shortcut: two ROMDocs updates on the same day give the same version; bump FORMAT to force a new one
     version = int(max(dates, default="2026-01-01").replace("-", "")) * 100 + FORMAT
-    guide = GUIDE.get(slug, DEFAULT)
+    guide = {**DEFAULT, **GUIDE.get(slug, {})}
     info = const("INFO") or info_doc.build(html, dest)  # Info as data (Gen 3 Evolved) or as a written page (RiverTeal)
     if isinstance(info, dict) and "TUT" in info:
         # a tutor's place links to its area in Wild Encounters: the guide gives the area's index, the app goes by name
@@ -442,7 +460,9 @@ def import_guide(slug, names, ver=""):
     json.dump({"id": slug, "name": name, "platform": "", "version": version, "credit": CREDIT, "tabs": tabs,
                "filters": [f for f in guide["filters"] if f != "time" or times], "methods": methods,
                "types": [t.capitalize() for t in types], "times": times, "region": const("REGION") or "",
-               "versions": versions(html) if alt else []},
+               "versions": versions(html, slug) if alt or guide.get("modes") else [],
+               "versionsTitle": guide.get("modes", {}).get("title", "Game version"),
+               "dayparts": [d for d in const("DAYPARTS") or [] if d[0] in times]},  # [label, hours], as the guide notes them
               open(os.path.join(dest, "pack.json"), "w"), ensure_ascii=False, indent=1)
     print(f"{slug}: {name}, {len(DX)} Pokémon, {rows} encounter rows, {len(items)} items, tabs {tabs}, version {version}"
           + (f"; bare entries for {len(stubs)}" if stubs else "") + (f"; DROPPED, no data at all for {sorted(unknown)}" if unknown else ""))
@@ -459,9 +479,9 @@ def main(args):
         try:
             import_guide(slug, names)
             html = open(os.path.join(SRC, slug, "index.html"), encoding="utf-8").read()
-            if consts(html)("ALT"):
-                for ver, _ in versions(html)[1:]:
-                    import_guide(slug, names, ver)
+            if consts(html)("ALT") or GUIDE.get(slug, {}).get("modes"):
+                for v in versions(html, slug)[1:]:
+                    import_guide(slug, names, v[0])
         except Skip as e:
             shutil.rmtree(os.path.join(OUT, slug), ignore_errors=True)
             print(f"{slug}: skipped, {e}")
