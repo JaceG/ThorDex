@@ -46,7 +46,7 @@ final class OptionsScreen {
         body.addView(title("GAME"));
         for (Game g : Game.installed(a.getFilesDir())) {
             boolean on = g.id.equals(Base.game.id);
-            body.addView(row(g.name, g.builtIn() ? "Built in" : g.platform.toUpperCase(java.util.Locale.US), on ? "on now" : null,
+            body.addView(row(g.name, g.builtIn() ? "Built in" : g.platform.isEmpty() ? "Guide" : g.platform.toUpperCase(java.util.Locale.US), on ? "on now" : null,
                     on, () -> { if (!on) a.switchGame(g); }));
         }
         body.addView(row("Add a guide", "Download guides for more games", null, false, () -> new AddGuides(a, false)));
@@ -73,6 +73,11 @@ final class OptionsScreen {
         check.setOnClickListener(x -> a.updater.check(true));
         version.addView(check);
         body.addView(version);
+        if (!Base.game.credit.isEmpty()) {
+            TextView credit = a.label(Base.game.credit, 13, false, 8);
+            credit.setAlpha(0.6f);
+            body.addView(credit);
+        }
     }
 
     /** Every app with a home-screen icon, by name; picking one saves it for the open game. */

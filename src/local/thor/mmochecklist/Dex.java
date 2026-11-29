@@ -25,7 +25,7 @@ import java.util.Set;
  */
 public final class Dex {
     public static final class Mon {
-        int id, catchRate, hp, sprite;
+        int id, num, catchRate, hp, sprite; // num: the number shown, the game's own dex number (PokeMMO: the id)
         int[] regional = new int[5]; // number in the Kanto, Johto, Hoenn, Sinnoh and Unova dexes; 0 = not in it
         String name, type1, type2;
     }
@@ -78,14 +78,15 @@ public final class Dex {
     List<Mon> all() {
         if (all != null) return all;
         all = new ArrayList<>();
-        String sql = "SELECT id, name, type1, type2, catch_rate, hp, sprite, kanto_dex, johto_dex, hoenn_dex, sinnoh_dex, unova_dex"
-                + " FROM pokemon ORDER BY id";
+        String sql = "SELECT id, name, type1, type2, catch_rate, hp, sprite, kanto_dex, johto_dex, hoenn_dex, sinnoh_dex, unova_dex, "
+                + (ownNumbers() ? "num" : "id") + " FROM pokemon ORDER BY id";
         try (Cursor c = db.rawQuery(sql, null)) {
             while (c.moveToNext()) {
                 Mon m = new Mon();
                 m.id = c.getInt(0); m.name = c.getString(1); m.type1 = c.getString(2); m.type2 = c.getString(3);
                 m.catchRate = c.getInt(4); m.hp = c.getInt(5); m.sprite = c.isNull(6) ? 0 : c.getInt(6);
                 for (int r = 0; r < 5; r++) m.regional[r] = c.getInt(7 + r);
+                m.num = c.getInt(12);
                 all.add(m);
                 byId.put(m.id, m);
             }
@@ -94,6 +95,11 @@ public final class Dex {
     }
 
     Mon mon(int id) { all(); return byId.get(id); }
+
+    /** A pack's pokemon table has num, the game's own dex numbers; PokeMMO's numbers are its ids. */
+    boolean ownNumbers() {
+        try (Cursor c = db.rawQuery("SELECT 1 FROM pragma_table_info('pokemon') WHERE name='num'", null)) { return c.moveToFirst(); }
+    }
 
     /** All 33,000-odd encounter rows, read once and kept: filtering them in memory is quicker than asking SQLite. */
     private void loadRows() {
@@ -304,6 +310,8 @@ public final class Dex {
         } catch (IOException e) {
             return null;
         }
+        // 64 px hack sprites: doubled without smoothing, so the pixel art stays sharp when the screen scales it up
+        if (b != null && b.getWidth() < 100) b = Bitmap.createScaledBitmap(b, b.getWidth() * 2, b.getHeight() * 2, false);
         if (b != null) sprites.put(m.sprite, b);
         return b;
     }
@@ -332,7 +340,7 @@ public final class Dex {
         return b.toString();
     }
 
-    public static String number(int id) { return String.format(Locale.US, "#%03d", id); }
+    public static String number(int id) { return id <= 0 ? "#—" : String.format(Locale.US, "#%03d", id); } // 0: a pack entry with no number
 
     /**
      * Catch chance in percent, the way PokeMMO Hub's pokedex page works it out: it uses the Pokémon's base HP

@@ -245,8 +245,8 @@ final class DexScreen {
         }
         empty.setVisibility(none ? View.VISIBLE : View.GONE);
         jump.setMax(Math.max(0, shown.size() - 1));
-        jumpFirst.setText(none ? "" : Dex.number(shown.get(0).id));
-        jumpLast.setText(none ? "" : Dex.number(shown.get(shown.size() - 1).id));
+        jumpFirst.setText(none ? "" : Dex.number(shown.get(0).num));
+        jumpLast.setText(none ? "" : Dex.number(shown.get(shown.size() - 1).num));
     }
 
     static final int CHANCE_DP = 64; // width of each Morning / Day / Night column in a scoped pane
@@ -375,9 +375,9 @@ final class DexScreen {
             ((ImageView) t[0]).setImageBitmap(dex.sprite(m));
             if (card) {
                 ((TextView) t[1]).setText(m.name);
-                ((TextView) t[2]).setText(Dex.number(m.id));
+                ((TextView) t[2]).setText(Dex.number(m.num));
             } else { // one piece of text, so a narrow tile wraps it as text and never squeezes the number
-                android.text.SpannableString text = new android.text.SpannableString(m.name + "  " + Dex.number(m.id));
+                android.text.SpannableString text = new android.text.SpannableString(m.name + "  " + Dex.number(m.num));
                 int from = m.name.length();
                 text.setSpan(new android.text.style.RelativeSizeSpan(0.72f), from, text.length(), 0);
                 text.setSpan(new android.text.style.ForegroundColorSpan(0x99E6E6E6), from, text.length(), 0);
@@ -452,7 +452,7 @@ final class DexScreen {
         TextView name = a.label(m.name, 26, true, 0);
         name.setTextColor(WHITE);
         titles.addView(name);
-        titles.addView(dim(a.label(Dex.dexLine(m.id, m.regional), 13, false, 0)));
+        titles.addView(dim(a.label(dex.ownNumbers() ? Base.game.name + " " + Dex.number(m.num) : Dex.dexLine(m.id, m.regional), 13, false, 0)));
         LinearLayout types = a.hbox();
         types.setPadding(0, a.dp(4), 0, 0);
         fillTypes(types, m);
@@ -502,7 +502,7 @@ final class DexScreen {
 
     Button step(int index, boolean previous) {
         Dex.Mon m = shown.get(index);
-        Button b = a.button(previous ? "‹ " + Dex.number(m.id) + " " + m.name : Dex.number(m.id) + " " + m.name + " ›");
+        Button b = a.button(previous ? "‹ " + Dex.number(m.num) + " " + m.name : Dex.number(m.num) + " " + m.name + " ›");
         b.setOnClickListener(v -> { focusKey = null; openEntry(index); });
         return b;
     }

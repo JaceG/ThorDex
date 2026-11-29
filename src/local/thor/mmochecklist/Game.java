@@ -18,6 +18,7 @@ final class Game {
     final String id, name, platform; // platform: "gba", "gbc"... shown in the list, and later a hint for the emulator
     final File dir; // null for the built-in game, whose files are the APK's assets
     final int version; // a pack's version, compared with packs.json to offer updates; 0 for the built-in game
+    String credit = ""; // where a pack's data comes from, shown in Options
 
     Game(String id, String name, String platform, File dir, int version) {
         this.id = id; this.name = name; this.platform = platform; this.dir = dir; this.version = version;
@@ -49,7 +50,9 @@ final class Game {
         String id = j.getString("id");
         if (!id.matches("[a-z0-9-]+") || id.equals(BUILT_IN) || (dir != null && !dir.getName().equals(id)))
             throw new org.json.JSONException("bad pack id " + id);
-        return new Game(id, j.getString("name"), j.optString("platform", ""), dir, j.optInt("version", 0));
+        Game g = new Game(id, j.getString("name"), j.optString("platform", ""), dir, j.optInt("version", 0));
+        g.credit = j.optString("credit", "");
+        return g;
     }
 
     static Game find(List<Game> games, String id) {
