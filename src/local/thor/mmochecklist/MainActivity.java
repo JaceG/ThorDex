@@ -53,9 +53,9 @@ public class MainActivity extends Base {
     static final String[] REGIONS = {"Kanto", "Johto", "Hoenn", "Sinnoh", "Unova"};
     static final int ACCENT = 0xFFB39DDB, BAR = 0xFF1E1E2A, PANE = 0xFF26262E, TEAL = 0xFF80CBC4,
             PICKED = 0xFF4A4560; // fill of the picked one in a list: the open layout, the tile whose entry is showing
-    static final int TAB_CHECKLIST = 0, TAB_DEX = 1, TAB_MAP = 2, TAB_FILTERS = 3, TAB_OPTIONS = 4, TAB_WILD = 5, TAB_ITEMS = 6, TAB_INFO = 7;
+    static final int TAB_CHECKLIST = 0, TAB_DEX = 1, TAB_MAP = 2, TAB_FILTERS = 3, TAB_OPTIONS = 4, TAB_WILD = 5, TAB_ITEMS = 6, TAB_INFO = 7, TAB_ATLAS = 8;
     /** Each tab's key in a game's tab list (Game.tabs), by tab number. */
-    static final String[] TAB_KEYS = {"checklist", "dex", "map", "filters", "options", "wild", "items", "info"};
+    static final String[] TAB_KEYS = {"checklist", "dex", "map", "filters", "options", "wild", "items", "info", "atlas"};
     /** The top-screen layouts: name, then what its two panes are. */
     static final String[][] LAYOUTS = {
             {"Hunt", "Map + the Pokémon at a place"},
@@ -76,6 +76,7 @@ public class MainActivity extends Base {
     WildScreen wildScreen;
     ItemsScreen itemsScreen;
     InfoScreen infoScreen;
+    AtlasScreen atlasScreen;
     int tab;
     boolean railCrowded; // more items than fit at their usual height: they share the rail's height instead
     boolean resumed;
@@ -139,6 +140,7 @@ public class MainActivity extends Base {
         if (tab == TAB_WILD && wildScreen == null) content.addView((wildScreen = new WildScreen(this, dex)).root);
         if (tab == TAB_ITEMS && itemsScreen == null) content.addView((itemsScreen = new ItemsScreen(this, dex)).root);
         if (tab == TAB_INFO && infoScreen == null) content.addView((infoScreen = new InfoScreen(this, dex)).root);
+        if (tab == TAB_ATLAS && atlasScreen == null) content.addView((atlasScreen = new AtlasScreen(this, dex)).root);
         refreshTab(); // pick up filter changes made on another tab
         // tabs are hidden and shown, never removed: a list put back on screen ignores taps until its next layout
         checklistView.setVisibility(tab == TAB_CHECKLIST ? View.VISIBLE : View.GONE);
@@ -149,6 +151,7 @@ public class MainActivity extends Base {
         if (wildScreen != null) wildScreen.root.setVisibility(tab == TAB_WILD ? View.VISIBLE : View.GONE);
         if (itemsScreen != null) itemsScreen.root.setVisibility(tab == TAB_ITEMS ? View.VISIBLE : View.GONE);
         if (infoScreen != null) infoScreen.root.setVisibility(tab == TAB_INFO ? View.VISIBLE : View.GONE);
+        if (atlasScreen != null) atlasScreen.root.setVisibility(tab == TAB_ATLAS ? View.VISIBLE : View.GONE);
         drawRail();
     }
 
@@ -205,7 +208,7 @@ public class MainActivity extends Base {
             if (!hasTab(key)) continue;
             int t = java.util.Arrays.asList(TAB_KEYS).indexOf(key);
             String label = key.equals("checklist") ? "Checklist" : key.equals("map") ? "Map" : key.equals("dex") ? "Pokédex"
-                    : key.equals("wild") ? "Wild Encounters" : key.equals("items") ? "Items" : key.equals("info") ? "Info"
+                    : key.equals("wild") ? "Wild Encounters" : key.equals("items") ? "Items" : key.equals("info") ? "Info" : key.equals("atlas") ? "Atlas"
                     : on == 0 ? "Filters" : "Filters (" + on + ")";
             if (t >= 0) railItem(label, tab == t, v -> selectTab(t));
         }

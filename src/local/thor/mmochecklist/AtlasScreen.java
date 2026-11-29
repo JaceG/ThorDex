@@ -1,0 +1,589 @@
+package local.thor.mmochecklist;
+
+import android.app.AlertDialog;
+import android.graphics.BitmapFactory;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * A guide's Atlas, laid out the way its page lays it out: a side panel and the map. The panel lists the region's maps;
+ * pick one for its wild Pokémon, items, connections, other maps in the area and its markers. The map shows a whole
+ * region (Kanto, the Sevii Islands, Hoenn) or one indoor scene, with the guide's pins in the guide's layers. Search
+ * covers map names, wild Pokémon and every marker. Data: atlas/atlas.json, from tools/import_romdocs.py.
+ */
+final class AtlasScreen {
+    static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+    /** The guide's marker layers: kind, glyph, name. */
+    static final String[][] LAYERS = {{"warp", "↗", "Entrances"}, {"item", "●", "Items"}, {"tm", "T", "TMs / HMs"},
+            {"indoor", "▣", "Indoor items"}, {"trainer", "♟", "Trainers"}, {"pokemon", "✦", "Pokémon"}, {"building", "⌂", "Gates & passages"}};
+    static final Map<String, String> REGION_NAMES = new LinkedHashMap<>();
+    static { REGION_NAMES.put("Kanto", "Kanto"); REGION_NAMES.put("Sevii", "Sevii Islands"); REGION_NAMES.put("Hoenn", "Hoenn"); }
+
+    static final class Pin { String k, t, d; int x, y, trainer = -1; int[] to; String[][] contents; }
+
+    static final class AMap {
+        int id, w, h, im, part;
+        String name, region, roomLabel;
+        int[] world, scene, floorPos, annex;
+        List<String[]> links = new ArrayList<>(); // direction, name, target map id
+        List<Pin> pins = new ArrayList<>();
+        List<Object[]> wild = new ArrayList<>();   // method, rows [mon, rate, levels]
+        List<Object[]> items = new ArrayList<>();  // name, how, item key, pin index
+        boolean inWild;
+
+        /** As the guide names a map: "Route 21 · North", or "Cave · part 2". */
+        String title() { return name + (roomLabel != null ? " · " + roomLabel : part > 0 ? (name.equals("Day Care Fields") ? " · Section " : " · part ") + part : ""); }
+        String subtitle() { return roomLabel != null ? roomLabel : world == null ? "Area map" : "Region map"; }
+    }
+
+    final Base a;
+    final Dex dex;
+    final LinearLayout root, panel, chips;
+    final EditText search;
+    final AtlasView map;
+    final TextView crumb;
+    final Button overview, back;
+    Button clear; // not final: the search's watcher can fire before the constructor sets it
+    final List<AMap> maps = new ArrayList<>();
+    final List<AMap> sorted = new ArrayList<>();
+    final List<int[]> other = new ArrayList<>();
+    final List<String> regions = new ArrayList<>();
+    final List<Button> regionButtons = new ArrayList<>();
+    JSONArray trainers = new JSONArray();
+    String region;
+    AMap selected;
+    final List<Object[]> nav = new ArrayList<>(); // {selected or null, region}: where Back returns to
+
+    AtlasScreen(Base a, Dex dex) {
+        this.a = a;
+        this.dex = dex;
+        load();
+        region = regions.isEmpty() ? null : regions.get(0);
+
+        root = a.vbox();
+        LinearLayout bar = a.hbox();
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(a.dp(16), a.dp(6), a.dp(8), a.dp(6));
+        bar.setBackgroundColor(MainActivity.BAR);
+        search = new EditText(a);
+        search.setHint("Find a map, item, or trainer");
+        search.setSingleLine();
+        search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        // landscape keyboards otherwise go full-screen and hide the app
+        search.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int i, int j, int k) { }
+            public void onTextChanged(CharSequence s, int i, int j, int k) { }
+            public void afterTextChanged(Editable s) { renderPanel(); }
+        });
+        bar.addView(search, new LinearLayout.LayoutParams(0, WRAP, 1));
+        clear = a.button("×");
+        clear.setVisibility(View.GONE);
+        clear.setOnClickListener(v -> search.setText(""));
+        bar.addView(clear);
+        back = a.button("‹ Back");
+        back.setOnClickListener(v -> goBack());
+        bar.addView(back);
+        overview = a.button("Overview");
+        overview.setOnClickListener(v -> { remember(); selected = null; showRegion(); });
+        bar.addView(overview);
+        for (String r : regions) {
+            Button b = a.button(r);
+            b.setOnClickListener(v -> { remember(); selected = null; region = r; showRegion(); });
+            regionButtons.add(b);
+            bar.addView(b);
+        }
+        a.addPaneButtons(bar, this);
+        root.addView(bar);
+
+        HorizontalScrollView chipScroll = new HorizontalScrollView(a);
+        chips = a.hbox();
+        chips.setPadding(a.dp(12), a.dp(6), a.dp(12), a.dp(6));
+        chipScroll.addView(chips);
+        root.addView(chipScroll);
+
+        LinearLayout body = a.hbox();
+        ScrollView side = new ScrollView(a);
+        panel = a.vbox();
+        panel.setPadding(a.dp(12), a.dp(4), a.dp(12), a.dp(16));
+        side.addView(panel);
+        body.addView(side, new LinearLayout.LayoutParams(0, MATCH, 2));
+        LinearLayout right = a.vbox();
+        crumb = a.label("", 14, true, 0);
+        crumb.setTextColor(MainActivity.ACCENT);
+        crumb.setPadding(a.dp(10), a.dp(4), a.dp(10), a.dp(4));
+        right.addView(crumb);
+        map = new AtlasView(a, dex);
+        for (String[] l : LAYERS) map.layers.add(l[0]);
+        map.listener = new AtlasView.Listener() {
+            public void tappedPin(AMap m, Pin p) { openPin(m, p); }
+            public void tappedCluster(List<AtlasView.Placed> ms, List<Pin> ps) { openCluster(ms, ps); }
+            public void tappedMap(AMap m) { if (m != selected) { remember(); openMap(m, null); } }
+        };
+        right.addView(map, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        body.addView(right, new LinearLayout.LayoutParams(0, MATCH, 3));
+        root.addView(body, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        drawChips();
+        showRegion();
+    }
+
+    // ---------- data ----------
+
+    void load() {
+        try (InputStream in = dex.assets.open("atlas/atlas.json")) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            JSONObject j = new JSONObject(out.toString("UTF-8"));
+            JSONArray ms = j.getJSONArray("maps");
+            for (int i = 0; i < ms.length(); i++) maps.add(parse(ms.getJSONObject(i)));
+            trainers = j.optJSONArray("trainers") != null ? j.getJSONArray("trainers") : new JSONArray();
+            JSONArray o = j.optJSONArray("other");
+            for (int i = 0; o != null && i < o.length(); i++) other.add(new int[]{o.getInt(i)});
+            JSONArray rs = j.optJSONArray("regions");
+            for (int i = 0; rs != null && i < rs.length(); i++) regions.add(rs.getString(i));
+        } catch (Exception e) {
+            a.toast("Couldn't read this guide's atlas: " + e.getMessage());
+        }
+        sorted.addAll(maps);
+        sorted.sort((x, y) -> { int c = compareNatural(x.name, y.name); return c != 0 ? c : Integer.compare(x.id, y.id); });
+    }
+
+    static AMap parse(JSONObject o) throws org.json.JSONException {
+        AMap m = new AMap();
+        m.id = o.getInt("id"); m.name = o.getString("name"); m.w = o.getInt("w"); m.h = o.getInt("h"); m.im = o.getInt("im");
+        m.part = o.optInt("part");
+        m.region = o.isNull("region") ? null : o.optString("region", null);
+        m.roomLabel = o.has("roomLabel") && !o.isNull("roomLabel") ? o.getString("roomLabel") : null;
+        m.world = ints(o.optJSONArray("world"));
+        m.scene = ints(o.optJSONArray("scene"));
+        m.floorPos = ints(o.optJSONArray("floorPos"));
+        m.annex = ints(o.optJSONArray("annex"));
+        m.inWild = o.optBoolean("inWild");
+        JSONArray links = o.optJSONArray("links");
+        for (int i = 0; links != null && i < links.length(); i++) {
+            JSONArray l = links.getJSONArray(i);
+            JSONArray to = l.getJSONArray(2);
+            if (to.length() > 0) m.links.add(new String[]{l.getString(0), l.getString(1), String.valueOf(to.getInt(0))});
+        }
+        JSONArray pins = o.getJSONArray("pins");
+        for (int i = 0; i < pins.length(); i++) {
+            JSONObject p = pins.getJSONObject(i);
+            Pin pin = new Pin();
+            pin.k = p.getString("k"); pin.x = p.getInt("x"); pin.y = p.getInt("y"); pin.t = p.optString("t"); pin.d = p.optString("d");
+            pin.to = ints(p.optJSONArray("to"));
+            pin.trainer = p.optInt("tr", -1);
+            JSONArray c = p.optJSONArray("c");
+            if (c != null && c.length() > 0) {
+                pin.contents = new String[c.length()][];
+                for (int k = 0; k < c.length(); k++) pin.contents[k] = new String[]{c.getJSONArray(k).getString(0), c.getJSONArray(k).getString(1)};
+            }
+            m.pins.add(pin);
+        }
+        JSONArray wild = o.optJSONArray("wild");
+        for (int i = 0; wild != null && i < wild.length(); i++) m.wild.add(new Object[]{wild.getJSONArray(i).getString(0), wild.getJSONArray(i).getJSONArray(1)});
+        JSONArray items = o.optJSONArray("items");
+        for (int i = 0; items != null && i < items.length(); i++) {
+            JSONArray it = items.getJSONArray(i);
+            m.items.add(new Object[]{it.getString(0), it.getString(1), it.getString(2), it.getInt(3)});
+        }
+        return m;
+    }
+
+    static int[] ints(JSONArray a) {
+        if (a == null || a.length() == 0) return null;
+        int[] out = new int[a.length()];
+        for (int i = 0; i < out.length; i++) out[i] = a.optInt(i);
+        return out;
+    }
+
+    /** "Route 2" before "Route 11", as the guide sorts its map list. */
+    static int compareNatural(String x, String y) {
+        java.util.regex.Matcher mx = java.util.regex.Pattern.compile("^(.*?)(\\d+)(.*)$").matcher(x), my = java.util.regex.Pattern.compile("^(.*?)(\\d+)(.*)$").matcher(y);
+        if (mx.matches() && my.matches() && mx.group(1).equals(my.group(1))) {
+            int c = Long.compare(Long.parseLong(mx.group(2)), Long.parseLong(my.group(2)));
+            if (c != 0) return c;
+            return mx.group(3).compareToIgnoreCase(my.group(3));
+        }
+        return x.compareToIgnoreCase(y);
+    }
+
+    static String norm(String s) { return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.US).trim(); }
+
+    static boolean matches(String text, String q) {
+        String t = norm(text);
+        for (String w : q.split("\\s+")) if (!w.isEmpty() && !t.contains(w)) return false;
+        return true;
+    }
+
+    static String glyph(String kind) { for (String[] l : LAYERS) if (l[0].equals(kind)) return l[1]; return "•"; }
+
+    static String layerName(String kind) { for (String[] l : LAYERS) if (l[0].equals(kind)) return l[2]; return kind; }
+
+    /** The guide's pin colours (its dark theme). */
+    static int pinColor(String kind) {
+        switch (kind) {
+            case "pokemon": return 0xFFF58BA6;
+            case "item": return 0xFFFFC27F;
+            case "tm": return 0xFFE8AEFF;
+            case "trainer": return 0xFFADD7FF;
+            case "building": return 0xFFE0C18F;
+            default: return 0xFF7AE4C1; // entrances, indoor items
+        }
+    }
+
+    // ---------- moving around ----------
+
+    void remember() {
+        nav.add(new Object[]{selected, region});
+        if (nav.size() > 60) nav.remove(0);
+    }
+
+    void goBack() {
+        if (nav.isEmpty()) return;
+        Object[] s = nav.remove(nav.size() - 1);
+        region = (String) s[1];
+        AMap m = (AMap) s[0];
+        if (m == null) { selected = null; showRegion(); } else openMap(m, null);
+    }
+
+    /** The whole region, nothing selected. */
+    void showRegion() {
+        List<AtlasView.Placed> ps = new ArrayList<>();
+        for (AMap m : maps) if (m.world != null && region != null && region.equals(m.region)) ps.add(new AtlasView.Placed(m, m.world[0], m.world[1]));
+        map.show(ps, null, null, false);
+        renderPanel();
+        syncBar();
+    }
+
+    /** One map: on its region's world, or (indoors) alone or with the rest of its scene. */
+    void openMap(AMap m, int[] point) {
+        selected = m;
+        if (m.region != null) region = m.region;
+        List<AtlasView.Placed> ps = new ArrayList<>();
+        boolean indoors = m.world == null;
+        if (m.scene != null) {
+            for (int id : m.scene) {
+                AMap s = maps.get(id);
+                int[] pos = s.floorPos != null ? s.floorPos : s.annex != null ? s.annex : new int[]{0, 0};
+                ps.add(new AtlasView.Placed(s, pos[0], pos[1]));
+            }
+        } else if (indoors) {
+            ps.add(new AtlasView.Placed(m, 0, 0));
+        } else {
+            for (AMap x : maps) if (x.world != null && region.equals(x.region)) ps.add(new AtlasView.Placed(x, x.world[0], x.world[1]));
+        }
+        map.show(ps, m, point, indoors);
+        renderPanel();
+        syncBar();
+    }
+
+    /** An entrance or gate: its destination map, at the spot it leads to. */
+    void jump(int[] to) {
+        if (to == null || to.length == 0 || to[0] >= maps.size()) return;
+        remember();
+        openMap(maps.get(to[0]), to.length >= 3 ? new int[]{to[1], to[2]} : null);
+    }
+
+    void syncBar() {
+        for (int i = 0; i < regionButtons.size(); i++) a.toggle(regionButtons.get(i), selected == null && regions.get(i).equals(region));
+        overview.setEnabled(selected != null);
+        back.setEnabled(!nav.isEmpty());
+        crumb.setText(selected == null ? REGION_NAMES.getOrDefault(region, region == null ? "" : region) : selected.title());
+    }
+
+    void drawChips() {
+        chips.removeAllViews();
+        for (String[] l : LAYERS) {
+            boolean on = map.layers.contains(l[0]);
+            TextView chip = a.chip(l[1] + " " + l[2], on ? Filters.ONLY : Filters.OFF);
+            chip.setOnClickListener(v -> {
+                if (!map.layers.remove(l[0])) map.layers.add(l[0]);
+                drawChips();
+                renderPanel();
+                map.invalidate();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(WRAP, WRAP);
+            lp.rightMargin = a.dp(6);
+            chips.addView(chip, lp);
+        }
+    }
+
+    // ---------- the side panel ----------
+
+    void renderPanel() {
+        panel.removeAllViews();
+        String q = norm(search.getText().toString());
+        if (clear != null) clear.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!q.isEmpty()) { renderSearch(q); return; }
+        if (selected == null) {
+            title(REGION_NAMES.getOrDefault(region, region == null ? "Atlas" : region), "Select a map to see its encounters");
+            for (AMap m : sorted) if (m.world != null && region != null && region.equals(m.region)) row(m.title(), m.subtitle(), "›", () -> { remember(); openMap(m, null); });
+            if (!other.isEmpty()) {
+                heading("Other areas");
+                for (int[] id : other) { AMap m = maps.get(id[0]); row(m.name, "Reached by a scripted trip", "›", () -> { remember(); openMap(m, null); }); }
+            }
+            return;
+        }
+        AMap m = selected;
+        title(m.title(), "Wild Pokémon encounters");
+        if (m.wild.isEmpty()) panel.addView(GuideEntry.dimmed(a.label("No regular wild encounters in this area.", 14, false, 6)));
+        for (Object[] w : m.wild) encounterCard((String) w[0], (JSONArray) w[1]);
+        if (!m.items.isEmpty()) {
+            heading("Items in this area");
+            for (Object[] it : m.items) {
+                int pin = (int) it[3];
+                String key = (String) it[2];
+                if (pin >= 0 && pin < m.pins.size()) row((String) it[0], (String) it[1], glyph(m.pins.get(pin).k), () -> goPin(m, m.pins.get(pin)));
+                else row((String) it[0], (String) it[1], "↗", () -> openItem(key));
+            }
+        }
+        if (m.inWild && a.hasTab("wild")) {
+            heading("Elsewhere in this guide");
+            row("Wild Encounters tab", m.name + " · full tables", "↗", () -> a.openArea(m.name));
+        }
+        boolean warps = false;
+        for (Pin p : m.pins) if (p.k.equals("warp")) warps = true;
+        if (!m.links.isEmpty() || warps) {
+            heading("Connections");
+            for (String[] l : m.links) {
+                AMap to = maps.get(Integer.parseInt(l[2]));
+                row(l[0] + " · " + l[1], to.roomLabel != null ? to.roomLabel : "", "↗", () -> jump(new int[]{to.id}));
+            }
+            for (Pin p : m.pins) if (p.k.equals("warp")) row(p.t, "Entrance", "↗", () -> goPin(m, p));
+        }
+        List<AMap> siblings = new ArrayList<>();
+        for (AMap s : sorted) if (s.name.equals(m.name) && s != m) siblings.add(s);
+        if (!siblings.isEmpty()) {
+            heading("Other maps in this area");
+            for (AMap s : siblings) row(s.title(), s.subtitle(), "›", () -> { remember(); openMap(s, null); });
+        }
+        List<Pin> points = new ArrayList<>();
+        for (Pin p : m.pins) if (!p.k.equals("warp") && map.layers.contains(p.k)) points.add(p);
+        if (!points.isEmpty()) {
+            heading("Visible marker layers");
+            for (Pin p : points) row(p.t, p.d, glyph(p.k), () -> goPin(m, p));
+        }
+    }
+
+    void renderSearch(String q) {
+        List<AMap> areas = new ArrayList<>();
+        for (AMap m : sorted) {
+            boolean hit = matches(m.title(), q);
+            for (Object[] w : m.wild) {
+                JSONArray rows = (JSONArray) w[1];
+                for (int i = 0; !hit && i < rows.length(); i++) hit = matches(rows.optJSONArray(i).optString(0) + " " + w[0], q);
+            }
+            if (hit) areas.add(m);
+        }
+        List<Object[]> hits = new ArrayList<>();
+        for (AMap m : sorted) for (Pin p : m.pins) if (matches(pinText(p), q)) hits.add(new Object[]{m, p});
+        title("Search results", areas.size() + " maps · " + hits.size() + " markers");
+        if (!areas.isEmpty()) {
+            heading("Maps");
+            for (AMap m : areas) row(m.title(), m.subtitle(), "›", () -> { remember(); openMap(m, null); });
+        }
+        if (!hits.isEmpty()) {
+            heading("Markers");
+            for (Object[] h : hits) {
+                AMap m = (AMap) h[0];
+                Pin p = (Pin) h[1];
+                row(p.t, m.title() + " · " + (p.contents != null ? joined(p.contents) : layerName(p.k)), glyph(p.k), () -> goPin(m, p));
+            }
+        }
+        if (areas.isEmpty() && hits.isEmpty()) panel.addView(GuideEntry.dimmed(a.label("No matching maps or markers.", 14, false, 8)));
+    }
+
+    /** What a marker's search looks in: its name, what it is, a trainer's team, what is inside. */
+    String pinText(Pin p) {
+        StringBuilder b = new StringBuilder(p.t).append(' ').append(p.d);
+        JSONObject t = p.trainer >= 0 ? trainers.optJSONObject(p.trainer) : null;
+        JSONArray mons = t == null ? null : t.optJSONArray("mons");
+        for (int i = 0; mons != null && i < mons.length(); i++) b.append(' ').append(mons.optJSONArray(i).optString(0));
+        if (p.contents != null) b.append(' ').append(joined(p.contents));
+        return b.toString();
+    }
+
+    static String joined(String[][] rows) {
+        List<String> out = new ArrayList<>();
+        for (String[] r : rows) out.add(r[1]);
+        return String.join(", ", out);
+    }
+
+    void goPin(AMap m, Pin p) {
+        map.layers.add(p.k);
+        drawChips();
+        if (m != selected) remember();
+        openMap(m, new int[]{p.x, p.y});
+        openPin(m, p);
+    }
+
+    /** Several markers at one spot: a list to pick from, as the guide's "N nearby markers". */
+    void openCluster(List<AtlasView.Placed> ms, List<Pin> ps) {
+        String[] names = new String[ps.size()];
+        for (int i = 0; i < names.length; i++) names[i] = glyph(ps.get(i).k) + "  " + ps.get(i).t + "  ·  " + layerName(ps.get(i).k);
+        new AlertDialog.Builder(a).setTitle(ps.size() + " nearby markers")
+                .setItems(names, (d, i) -> openPin(ms.get(i).m, ps.get(i)))
+                .setNegativeButton("Close", null).show();
+    }
+
+    /** A marker: what it is and where, what's inside, a trainer's team, and the way through an entrance. */
+    void openPin(AMap m, Pin p) {
+        LinearLayout box = a.vbox();
+        box.setPadding(a.dp(20), a.dp(8), a.dp(20), a.dp(4));
+        box.addView(GuideEntry.dimmed(a.label(m.title() + " · " + p.d, 14, false, 0)));
+        if (p.contents != null) for (String[] c : p.contents) {
+            LinearLayout r = a.hbox();
+            r.setPadding(0, a.dp(4), 0, a.dp(4));
+            r.addView(a.label(c[1], 15, false, 0), new LinearLayout.LayoutParams(0, WRAP, 1));
+            r.addView(GuideEntry.dimmed(a.label(c[0], 13, false, 0)));
+            box.addView(r);
+        }
+        JSONObject t = p.trainer >= 0 ? trainers.optJSONObject(p.trainer) : null;
+        if (t != null) trainerCard(box, t);
+        AlertDialog.Builder d = new AlertDialog.Builder(a).setTitle(p.t).setPositiveButton("OK", null);
+        if (p.to != null && p.to.length > 0 && p.to[0] < maps.size()) d.setNeutralButton("Open destination ↗", (x, w) -> jump(p.to));
+        ScrollView scroll = new ScrollView(a);
+        scroll.addView(box);
+        d.setView(scroll).show();
+    }
+
+    void trainerCard(LinearLayout box, JSONObject t) {
+        LinearLayout card = a.hbox();
+        card.setPadding(0, a.dp(8), 0, 0);
+        if (!t.isNull("pic") && t.has("pic")) {
+            try (InputStream in = dex.assets.open("atlas/p" + t.optInt("pic") + ".png")) {
+                ImageView img = new ImageView(a);
+                android.graphics.Bitmap b = BitmapFactory.decodeStream(in);
+                if (b != null) img.setImageBitmap(android.graphics.Bitmap.createScaledBitmap(b, b.getWidth() * 2, b.getHeight() * 2, false));
+                card.addView(img, new LinearLayout.LayoutParams(a.dp(96), a.dp(96)));
+            } catch (Exception e) {
+                // no portrait
+            }
+        }
+        LinearLayout teams = a.vbox();
+        teams.setPadding(a.dp(12), 0, 0, 0);
+        JSONArray variants = t.optJSONArray("teams");
+        if (variants != null) for (int i = 0; i < variants.length(); i++) {
+            JSONArray v = variants.optJSONArray(i);
+            TextView label = a.label(v.optString(0), 13, true, 6);
+            label.setTextColor(MainActivity.ACCENT);
+            teams.addView(label);
+            party(teams, v.optJSONArray(1));
+        }
+        else party(teams, t.optJSONArray("mons"));
+        card.addView(teams, new LinearLayout.LayoutParams(0, WRAP, 1));
+        box.addView(card);
+    }
+
+    void party(LinearLayout into, JSONArray mons) {
+        for (int i = 0; mons != null && i < mons.length(); i++) {
+            JSONArray mon = mons.optJSONArray(i);
+            Dex.Mon m = monNamed(mon.optString(0));
+            TextView t = a.label((i + 1) + ".  " + mon.optString(0) + " · Lv. " + mon.optString(1), 15, false, 0);
+            t.setPadding(0, a.dp(2), 0, a.dp(2));
+            if (m != null) { t.setTextColor(MainActivity.ACCENT); t.setOnClickListener(v -> a.openEntry(m, null)); }
+            into.addView(t);
+        }
+    }
+
+    Dex.Mon monNamed(String name) {
+        String n = name.toLowerCase(Locale.US).replaceAll("[^a-z0-9]", "");
+        for (Dex.Mon m : dex.all()) if (m.name.toLowerCase(Locale.US).replaceAll("[^a-z0-9]", "").equals(n)) return m;
+        return null;
+    }
+
+    void openItem(String key) {
+        for (Dex.Item it : dex.items()) if (key.equals(it.key)) { ItemsScreen.show(a, dex, it); return; }
+    }
+
+    void encounterCard(String method, JSONArray rows) {
+        TextView h = a.label(method, 15, true, 10);
+        h.setTextColor(DexScreen.WHITE);
+        panel.addView(h);
+        float[] w = {3f, 1.4f, 1.2f};
+        panel.addView(headRow(w, "Pokémon", "Level", "Rate"));
+        for (int i = 0; i < rows.length(); i++) {
+            JSONArray r = rows.optJSONArray(i);
+            LinearLayout line = a.hbox();
+            line.setPadding(a.dp(8), a.dp(4), a.dp(8), a.dp(4));
+            line.setBackground(new DexScreen.RowRule(a.dp(8), a.dp(1)));
+            TextView mon = a.label(r.optString(0), 15, false, 0);
+            Dex.Mon m = monNamed(r.optString(0));
+            if (m != null) { mon.setTextColor(MainActivity.ACCENT); mon.setOnClickListener(v -> a.openEntry(m, null)); }
+            line.addView(mon, new LinearLayout.LayoutParams(0, WRAP, w[0]));
+            line.addView(a.label(r.optString(2), 15, false, 0), new LinearLayout.LayoutParams(0, WRAP, w[1]));
+            line.addView(a.label(GuideEntry.trim(r.optDouble(1)) + "%", 15, false, 0), new LinearLayout.LayoutParams(0, WRAP, w[2]));
+            panel.addView(line);
+        }
+    }
+
+    LinearLayout headRow(float[] w, String... cells) {
+        LinearLayout r = a.hbox();
+        r.setPadding(a.dp(8), a.dp(4), a.dp(8), a.dp(2));
+        for (int i = 0; i < cells.length; i++) {
+            TextView t = a.label(cells[i], 12, true, 0);
+            t.setAlpha(0.7f);
+            r.addView(t, new LinearLayout.LayoutParams(0, WRAP, w[i]));
+        }
+        return r;
+    }
+
+    void title(String t, String sub) {
+        TextView h = a.label(t, 20, true, 8);
+        h.setTextColor(DexScreen.WHITE);
+        panel.addView(h);
+        panel.addView(GuideEntry.dimmed(a.label(sub, 13, false, 0)));
+    }
+
+    void heading(String t) {
+        TextView h = a.label(t.toUpperCase(Locale.US), 13, true, 14);
+        h.setTextColor(MainActivity.ACCENT);
+        panel.addView(h);
+    }
+
+    void row(String title, String sub, String arrow, Runnable tap) {
+        LinearLayout r = a.hbox();
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(a.dp(10), a.dp(7), a.dp(10), a.dp(7));
+        r.setBackground(a.rounded(DexScreen.TILE, 4));
+        LinearLayout text = a.vbox();
+        TextView t = a.label(title, 15, true, 0);
+        t.setTextColor(DexScreen.WHITE);
+        text.addView(t);
+        if (sub != null && !sub.isEmpty()) text.addView(GuideEntry.dimmed(a.label(sub, 13, false, 0)));
+        r.addView(text, new LinearLayout.LayoutParams(0, WRAP, 1));
+        TextView g = a.label(arrow, 16, true, 0);
+        g.setTextColor(MainActivity.ACCENT);
+        r.addView(g);
+        r.setOnClickListener(v -> tap.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
+        lp.topMargin = a.dp(4);
+        panel.addView(r, lp);
+    }
+}
