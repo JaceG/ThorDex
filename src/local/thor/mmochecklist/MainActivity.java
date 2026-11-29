@@ -234,7 +234,7 @@ public class MainActivity extends Base {
         col.setPadding(dp(24), dp(16), dp(24), dp(24));
         scroll.addView(col);
 
-        col.addView(label("ThorPokeMMODex", 26, true, 0));
+        col.addView(label("ThorDex", 26, true, 0));
 
         col.addView(label("Character", 18, true, 16));
         RadioGroup users = new RadioGroup(this);

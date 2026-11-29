@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds ThorPokeMMODex.apk with only the Android SDK and Android Studio's bundled Java (no Gradle).
+# Builds ThorDex.apk with only the Android SDK and Android Studio's bundled Java (no Gradle).
 set -euo pipefail
 cd "${0:A:h}"
 JH="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
@@ -28,5 +28,5 @@ cp build/base.apk build/unsigned.apk
 (cd build && zip -q unsigned.apk classes.dex)
 "$BT/zipalign" -f -p 4 build/unsigned.apk build/aligned.apk
 PATH="$JH/bin:$PATH" "$BT/apksigner" sign --ks signing/key.jks --ks-pass "pass:$KS_PASS" \
-  --ks-key-alias tracker --out ThorPokeMMODex.apk build/aligned.apk 2>/dev/null
-PATH="$JH/bin:$PATH" "$BT/apksigner" verify ThorPokeMMODex.apk 2>/dev/null && echo "built: $(pwd)/ThorPokeMMODex.apk ($VERSION_NAME)"
+  --ks-key-alias tracker --out ThorDex.apk build/aligned.apk 2>/dev/null
+PATH="$JH/bin:$PATH" "$BT/apksigner" verify ThorDex.apk 2>/dev/null && echo "built: $(pwd)/ThorDex.apk ($VERSION_NAME)"

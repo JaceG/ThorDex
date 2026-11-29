@@ -34,7 +34,7 @@ import java.net.URL;
  * which asks the person to confirm. Android only installs it over this app if it's signed with the same key.
  */
 public final class Updater {
-    static final String REPO = "JaceG/ThorPokeMMODex";
+    static final String REPO = "JaceG/ThorDex";
     static final String FEED = "https://api.github.com/repos/" + REPO + "/releases/latest";
     static final String INSTALLED = "local.thor.mmochecklist.UPDATE_RESULT";
     static final long EVERY = 6 * 60 * 60 * 1000L;
@@ -110,7 +110,7 @@ public final class Updater {
         c.setConnectTimeout(10000);
         c.setReadTimeout(15000);
         c.setRequestProperty("Accept", "application/vnd.github+json");
-        c.setRequestProperty("User-Agent", "ThorPokeMMODex-updater");
+        c.setRequestProperty("User-Agent", "ThorDex-updater");
         if (c.getResponseCode() == 404) return null; // no release published yet
         if (c.getResponseCode() != 200) throw new IOException("GitHub answered " + c.getResponseCode());
         JSONObject j = new JSONObject(read(c.getInputStream()));
@@ -151,7 +151,7 @@ public final class Updater {
     void install(Release r) {
         if (!a.getPackageManager().canRequestPackageInstalls()) {
             waiting = r; // Android asks once whether this app may install updates
-            a.toast("Allow installs from ThorPokeMMODex, then come back");
+            a.toast("Allow installs from ThorDex, then come back");
             a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName())));
             return;
         }
@@ -188,7 +188,7 @@ public final class Updater {
         HttpURLConnection c = (HttpURLConnection) new URL(r.url).openConnection(); // GitHub redirects to its file host; https to https is followed
         c.setConnectTimeout(10000);
         c.setReadTimeout(30000);
-        c.setRequestProperty("User-Agent", "ThorPokeMMODex-updater");
+        c.setRequestProperty("User-Agent", "ThorDex-updater");
         if (c.getResponseCode() != 200) throw new IOException("download answered " + c.getResponseCode());
         long total = r.size > 0 ? r.size : c.getContentLengthLong(), got = 0;
         try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(to)) {

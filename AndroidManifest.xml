@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="local.thor.mmochecklist">
+    package="local.thor.dex">
 
     <!-- the updater: reads the latest GitHub release and downloads its APK, then hands it to Android to install -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -12,16 +12,18 @@
     </queries>
 
     <application
-        android:label="ThorPokeMMODex"
+        android:label="ThorDex"
         android:icon="@drawable/pokemmotrackerlogo"
         android:roundIcon="@drawable/pokemmotrackerlogoround"
         android:allowBackup="true"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:networkSecurityConfig="@xml/network_security_config">
 
+        <!-- The app ID is local.thor.dex but the Java code keeps its local.thor.mmochecklist package, so merges from
+             main stay small; that's why the activity names are written out in full. -->
         <!-- configChanges: moving between the Thor's two screens shouldn't restart the screen -->
         <activity
-            android:name=".MainActivity"
+            android:name="local.thor.mmochecklist.MainActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden">
             <intent-filter>
@@ -33,10 +35,10 @@
         <!-- The two-pane layouts on the big screen. Its own task, so it can sit on one screen while the tabbed
              window is on the other. -->
         <activity
-            android:name=".TopActivity"
+            android:name="local.thor.mmochecklist.TopActivity"
             android:exported="false"
-            android:label="ThorPokeMMODex layouts"
-            android:taskAffinity="local.thor.mmochecklist.top"
+            android:label="ThorDex layouts"
+            android:taskAffinity="local.thor.dex.top"
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden|keyboard|navigation" />
     </application>
