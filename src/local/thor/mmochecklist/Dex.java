@@ -27,16 +27,28 @@ public final class Dex {
     public static final class Mon {
         int id, num, catchRate, hp, sprite; // num: the number shown, the game's own dex number (PokeMMO: the id)
         int[] regional = new int[5]; // number in the Kanto, Johto, Hoenn, Sinnoh and Unova dexes; 0 = not in it
-        String name, type1, type2;
+        int[] ev, stats; // a guide's EV yield and base stats, HP Atk Def SpA SpD Spe; null for PokeMMO
+        String name, type1, type2, abilities; // abilities: a guide's, "Insomnia, Keen Eye", for searching
+
+        int total() { int t = 0; if (stats != null) for (int x : stats) t += x; return t; }
     }
 
     /** One encounter: a Pokémon at a place by one method in one season. */
     public static final class Row {
         int mon, horde, min, max;
         String region, place, method, season, morning, day, night, locKey;
+        String area, detail, note, needs, kind; // a guide's: area name, rod, static note, HM needed, area kind
 
-        String methodLabel() { return horde > 0 ? "Horde " + horde + "x" : method; }
+        String methodLabel() { return horde > 0 ? "Horde " + horde + "x" : detail != null ? method + " · " + detail : method; }
     }
+
+    /** A guide's move. kind is the guide's code: "p" physical, "s" special, "o" other (status). */
+    public static final class Move { String key, name, type, kind, power, accuracy, description, effect; int pp; }
+
+    /** A guide's evolution step: how is its words ("Lv. 18", "Use Odd Souvenir"). */
+    public static final class Evo { int from, to; String how; boolean mega; }
+
+    public static final class Item { int id, category, icon, price; String name, description, places; }
 
     public static final class MapInfo {
         String id, region, name, image;
@@ -70,8 +82,12 @@ public final class Dex {
     private final Map<Integer, Mon> byId = new HashMap<>();
     private Map<Integer, List<Row>> rowsByMon;
     private Map<String, List<Row>> rowsByPlace;
+    private final List<Row> allRows = new ArrayList<>(); // in the game's own order, for a guide's Wild Encounters
     private List<MapInfo> maps;
     private Map<String, Place> placeByKey, placeByName;
+    private Boolean ownNumbers, hasInfo;
+    private Map<String, Move> moves;
+    private List<Evo> evos;
 
     Dex(SQLiteDatabase db, Files assets) { this.db = db; this.assets = assets; }
 
@@ -79,7 +95,8 @@ public final class Dex {
         if (all != null) return all;
         all = new ArrayList<>();
         String sql = "SELECT id, name, type1, type2, catch_rate, hp, sprite, kanto_dex, johto_dex, hoenn_dex, sinnoh_dex, unova_dex, "
-                + (ownNumbers() ? "num" : "id") + " FROM pokemon ORDER BY id";
+                + (hasInfo() ? "num, ev, stats, abilities" : ownNumbers() ? "num, NULL, NULL, NULL" : "id, NULL, NULL, NULL")
+                + " FROM pokemon ORDER BY id";
         try (Cursor c = db.rawQuery(sql, null)) {
             while (c.moveToNext()) {
                 Mon m = new Mon();
@@ -87,6 +104,9 @@ public final class Dex {
                 m.catchRate = c.getInt(4); m.hp = c.getInt(5); m.sprite = c.isNull(6) ? 0 : c.getInt(6);
                 for (int r = 0; r < 5; r++) m.regional[r] = c.getInt(7 + r);
                 m.num = c.getInt(12);
+                m.ev = ints(c.isNull(13) ? null : c.getString(13));
+                m.stats = ints(c.isNull(14) ? null : c.getString(14));
+                m.abilities = c.isNull(15) ? "" : c.getString(15);
                 all.add(m);
                 byId.put(m.id, m);
             }
@@ -96,9 +116,96 @@ public final class Dex {
 
     Mon mon(int id) { all(); return byId.get(id); }
 
+    static int[] ints(String csv) {
+        if (csv == null || csv.isEmpty()) return null;
+        String[] p = csv.split(",");
+        int[] out = new int[p.length];
+        for (int i = 0; i < p.length; i++) out[i] = Integer.parseInt(p[i].trim());
+        return out;
+    }
+
     /** A pack's pokemon table has num, the game's own dex numbers; PokeMMO's numbers are its ids. */
     boolean ownNumbers() {
-        try (Cursor c = db.rawQuery("SELECT 1 FROM pragma_table_info('pokemon') WHERE name='num'", null)) { return c.moveToFirst(); }
+        if (ownNumbers == null) ownNumbers = hasColumn("pokemon", "num");
+        return ownNumbers;
+    }
+
+    /** A guide imported with its full entries (stats, abilities, moves...), shown the way the guide shows them. */
+    boolean hasInfo() {
+        if (hasInfo == null) hasInfo = hasColumn("pokemon", "info");
+        return hasInfo;
+    }
+
+    private boolean hasColumn(String table, String column) {
+        try (Cursor c = db.rawQuery("SELECT 1 FROM pragma_table_info(?) WHERE name=?", new String[]{table, column})) { return c.moveToFirst(); }
+    }
+
+    /** The rest of a guide's entry, as the import wrote it (see tools/import_romdocs.py). */
+    org.json.JSONObject info(Mon m) {
+        try (Cursor c = db.rawQuery("SELECT info FROM pokemon WHERE id=?", new String[]{String.valueOf(m.id)})) {
+            return c.moveToFirst() && !c.isNull(0) ? new org.json.JSONObject(c.getString(0)) : new org.json.JSONObject();
+        } catch (org.json.JSONException e) {
+            return new org.json.JSONObject();
+        }
+    }
+
+    Move move(String key) {
+        if (moves == null) {
+            moves = new HashMap<>();
+            try (Cursor c = db.rawQuery("SELECT key, name, type, kind, power, accuracy, pp, description, effect FROM move", null)) {
+                while (c.moveToNext()) {
+                    Move v = new Move();
+                    v.key = c.getString(0); v.name = c.getString(1); v.type = c.getString(2); v.kind = c.getString(3);
+                    v.power = c.getString(4); v.accuracy = c.getString(5); v.pp = c.getInt(6); v.description = c.getString(7);
+                    v.effect = c.getString(8);
+                    moves.put(v.key, v);
+                }
+            }
+        }
+        return moves.get(key);
+    }
+
+    List<Evo> evolutions() {
+        if (evos == null) {
+            evos = new ArrayList<>();
+            try (Cursor c = db.rawQuery("SELECT from_id, to_id, how, mega FROM evolution ORDER BY rowid", null)) {
+                while (c.moveToNext()) {
+                    Evo e = new Evo();
+                    e.from = c.getInt(0); e.to = c.getInt(1); e.how = c.getString(2); e.mega = c.getInt(3) != 0;
+                    evos.add(e);
+                }
+            }
+        }
+        return evos;
+    }
+
+    List<String> itemCategories() {
+        List<String> out = new ArrayList<>();
+        try (Cursor c = db.rawQuery("SELECT name FROM item_category ORDER BY id", null)) { while (c.moveToNext()) out.add(c.getString(0)); }
+        return out;
+    }
+
+    List<Item> items() {
+        List<Item> out = new ArrayList<>();
+        try (Cursor c = db.rawQuery("SELECT id, name, category, description, icon, price, places FROM item ORDER BY id", null)) {
+            while (c.moveToNext()) {
+                Item it = new Item();
+                it.id = c.getInt(0); it.name = c.getString(1); it.category = c.getInt(2); it.description = c.getString(3);
+                it.icon = c.isNull(4) ? -1 : c.getInt(4); it.price = c.isNull(5) ? 0 : c.getInt(5); it.places = c.getString(6);
+                out.add(it);
+            }
+        }
+        return out;
+    }
+
+    Bitmap itemIcon(Item it) {
+        if (it.icon < 0) return null;
+        try (InputStream in = assets.open("items/" + it.icon + ".png")) {
+            Bitmap b = BitmapFactory.decodeStream(in);
+            return b == null ? null : Bitmap.createScaledBitmap(b, b.getWidth() * 2, b.getHeight() * 2, false); // pixel art, kept sharp
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /** All 33,000-odd encounter rows, read once and kept: filtering them in memory is quicker than asking SQLite. */
@@ -107,8 +214,8 @@ public final class Dex {
         rowsByMon = new HashMap<>();
         rowsByPlace = new HashMap<>();
         // rowid keeps the Hub's own order (Route 2 before Route 11); regions go in game order
-        String sql = "SELECT pokemon_id, region, name_full, method, horde, min_level, max_level, season, morning, day, night, loc_key"
-                + " FROM location ORDER BY CASE region WHEN 'Kanto' THEN 0 WHEN 'Johto' THEN 1 WHEN 'Hoenn' THEN 2"
+        String sql = "SELECT pokemon_id, region, name_full, method, horde, min_level, max_level, season, morning, day, night, loc_key, "
+                + (hasInfo() ? "name, detail, note, needs, kind" : "name, NULL, NULL, NULL, NULL") + " FROM location ORDER BY CASE region WHEN 'Kanto' THEN 0 WHEN 'Johto' THEN 1 WHEN 'Hoenn' THEN 2"
                 + " WHEN 'Sinnoh' THEN 3 ELSE 4 END, rowid";
         try (Cursor c = db.rawQuery(sql, null)) {
             while (c.moveToNext()) {
@@ -116,10 +223,26 @@ public final class Dex {
                 r.mon = c.getInt(0); r.region = c.getString(1); r.place = c.getString(2); r.method = c.getString(3);
                 r.horde = c.getInt(4); r.min = c.getInt(5); r.max = c.getInt(6); r.season = c.getString(7);
                 r.morning = c.getString(8); r.day = c.getString(9); r.night = c.getString(10); r.locKey = c.getString(11);
+                r.area = c.getString(12); r.detail = c.getString(13); r.note = c.getString(14); r.needs = c.getString(15); r.kind = c.getString(16);
                 rowsByMon.computeIfAbsent(r.mon, k -> new ArrayList<>()).add(r);
+                allRows.add(r);
                 rowsByPlace.computeIfAbsent(r.locKey, k -> new ArrayList<>()).add(r);
             }
         }
+    }
+
+    /** What the search box looks in: a guide's search finds names, types and abilities, as the guide's own does. */
+    String searchText(Mon m) { return hasInfo() ? m.name + " " + m.type1 + " " + m.type2 + " " + m.abilities : m.name; }
+
+    /** Every encounter passing the filters, in the game's own order (area by area). */
+    List<Row> rowsMatching(Filters f) {
+        loadRows();
+        List<Row> out = new ArrayList<>();
+        for (Row r : allRows) {
+            Mon m = mon(r.mon);
+            if (m != null && f.monPasses(searchText(m), m.type1, m.type2, m.ev) && passes(f, r)) out.add(r);
+        }
+        return out;
     }
 
     static boolean passes(Filters f, Row r) { return f.rowPasses(r.method, r.horde, r.season, r.morning, r.day, r.night); }
@@ -139,7 +262,7 @@ public final class Dex {
         boolean byEncounter = f.encounterFiltersOn();
         if (byEncounter) loadRows();
         for (Mon m : all()) {
-            if (!f.monPasses(m.name, m.type1, m.type2)) continue;
+            if (!f.monPasses(searchText(m), m.type1, m.type2, m.ev)) continue;
             if (byEncounter) {
                 boolean found = false;
                 List<Row> rows = rowsByMon.get(m.id);
@@ -158,7 +281,7 @@ public final class Dex {
         List<Row> rows = locKey == null ? null : rowsByPlace.get(locKey);
         if (rows != null) for (Row r : rows) {
             Mon m = mon(r.mon);
-            if (m != null && f.monPasses(m.name, m.type1, m.type2) && passes(f, r)) out.add(r);
+            if (m != null && f.monPasses(searchText(m), m.type1, m.type2, m.ev) && passes(f, r)) out.add(r);
         }
         return out;
     }
@@ -177,7 +300,7 @@ public final class Dex {
         for (Map.Entry<String, List<Row>> e : rowsByPlace.entrySet()) {
             for (Row r : e.getValue()) {
                 Mon m = mon(r.mon);
-                if (m != null && f.monPasses(m.name, m.type1, m.type2) && passes(f, r)) { out.add(e.getKey()); break; }
+                if (m != null && f.monPasses(searchText(m), m.type1, m.type2, m.ev) && passes(f, r)) { out.add(e.getKey()); break; }
             }
         }
         return out;
@@ -301,18 +424,22 @@ public final class Dex {
     }
 
     /** Null when there is no sprite for this Pokémon (a few event forms). */
-    Bitmap sprite(Mon m) {
+    Bitmap sprite(Mon m) { return sprite(m, ""); }
+
+    /** A guide's other sprites: suffix "b" back, "s" shiny, "bs" shiny back. */
+    Bitmap sprite(Mon m, String suffix) {
         if (m.sprite == 0) return null;
-        Bitmap b = sprites.get(m.sprite);
+        int key = m.sprite * 4 + (suffix.contains("b") ? 1 : 0) + (suffix.contains("s") ? 2 : 0);
+        Bitmap b = sprites.get(key);
         if (b != null) return b;
-        try (InputStream in = assets.open(String.format(Locale.US, "sprites/%03d.png", m.sprite))) {
+        try (InputStream in = assets.open(String.format(Locale.US, "sprites/%03d%s.png", m.sprite, suffix))) {
             b = BitmapFactory.decodeStream(in);
         } catch (IOException e) {
             return null;
         }
         // 64 px hack sprites: doubled without smoothing, so the pixel art stays sharp when the screen scales it up
         if (b != null && b.getWidth() < 100) b = Bitmap.createScaledBitmap(b, b.getWidth() * 2, b.getHeight() * 2, false);
-        if (b != null) sprites.put(m.sprite, b);
+        if (b != null) sprites.put(key, b);
         return b;
     }
 

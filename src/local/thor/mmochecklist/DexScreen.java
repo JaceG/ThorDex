@@ -41,9 +41,9 @@ final class DexScreen {
     static final Map<String, Integer> TYPE_COLOR = new HashMap<>();
     static {
         String[] names = {"Normal", "Fire", "Water", "Grass", "Electric", "Ice", "Fighting", "Poison", "Ground", "Flying",
-                "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel"};
+                "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel", "Fairy"};
         int[] colors = {0xFF8E8D68, 0xFFEE8130, 0xFF4F86E0, 0xFF5FA83C, 0xFFD9B320, 0xFF6FBFBC, 0xFFC22E28, 0xFFA33EA1, 0xFFB8974B, 0xFF8E7BD8,
-                0xFFE84C7F, 0xFF8C9C16, 0xFF9F8C32, 0xFF735797, 0xFF6F35FC, 0xFF705746, 0xFF8E8EA8};
+                0xFFE84C7F, 0xFF8C9C16, 0xFF9F8C32, 0xFF735797, 0xFF6F35FC, 0xFF705746, 0xFF8E8EA8, 0xFFD685AD};
         for (int i = 0; i < names.length; i++) TYPE_COLOR.put(names[i], colors[i]);
     }
 
@@ -78,6 +78,11 @@ final class DexScreen {
     Button listBtn, carouselBtn;
     int open = -1; // index into shown of the entry on screen, -1 while browsing
     boolean catchTab;
+    GuideEntry guide;    // a guide's entry, when the game has full entries
+    static final String[] SORTS = {"Dex number", "Name", "Total (BST)", "HP", "Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed"};
+    static int sort;         // a guide's list order: an index into SORTS
+    static boolean sortDown; // 9 → 1
+    Button sortBtn, sortDir;
 
     final int columns;
 
@@ -132,7 +137,7 @@ final class DexScreen {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(a.dp(16), a.dp(6), a.dp(8), a.dp(6));
         bar.setBackgroundColor(MainActivity.BAR);
-        search.setHint("Search name");
+        search.setHint(dex.hasInfo() ? "Search by name, type or ability" : "Search name"); // a guide's search covers all three
         search.setSingleLine();
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         // landscape keyboards otherwise go full-screen and hide the app
@@ -152,6 +157,19 @@ final class DexScreen {
         scopeTitle.setTextColor(MainActivity.ACCENT);
         scopeTitle.setVisibility(View.GONE);
         bar.addView(scopeTitle, new LinearLayout.LayoutParams(0, WRAP, 1));
+        if (dex.hasInfo()) { // the guide's own sorts
+            sortBtn = a.button("Sort: " + SORTS[sort] + " ▾");
+            sortBtn.setOnClickListener(v -> {
+                android.widget.PopupMenu menu = new android.widget.PopupMenu(a, sortBtn);
+                for (int i = 0; i < SORTS.length; i++) menu.getMenu().add(0, i, i, SORTS[i]);
+                menu.setOnMenuItemClickListener(item -> { sort = item.getItemId(); sortBtn.setText("Sort: " + SORTS[sort] + " ▾"); refresh(); return true; });
+                menu.show();
+            });
+            sortDir = a.button(sortDown ? "9 → 1" : "1 → 9");
+            sortDir.setOnClickListener(v -> { sortDown = !sortDown; sortDir.setText(sortDown ? "9 → 1" : "1 → 9"); refresh(); });
+            bar.addView(sortBtn);
+            bar.addView(sortDir);
+        }
         listBtn = a.button("List");
         carouselBtn = a.button("Carousel");
         listBtn.setOnClickListener(v -> setCarousel(false));
@@ -230,6 +248,7 @@ final class DexScreen {
         if (!search.getText().toString().equals(a.filters.name)) search.setText(a.filters.name);
         shown.clear();
         shown.addAll(scopeKey != null ? dex.monsAt(scopeKey, a.filters) : dex.matching(a.filters));
+        if (dex.hasInfo() && scopeKey == null) sortShown();
         if (openMon != null) { // an entry is open: keep it if its Pokémon still passes the filters
             int at = shown.indexOf(openMon);
             if (at >= 0) openEntry(at); else back();
@@ -247,6 +266,16 @@ final class DexScreen {
         jump.setMax(Math.max(0, shown.size() - 1));
         jumpFirst.setText(none ? "" : Dex.number(shown.get(0).num));
         jumpLast.setText(none ? "" : Dex.number(shown.get(shown.size() - 1).num));
+    }
+
+    /** A guide's list in the order picked: number, name, base stat total or one base stat. */
+    void sortShown() {
+        java.util.Comparator<Dex.Mon> by = sort == 0 ? java.util.Comparator.comparingInt(m -> m.num <= 0 ? Integer.MAX_VALUE : m.num)
+                : sort == 1 ? java.util.Comparator.comparing(m -> m.name.toLowerCase(java.util.Locale.US))
+                : sort == 2 ? java.util.Comparator.comparingInt(Dex.Mon::total)
+                : java.util.Comparator.comparingInt(m -> m.stats == null ? 0 : m.stats[sort - 3]);
+        if (sortDown) by = by.reversed();
+        java.util.Collections.sort(shown, by);
     }
 
     static final int CHANCE_DP = 64; // width of each Morning / Day / Night column in a scoped pane
@@ -441,6 +470,14 @@ final class DexScreen {
         a.addPaneButtons(bar, this);
         col.addView(bar);
 
+        if (dex.hasInfo()) { // laid out the way the game's guide lays it out
+            guide = new GuideEntry(a, dex, this);
+            col.addView(guide.view(m), new LinearLayout.LayoutParams(MATCH, 0, 1));
+            SwipeFrame frame = new SwipeFrame(a, a.dp(80), dir -> { focusKey = null; openEntry(open + dir); });
+            frame.addView(col);
+            return frame;
+        }
+        guide = null;
         LinearLayout head = a.hbox();
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(a.dp(12), a.dp(10), a.dp(12), a.dp(6));

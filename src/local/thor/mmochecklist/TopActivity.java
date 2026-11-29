@@ -28,6 +28,7 @@ public class TopActivity extends Base {
     String layout;
     boolean twoPanes;
     MapScreen map;             // Hunt
+    WildScreen wild;           // Area
     ChecklistScreen checklist; // Story
     DexScreen dexLeft, dexRight;
     View leftView, rightView;
@@ -82,6 +83,7 @@ public class TopActivity extends Base {
         layout = name;
         prefs.edit().putString("layout", name).apply();
         map = null;
+        wild = null;
         checklist = null;
         dexLeft = dexRight = null;
         filling = 0;
@@ -92,6 +94,12 @@ public class TopActivity extends Base {
             dexRight = new DexScreen(this, dex(), 2);
             leftView = checklist.root; leftScreen = checklist;
             followChecklist();
+        } else if (name.equals("Area")) {
+            dexRight = new DexScreen(this, dex(), 2);
+            dexRight.setEntryOnly("Tap a Pokémon on the left.");
+            wild = new WildScreen(this, dex());
+            wild.target = (m, locKey) -> dexRight.openMon(m, locKey);
+            leftView = wild.root; leftScreen = wild;
         } else if (name.equals("Browse")) {
             dexRight = new DexScreen(this, dex(), 2);
             dexRight.setEntryOnly("Pick a Pokémon on the left.");
@@ -215,6 +223,9 @@ public class TopActivity extends Base {
     }
 
     @Override
+    void openArea(String area) { if (wild != null) wild.jumpTo(area); }
+
+    @Override
     void openEntry(Dex.Mon m, String locKey) { (dexRight != null ? dexRight : dexLeft).openMon(m, locKey); }
 
     @Override
@@ -227,6 +238,7 @@ public class TopActivity extends Base {
         }
         // every pane, even when the change was made here: the other pane in this window has to follow
         if (map != null) map.refresh();
+        if (wild != null) wild.refresh();
         if (dexLeft != null) dexLeft.refresh();
         if (dexRight != null) dexRight.refresh();
     }
@@ -311,8 +323,10 @@ public class TopActivity extends Base {
     void scroll(Object screen, int dy) {
         AbsListView list = null;
         if (screen instanceof ChecklistScreen) list = ((ChecklistScreen) screen).list;
+        else if (screen instanceof WildScreen) list = ((WildScreen) screen).list;
         else if (screen instanceof DexScreen) {
             DexScreen d = (DexScreen) screen;
+            if (d.open >= 0 && d.guide != null) { d.guide.scroll.smoothScrollBy(0, dy); return; } // a guide's entry scrolls as a page
             list = d.open >= 0 ? d.entryList : d.scopeKey != null ? d.placeList : d.grid;
         }
         if (list != null) list.scrollListBy(dy);

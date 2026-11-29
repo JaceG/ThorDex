@@ -38,7 +38,7 @@ abstract class Base extends Activity {
     static SQLiteDatabase guide, save;
     static Dex dex;
     static Game game; // the guide that is open: its data, filters and swap app
-    static final Filters filters = new Filters();
+    static Filters filters = new Filters(); // replaced by the open game's own filters
     static MainActivity main; // the window that is alive right now, or null
     static TopActivity top;
 
@@ -56,6 +56,7 @@ abstract class Base extends Activity {
     }
 
     void loadFilters() {
+        filters = game.filters == null ? new Filters() : new Filters(game.filters, game.methods, game.types);
         if (prefs.contains(filtersKey())) filters.decode(prefs.getString(filtersKey(), null));
         else if (game.builtIn()) filters.season.set(prefs.getString("season", Filters.SEASONS[0]), Filters.ONLY); // a season is picked from the start
         else filters.clear();
@@ -81,11 +82,16 @@ abstract class Base extends Activity {
     /** The story checklist is PokeMMO's alone. */
     static boolean hasChecklist() { return game.builtIn(); }
 
+    /** Does the open game have this tab ("checklist", "map", "dex", "wild", "items", "filters")? */
+    boolean hasTab(String key) { return game.tabs.contains(key) && (!key.equals("map") || dex().hasMaps()); }
+
     /** The top-screen layouts this game has the data for: Hunt needs maps, Story needs the checklist. */
     List<String[]> layouts() {
         List<String[]> out = new ArrayList<>();
         for (String[] l : MainActivity.LAYOUTS)
-            if (!(l[0].equals("Hunt") && !dex().hasMaps()) && !(l[0].equals("Story") && !hasChecklist())) out.add(l);
+            if (!(l[0].equals("Hunt") && !hasTab("map")) && !(l[0].equals("Story") && !hasTab("checklist"))
+                    && !(l[0].equals("Area") && !hasTab("wild"))
+                    && !(l[0].equals("Compare") && dex().hasInfo())) out.add(l); // Compare is PokeMMO Hub's catch maths
         return out;
     }
 
@@ -144,6 +150,9 @@ abstract class Base extends Activity {
 
     /** Open a Pokémon's entry at one place (from a list of the Pokémon there). */
     abstract void openEntry(Dex.Mon m, String locKey);
+
+    /** Show one area in a guide's Wild Encounters (from a row of a Pokémon's entry). */
+    void openArea(String area) { }
 
     /** Something shared changed. own is true in the window where the change was made. */
     abstract void onShared(boolean checklist, boolean own);

@@ -61,21 +61,44 @@ public final class Filters {
     public static final String[] TIMES = {"Morning", "Day", "Night"};
     public static final String[] SEASONS = {"Spring", "Summer", "Autumn", "Winter"};
 
-    public final Group type = new Group("type", "Type", true, "Normal", "Fire", "Water", "Grass", "Electric", "Ice", "Fighting",
-            "Poison", "Ground", "Flying", "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel");
-    public final Group rarity = new Group("rarity", "Rarity", true, "Very Common", "Common", "Uncommon", "Rare", "Very Rare",
-            "Special", "Lure", "Horde");
-    public final Group method = new Group("method", "Method", true, "Grass", "Water", "Cave", "Rocks", "Inside", "Old Rod",
-            "Good Rod", "Super Rod", "Honey Tree", "Dark Grass", "Fishing", "Shadow", "Dust Cloud", "Headbutt");
-    public final Group time = new Group("time", "Time of day", true, TIMES);
-    public final Group season = new Group("season", "Season", true, SEASONS);
-    // Switched off (Jace, 2026-11-26). The data for each is already in dex.db; see FILTERS.md.
-    public final Group hordeSize = new Group("hordeSize", "Horde size", false, "3x", "5x");
-    public final Group eggGroup = new Group("eggGroup", "Egg group", false);
-    public final Group shinyTier = new Group("shinyTier", "Shiny tier", false);
-    public final Group heldItem = new Group("heldItem", "Held item", false);
+    public static final String[] EVS = {"HP", "Atk", "Def", "SpA", "SpD", "Spe"};
 
-    public final Group[] groups = {type, rarity, method, time, season, hordeSize, eggGroup, shinyTier, heldItem};
+    public final Group type, rarity, method, time, season, hordeSize, eggGroup, shinyTier, heldItem, ev;
+    public final Group[] groups;
+
+    /** PokeMMO's filters. */
+    public Filters() {
+        type = new Group("type", "Type", true, "Normal", "Fire", "Water", "Grass", "Electric", "Ice", "Fighting",
+                "Poison", "Ground", "Flying", "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel");
+        rarity = new Group("rarity", "Rarity", true, "Very Common", "Common", "Uncommon", "Rare", "Very Rare",
+                "Special", "Lure", "Horde");
+        method = new Group("method", "Method", true, "Grass", "Water", "Cave", "Rocks", "Inside", "Old Rod",
+                "Good Rod", "Super Rod", "Honey Tree", "Dark Grass", "Fishing", "Shadow", "Dust Cloud", "Headbutt");
+        time = new Group("time", "Time of day", true, TIMES);
+        season = new Group("season", "Season", true, SEASONS);
+        // Switched off (Jace, 2026-11-26). The data for each is already in dex.db; see FILTERS.md.
+        hordeSize = new Group("hordeSize", "Horde size", false, "3x", "5x");
+        eggGroup = new Group("eggGroup", "Egg group", false);
+        shinyTier = new Group("shinyTier", "Shiny tier", false);
+        heldItem = new Group("heldItem", "Held item", false);
+        ev = new Group("ev", "EV yield", false, EVS);
+        groups = new Group[]{type, rarity, method, time, season, hordeSize, eggGroup, shinyTier, heldItem, ev};
+    }
+
+    /** A guide's own filters: only the groups it lists ("method", "time", "type", "ev"), with its methods and types. */
+    public Filters(List<String> shown, String[] methods, String[] types) {
+        type = new Group("type", "Type", shown.contains("type"), types);
+        rarity = new Group("rarity", "Rarity", false);
+        method = new Group("method", "Where it appears", shown.contains("method"), methods);
+        time = new Group("time", "Time of day", shown.contains("time"), TIMES);
+        season = new Group("season", "Season", false, SEASONS);
+        hordeSize = new Group("hordeSize", "Horde size", false);
+        eggGroup = new Group("eggGroup", "Egg group", false);
+        shinyTier = new Group("shinyTier", "Shiny tier", false);
+        heldItem = new Group("heldItem", "Held item", false);
+        ev = new Group("ev", "EV yield", shown.contains("ev"), EVS);
+        groups = new Group[]{type, rarity, method, time, season, hordeSize, eggGroup, shinyTier, heldItem, ev};
+    }
 
     public String name = "";
     public boolean markers = true;
@@ -85,9 +108,16 @@ public final class Filters {
     // ---------- matching ----------
 
     /** Name and type: the filters that are about the Pokémon itself. */
-    public boolean monPasses(String monName, String type1, String type2) {
+    public boolean monPasses(String monName, String type1, String type2) { return monPasses(monName, type1, type2, null); }
+
+    /** ev: the Pokémon's EV yield in EVS order, or null when the game has none. */
+    public boolean monPasses(String monName, String type1, String type2, int[] evYield) {
         if (!name.isEmpty() && !monName.toLowerCase(Locale.US).contains(name.trim().toLowerCase(Locale.US))) return false;
-        return type.passesAny(type1, type2);
+        if (!type.passesAny(type1, type2)) return false;
+        if (!ev.active() || evYield == null) return true;
+        String[] gives = new String[EVS.length];
+        for (int i = 0; i < EVS.length && i < evYield.length; i++) if (evYield[i] > 0) gives[i] = EVS[i];
+        return ev.passesAny(gives);
     }
 
     /**
@@ -123,7 +153,7 @@ public final class Filters {
      * True when the map should light up matching places: a name, type, rarity or method is set. Time of day and
      * season still decide what counts as a match, but by themselves they would light up nearly every place.
      */
-    public boolean narrowing() { return !name.trim().isEmpty() || type.active() || rarity.active() || method.active(); }
+    public boolean narrowing() { return !name.trim().isEmpty() || type.active() || rarity.active() || method.active() || ev.active(); }
 
     public int activeCount() {
         int n = name.trim().isEmpty() ? 0 : 1;

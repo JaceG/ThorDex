@@ -87,6 +87,8 @@ final class FiltersScreen {
 
         group(left, a.filters.type, null);
         group(left, a.filters.rarity, null);
+        group(left, a.filters.ev, null);
+        if (!a.hasTab("map")) { rightColumn(right); return; } // the marker switch is for the map
         Switch markers = new Switch(a);
         markers.setText("City and POI markers");
         markers.setTextSize(16);
@@ -94,10 +96,16 @@ final class FiltersScreen {
         markers.setPadding(0, a.dp(14), 0, 0);
         markers.setOnCheckedChangeListener((v, on) -> { a.filters.markers = on; a.filtersChanged(); });
         left.addView(markers);
+        rightColumn(right);
+    }
 
+    void rightColumn(LinearLayout right) {
         group(right, a.filters.method, null);
-        Button now = a.button("Now");
-        now.setOnClickListener(v -> { a.filters.now(System.currentTimeMillis()); a.filtersChanged(); refresh(); });
+        Button now = null;
+        if (Base.game.builtIn()) { // Now reads PokeMMO's game clock
+            now = a.button("Now");
+            now.setOnClickListener(v -> { a.filters.now(System.currentTimeMillis()); a.filtersChanged(); refresh(); });
+        }
         group(right, a.filters.time, now);
         group(right, a.filters.season, null);
     }

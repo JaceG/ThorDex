@@ -19,6 +19,11 @@ final class Game {
     final File dir; // null for the built-in game, whose files are the APK's assets
     final int version; // a pack's version, compared with packs.json to offer updates; 0 for the built-in game
     String credit = ""; // where a pack's data comes from, shown in Options
+    /** The tabs this game has, in rail order: checklist, map, dex, wild, items, filters. */
+    List<String> tabs = java.util.Arrays.asList("checklist", "map", "dex", "filters");
+    /** A guide's filter groups and its own methods and types; null for PokeMMO, which has its own. */
+    List<String> filters;
+    String[] methods, types;
 
     Game(String id, String name, String platform, File dir, int version) {
         this.id = id; this.name = name; this.platform = platform; this.dir = dir; this.version = version;
@@ -52,7 +57,19 @@ final class Game {
             throw new org.json.JSONException("bad pack id " + id);
         Game g = new Game(id, j.getString("name"), j.optString("platform", ""), dir, j.optInt("version", 0));
         g.credit = j.optString("credit", "");
+        if (j.has("tabs")) g.tabs = strings(j.getJSONArray("tabs"));
+        if (j.has("filters")) {
+            g.filters = strings(j.getJSONArray("filters"));
+            g.methods = strings(j.optJSONArray("methods")).toArray(new String[0]);
+            g.types = strings(j.optJSONArray("types")).toArray(new String[0]);
+        }
         return g;
+    }
+
+    static List<String> strings(org.json.JSONArray a) {
+        List<String> out = new ArrayList<>();
+        if (a != null) for (int i = 0; i < a.length(); i++) out.add(a.optString(i));
+        return out;
     }
 
     static Game find(List<Game> games, String id) {

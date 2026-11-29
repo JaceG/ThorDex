@@ -34,6 +34,8 @@ GUIDE = {
     "crystal-inheritance": {"filters": ["method", "time", "type", "ev"]},  # its encounters differ by Morning/Day/Night
 }
 DEFAULT = {"filters": ["method", "type", "ev"]}  # the filters ROMDocs' guides have
+TYPE_ORDER = ["normal", "fire", "water", "grass", "electric", "ice", "fighting", "poison", "ground", "flying", "psychic",
+              "bug", "rock", "ghost", "dragon", "dark", "steel", "fairy"]
 
 
 class Skip(Exception):
@@ -146,6 +148,9 @@ def import_guide(slug, names):
     db.executescript("""
         ALTER TABLE pokemon ADD COLUMN num INTEGER;
         ALTER TABLE pokemon ADD COLUMN info TEXT;
+        ALTER TABLE pokemon ADD COLUMN ev TEXT;
+        ALTER TABLE pokemon ADD COLUMN stats TEXT;
+        ALTER TABLE pokemon ADD COLUMN abilities TEXT;
         ALTER TABLE location ADD COLUMN detail TEXT;
         ALTER TABLE location ADD COLUMN note TEXT;
         ALTER TABLE location ADD COLUMN needs TEXT;
@@ -177,9 +182,12 @@ def import_guide(slug, names):
         info = {k: e[k] for k in ("cat", "tx", "h", "w", "s", "ev", "ab", "g", "eg", "cy", "fr", "ex", "gr", "co",
                                    "lv", "tm", "tu", "eggm", "nl", "nt", "nu", "ne", "mg", "tg") if k in e}
         db.execute("INSERT INTO pokemon(id, name, type1, type2, catch_rate, hp, sprite, kanto_dex, johto_dex, hoenn_dex,"
-                   " sinnoh_dex, unova_dex, egg_groups, held_items, num, info) VALUES (?,?,?,?,?,?,?,0,0,0,0,0,?,NULL,?,?)",
+                   " sinnoh_dex, unova_dex, egg_groups, held_items, num, info, ev, stats, abilities)"
+                   " VALUES (?,?,?,?,?,?,?,0,0,0,0,0,?,NULL,?,?,?,?,?)",
                    (i, e["n"], t[0], t[1] if len(t) > 1 else None, e.get("ca") or 0, e["s"][0], sprite,
-                    ", ".join(e.get("eg") or []) or None, e["no"], json.dumps(info, ensure_ascii=False)))
+                    ", ".join(e.get("eg") or []) or None, e["no"], json.dumps(info, ensure_ascii=False),
+                    ",".join(str(x) for x in e.get("ev") or [0] * 6), ",".join(str(x) for x in e["s"]),
+                    ", ".join(ab[0] for ab in e.get("ab") or [])))
 
     for key, m in (const("MV") or {}).items():
         db.execute("INSERT INTO move VALUES (?,?,?,?,?,?,?,?,?)", (key, m["n"], m.get("t"), m.get("k"), str(m.get("p", "")),
@@ -192,6 +200,8 @@ def import_guide(slug, names):
     if items:
         os.makedirs(os.path.join(dest, "items"))
         icons = const("ITIMG") or []
+        m = re.search(r"\bconst\s+KINDL\s*=\s*\{([^}]*)\}", html)  # how an item is had: a JS object, not JSON
+        how = dict(re.findall(r"(\w+):'([^']*)'", m.group(1))) if m else {}
         for c, cname in enumerate(const("ITCATS") or []):
             db.execute("INSERT INTO item_category VALUES (?,?)", (c, cname))
         for n, it in enumerate(items, 1):
@@ -200,9 +210,10 @@ def import_guide(slug, names):
                 open(os.path.join(dest, "items", f"{icon}.png"), "wb").write(base64.b64decode(icons[icon]))
             else:
                 icon = None
-            # places: [area, area index, how ("n" lying around, "g" hidden, "s" sold...), note]
+            # places: [area, how in the guide's words (Ground item, Shop...), note]
+            places = [[l[0], how.get(l[2], l[2]), l[3] if len(l) > 3 else ""] for l in it.get("loc") or []]
             db.execute("INSERT INTO item VALUES (?,?,?,?,?,?,?)", (n, it["n"], it.get("c"), it.get("d"), icon, it.get("pr"),
-                       json.dumps(it.get("loc") or [], ensure_ascii=False)))
+                       json.dumps(places, ensure_ascii=False)))
 
     unknown, stubs = set(), set()
     rows = 0
@@ -256,8 +267,13 @@ def import_guide(slug, names):
     version = int(max(dates, default="2026-01-01").replace("-", "")) * 100 + FORMAT
     guide = GUIDE.get(slug, DEFAULT)
     tabs = ["dex"] + (["wild"] if rows else []) + (["items"] if items else []) + ["filters"]
+    present = {r["m"] for a in DATA for r in a["rows"]}
+    m = re.search(r"\bconst\s+METHODS\s*=\s*\[([^\]]*)\]", html)  # a JS array in single quotes, not JSON
+    order = re.findall(r"'([^']*)'", m.group(1)) if m else []
+    methods = [x for x in order if x in present] + sorted(present - set(order))
+    types = [t for t in TYPE_ORDER if any(t in (e.get("t") or []) for e in DX)]
     json.dump({"id": slug, "name": name, "platform": "", "version": version, "credit": CREDIT, "tabs": tabs,
-               "filters": guide["filters"]},
+               "filters": guide["filters"], "methods": methods, "types": [t.capitalize() for t in types]},
               open(os.path.join(dest, "pack.json"), "w"), ensure_ascii=False, indent=1)
     print(f"{slug}: {name}, {len(DX)} Pokémon, {rows} encounter rows, {len(items)} items, tabs {tabs}, version {version}"
           + (f"; bare entries for {len(stubs)}" if stubs else "") + (f"; DROPPED, no data at all for {sorted(unknown)}" if unknown else ""))
