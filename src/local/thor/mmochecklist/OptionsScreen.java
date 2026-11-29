@@ -100,8 +100,28 @@ final class OptionsScreen {
                 .setItems(names, (d, i) -> {
                     Base.prefs.edit().putString("swapApp:" + Base.game.id, apps.get(i)[1]).apply();
                     refresh();
+                    if (!apps.get(i)[1].equals(Base.GAME) && !GameScreen.hasUsageAccess(a)) offerUsageAccess();
                 })
                 .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Asks once per pick: with usage access, Swap screens finds the game in any emulator; without it, ThorDex guesses. */
+    void offerUsageAccess() {
+        new AlertDialog.Builder(a)
+                .setTitle("Find your game in the emulator?")
+                .setMessage("For Swap screens to bring your running game across, ThorDex needs to see which screen of the emulator "
+                        + "it's on. Android calls this Usage access: turn it on for ThorDex on the next screen.\n\n"
+                        + "Without it, ThorDex asks the emulator which screen opens games. That works with most emulators.")
+                .setPositiveButton("Open settings", (d, w) -> {
+                    Intent own = new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS, android.net.Uri.parse("package:" + a.getPackageName()));
+                    try {
+                        a.startActivity(own); // straight to ThorDex's switch (works on the Thor's Android 13)
+                    } catch (android.content.ActivityNotFoundException e) {
+                        a.startActivity(new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)); // the list of apps
+                    }
+                })
+                .setNegativeButton("Not now", null)
                 .show();
     }
 

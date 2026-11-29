@@ -209,6 +209,11 @@ abstract class Base extends Activity {
     /** Brings an app (ours or the game) to the front of one screen, moving it there if it is on the other. */
     boolean bringTo(String pkg, int display) {
         Intent i = pkg == null ? null : launcherIntent(pkg);
+        // an emulator: its game screen, so a game a frontend started moves across (PokeMMO only starts from its icon)
+        if (i != null && !pkg.equals(getPackageName()) && !pkg.equals(GAME)) {
+            Intent game = GameScreen.forApp(this, pkg);
+            if (game != null) i = game;
+        }
         if (pkg == null) toast("Pick the app to swap with in Options");
         if (i == null || display < 0) return false;
         try {
