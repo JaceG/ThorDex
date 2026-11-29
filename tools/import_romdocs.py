@@ -25,7 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "data-src", "romdocs")
 OUT = os.path.join(ROOT, "data-src", "packs")
 APP_DB = os.path.join(ROOT, "assets", "dex.db")  # its schema is the layout the app reads
-FORMAT = 2  # bump when this script's output changes, so every pack gets a new version
+FORMAT = 3  # bump when this script's output changes, so every pack gets a new version
 CREDIT = "Encounters, Pokédex data and sprites from ROMDocs by veturian (veturian.github.io/pokemon), used as published there."
 PARTS = ["Morning", "Day", "Night"]
 KIND = {"land": "Land route", "water": "Sea route", "city": "City / Town", "cave": "Cave / Dungeon"}  # the guide's own labels
@@ -160,7 +160,7 @@ def import_guide(slug, names):
         CREATE TABLE evolution(from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, how TEXT, mega INTEGER NOT NULL);
         CREATE TABLE item_category(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
         CREATE TABLE item(id INTEGER PRIMARY KEY, name TEXT NOT NULL, category INTEGER, description TEXT, icon INTEGER,
-            price INTEGER, places TEXT);
+            price INTEGER, places TEXT, key TEXT);
     """)
 
     def sprite_files(i, s):
@@ -180,7 +180,7 @@ def import_guide(slug, names):
             sprite_files(i, SPR[e["k"]])
             sprite = i
         info = {k: e[k] for k in ("cat", "tx", "h", "w", "s", "ev", "ab", "g", "eg", "cy", "fr", "ex", "gr", "co",
-                                   "lv", "tm", "tu", "eggm", "nl", "nt", "nu", "ne", "mg", "tg") if k in e}
+                                   "lv", "tm", "tu", "eggm", "nl", "nt", "nu", "ne", "mg", "tg", "rn") if k in e}
         db.execute("INSERT INTO pokemon(id, name, type1, type2, catch_rate, hp, sprite, kanto_dex, johto_dex, hoenn_dex,"
                    " sinnoh_dex, unova_dex, egg_groups, held_items, num, info, ev, stats, abilities)"
                    " VALUES (?,?,?,?,?,?,?,0,0,0,0,0,?,NULL,?,?,?,?,?)",
@@ -212,8 +212,8 @@ def import_guide(slug, names):
                 icon = None
             # places: [area, how in the guide's words (Ground item, Shop...), note]
             places = [[l[0], how.get(l[2], l[2]), l[3] if len(l) > 3 else ""] for l in it.get("loc") or []]
-            db.execute("INSERT INTO item VALUES (?,?,?,?,?,?,?)", (n, it["n"], it.get("c"), it.get("d"), icon, it.get("pr"),
-                       json.dumps(places, ensure_ascii=False)))
+            db.execute("INSERT INTO item VALUES (?,?,?,?,?,?,?,?)", (n, it["n"], it.get("c"), it.get("d"), icon, it.get("pr"),
+                       json.dumps(places, ensure_ascii=False), it.get("k")))
 
     unknown, stubs = set(), set()
     rows = 0
@@ -266,14 +266,24 @@ def import_guide(slug, names):
     # shortcut: two ROMDocs updates on the same day give the same version; bump FORMAT to force a new one
     version = int(max(dates, default="2026-01-01").replace("-", "")) * 100 + FORMAT
     guide = GUIDE.get(slug, DEFAULT)
-    tabs = ["dex"] + (["wild"] if rows else []) + (["items"] if items else []) + ["filters"]
+    info = const("INFO")
+    if isinstance(info, dict):
+        # a tutor's place links to its area in Wild Encounters: the guide gives the area's index, the app goes by name
+        info["TUT"] = [[loc, DATA[i]["name"] if 0 <= i < len(DATA) else None, ms] for loc, i, ms in info.get("TUT", [])]
+        json.dump(info, open(os.path.join(dest, "info.json"), "w"), ensure_ascii=False)
+    tabs = ["dex"] + (["wild"] if rows else []) + (["items"] if items else []) + (["info"] if isinstance(info, dict) else []) + ["filters"]
     present = {r["m"] for a in DATA for r in a["rows"]}
     m = re.search(r"\bconst\s+METHODS\s*=\s*\[([^\]]*)\]", html)  # a JS array in single quotes, not JSON
     order = re.findall(r"'([^']*)'", m.group(1)) if m else []
     methods = [x for x in order if x in present] + sorted(present - set(order))
     types = [t for t in TYPE_ORDER if any(t in (e.get("t") or []) for e in DX)]
+    # the guide's times of day, as its page shows them: its DAYPARTS, else Day/Night where tables differ, else none
+    parts = {p for a in DATA for r in a["rows"] for p in (
+        [l for labels, _ in r["g"] for l in labels] if "g" in r else ["Day", "Night"] if r.get("n", "same") != "same" else [])}
+    times = [p for p in PARTS if p in parts]
     json.dump({"id": slug, "name": name, "platform": "", "version": version, "credit": CREDIT, "tabs": tabs,
-               "filters": guide["filters"], "methods": methods, "types": [t.capitalize() for t in types]},
+               "filters": [f for f in guide["filters"] if f != "time" or times], "methods": methods,
+               "types": [t.capitalize() for t in types], "times": times, "region": const("REGION") or ""},
               open(os.path.join(dest, "pack.json"), "w"), ensure_ascii=False, indent=1)
     print(f"{slug}: {name}, {len(DX)} Pokémon, {rows} encounter rows, {len(items)} items, tabs {tabs}, version {version}"
           + (f"; bare entries for {len(stubs)}" if stubs else "") + (f"; DROPPED, no data at all for {sorted(unknown)}" if unknown else ""))

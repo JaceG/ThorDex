@@ -41,6 +41,7 @@ final class WildScreen {
     final TextView count;
     final List<Object[]> lines = new ArrayList<>(); // {AREA, area, kind} | {GROUP, spot, method label, needs} | {ROW, Row}
     final List<String> areas = new ArrayList<>();
+    final String[] times = GuideEntry.columns(); // Morning/Day/Night, Day/Night, or one Chance column, as the guide has
     Target target; // on the top screen: open the tapped Pokémon in the other pane
 
     WildScreen(Base a, Dex dex) {
@@ -158,7 +159,7 @@ final class WildScreen {
                 ((TextView) text.getChildAt(1)).setText(needs == null ? "" : "needs " + needs);
                 text.getChildAt(1).setVisibility(needs == null ? View.GONE : View.VISIBLE);
                 boolean chances = !method.startsWith("Static"); // statics have a note, not a chance
-                for (int k = 2; k < 5; k++) box.getChildAt(k).setVisibility(chances ? View.VISIBLE : View.INVISIBLE);
+                for (int k = 0; k < times.length; k++) box.getChildAt(2 + k).setVisibility(chances ? View.VISIBLE : View.INVISIBLE);
                 return box;
             }
             Dex.Row r = (Dex.Row) line[1];
@@ -171,11 +172,11 @@ final class WildScreen {
             ((TextView) text.getChildAt(1)).setText((r.note != null ? r.note : ev.isEmpty() ? "" : "EVs: " + ev));
             ((TextView) box.getChildAt(2)).setText("L" + Dex.levels(r.min, r.max));
             boolean chances = r.note == null;
-            String[] at = {r.morning, r.day, r.night};
-            for (int k = 0; k < 3; k++) {
+            for (int k = 0; k < times.length; k++) {
+                String at = r.at(times[k]);
                 TextView t = (TextView) box.getChildAt(3 + k);
-                t.setText(chances ? at[k] : "");
-                t.setAlpha("--".equals(at[k]) ? 0.35f : 1f);
+                t.setText(chances ? at : "");
+                t.setAlpha("--".equals(at) ? 0.35f : 1f);
             }
             return box;
         }
@@ -210,7 +211,7 @@ final class WildScreen {
         TextView lv = a.label("Lv.", 13, true, 0);
         lv.setAlpha(0.7f);
         box.addView(lv, new LinearLayout.LayoutParams(a.dp(LV_DP), WRAP));
-        for (String s : new String[]{"Morning", "Day", "Night"}) {
+        for (String s : times) {
             TextView t = a.label(s, 13, true, 0);
             t.setAlpha(0.7f);
             box.addView(t, new LinearLayout.LayoutParams(a.dp(CHANCE_DP), WRAP));
@@ -237,7 +238,7 @@ final class WildScreen {
         text.addView(sub);
         box.addView(text, new LinearLayout.LayoutParams(0, WRAP, 1));
         box.addView(a.label("", 15, false, 0), new LinearLayout.LayoutParams(a.dp(LV_DP), WRAP));
-        for (int k = 0; k < 3; k++) box.addView(a.label("", 15, false, 0), new LinearLayout.LayoutParams(a.dp(CHANCE_DP), WRAP));
+        for (int k = 0; k < times.length; k++) box.addView(a.label("", 15, false, 0), new LinearLayout.LayoutParams(a.dp(CHANCE_DP), WRAP));
         return box;
     }
 }

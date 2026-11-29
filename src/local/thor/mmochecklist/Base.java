@@ -56,7 +56,7 @@ abstract class Base extends Activity {
     }
 
     void loadFilters() {
-        filters = game.filters == null ? new Filters() : new Filters(game.filters, game.methods, game.types);
+        filters = game.filters == null ? new Filters() : new Filters(game.filters, game.methods, game.types, game.times);
         if (prefs.contains(filtersKey())) filters.decode(prefs.getString(filtersKey(), null));
         else if (game.builtIn()) filters.season.set(prefs.getString("season", Filters.SEASONS[0]), Filters.ONLY); // a season is picked from the start
         else filters.clear();

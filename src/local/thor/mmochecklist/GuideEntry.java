@@ -74,7 +74,8 @@ final class GuideEntry {
 
         LinearLayout titles = a.vbox();
         titles.setPadding(a.dp(14), 0, 0, 0);
-        TextView number = a.label((Base.game.name + " " + Dex.number(m.num)).toUpperCase(Locale.US), 12, true, 0);
+        int rn = in.optInt("rn"); // a regional number, where the guide has one: "Johto #012 · National #152", as its page writes it
+        TextView number = a.label(((rn > 0 ? Base.game.region + " " + Dex.number(rn) + " · " : "") + "National " + Dex.number(m.num)).toUpperCase(Locale.US), 12, true, 0);
         number.setTextColor(MainActivity.ACCENT);
         titles.addView(number);
         TextView name = a.label(m.name, 26, true, 0);
@@ -184,10 +185,18 @@ final class GuideEntry {
         List<Dex.Row> rows = dex.rowsFor(m, a.filters);
         if (rows.isEmpty()) col.addView(dim(a.label(a.filters.activeCount() > 0 ? "Nothing matches your filters." : "Not found in the wild.", 15, false, 0)));
         else {
-            float[] w = {3f, 2.2f, 1.1f, 1.2f, 1.2f, 1.2f};
-            col.addView(screen.row(w, true, "Area", "Method", "Lv.", "Morning", "Day", "Night"));
+            String[] times = columns();
+            float[] w = new float[3 + times.length];
+            w[0] = 3f; w[1] = 2.2f; w[2] = 1.1f;
+            for (int i = 3; i < w.length; i++) w[i] = 1.2f;
+            String[] heads = new String[w.length], cells = new String[w.length];
+            heads[0] = "Area"; heads[1] = "Method"; heads[2] = "Lv.";
+            System.arraycopy(times, 0, heads, 3, times.length);
+            col.addView(screen.row(w, true, heads));
             for (Dex.Row r : rows) {
-                LinearLayout line = screen.row(w, false, r.place, r.methodLabel(), Dex.levels(r.min, r.max), r.morning, r.day, r.night);
+                cells[0] = r.place; cells[1] = r.methodLabel(); cells[2] = Dex.levels(r.min, r.max);
+                for (int i = 0; i < times.length; i++) cells[3 + i] = r.at(times[i]);
+                LinearLayout line = screen.row(w, false, cells);
                 ((DexScreen.RowRule) line.getBackground()).tinted = r.locKey.equals(screen.focusKey);
                 line.setOnClickListener(v -> a.openArea(r.area));
                 LinearLayout box = a.vbox();
@@ -224,11 +233,8 @@ final class GuideEntry {
             String name = mv.name + (fresh.contains(key) ? "  NEW" : "");
             LinearLayout r = screen.row(w, false, when, name, cap(mv.type), kind(mv.kind), mv.power, mv.accuracy, String.valueOf(mv.pp));
             TextView type = (TextView) r.getChildAt(2);
-            Integer color = DexScreen.TYPE_COLOR.get(cap(mv.type));
-            if (color != null) type.setTextColor(color | 0xFF000000);
-            r.setOnClickListener(v -> new AlertDialog.Builder(a).setTitle(mv.name)
-                    .setMessage(mv.description + (mv.effect == null || mv.effect.isEmpty() ? "" : "\n\n" + mv.effect))
-                    .setPositiveButton("OK", null).show());
+            type.setTextColor(typeText(mv.type));
+            r.setOnClickListener(v -> showMove(a, mv));
             box.addView(r);
         }
         return box;
@@ -331,6 +337,18 @@ final class GuideEntry {
 
     TextView dim(TextView t) { t.setAlpha(0.6f); return t; }
 
+    static TextView dimmed(TextView t) { t.setAlpha(0.6f); return t; }
+
+    /** What a move does, from the guide's move list. */
+    static void showMove(Base a, Dex.Move mv) {
+        new AlertDialog.Builder(a).setTitle(mv.name)
+                .setMessage(mv.description + (mv.effect == null || mv.effect.isEmpty() ? "" : "\n\n" + mv.effect))
+                .setPositiveButton("OK", null).show();
+    }
+
+    /** The time-of-day columns this guide shows: its own times, or one Chance column when it has none. */
+    static String[] columns() { return Base.game.times.length > 0 ? Base.game.times : new String[]{"Chance"}; }
+
     /** "+1 HP, +2 Spe" in the guide's short stat names. */
     static String evText(int[] ev) {
         if (ev == null) return "";
@@ -348,6 +366,15 @@ final class GuideEntry {
         if (f == 0) return "100% male";
         if (f == 100) return "100% female";
         return trim(100 - f) + "% male, " + trim(f) + "% female";
+    }
+
+    /** A type's colour, lightened for text on the dark panels (Dark, Ghost and Dragon are too dark as they are). */
+    static int typeText(String type) {
+        Integer c = DexScreen.TYPE_COLOR.get(cap(type));
+        if (c == null) return 0xFFE6E6E6;
+        int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+        r += (255 - r) * 2 / 5; g += (255 - g) * 2 / 5; b += (255 - b) * 2 / 5;
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
     static String kind(String k) { return "p".equals(k) ? "Physical" : "s".equals(k) ? "Special" : "o".equals(k) ? "Status" : k == null ? "" : k; }

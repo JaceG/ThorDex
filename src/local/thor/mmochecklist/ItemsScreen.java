@@ -86,7 +86,7 @@ final class ItemsScreen {
         list.setPadding(a.dp(6), 0, a.dp(6), a.dp(12));
         list.setClipToPadding(false);
         list.setAdapter(new Adapter());
-        list.setOnItemClickListener((p, v, pos, id) -> { if (lines.get(pos) instanceof Dex.Item) show((Dex.Item) lines.get(pos)); });
+        list.setOnItemClickListener((p, v, pos, id) -> { if (lines.get(pos) instanceof Dex.Item) show(a, dex, (Dex.Item) lines.get(pos)); });
         root.addView(list, new LinearLayout.LayoutParams(MATCH, 0, 1));
         refresh();
     }
@@ -115,28 +115,28 @@ final class ItemsScreen {
     }
 
     /** One item: what it does, its price, and every place it is found. */
-    void show(Dex.Item it) {
+    static void show(Base a, Dex dex, Dex.Item it) {
         LinearLayout box = a.vbox();
         box.setPadding(a.dp(20), a.dp(12), a.dp(20), a.dp(4));
         box.addView(a.label(it.description == null ? "" : it.description, 15, false, 0));
-        if (it.price > 0) box.addView(dim(a.label("Price ¥" + String.format(Locale.US, "%,d", it.price), 14, false, 8)));
+        if (it.price > 0) box.addView(GuideEntry.dimmed(a.label("Price ¥" + String.format(Locale.US, "%,d", it.price), 14, false, 8)));
         TextView where = a.label("WHERE TO FIND IT", 14, true, 12);
         where.setTextColor(MainActivity.ACCENT);
         box.addView(where);
         try {
             JSONArray places = new JSONArray(it.places);
-            if (places.length() == 0) box.addView(dim(a.label("Not listed.", 14, false, 0)));
+            if (places.length() == 0) box.addView(GuideEntry.dimmed(a.label("Not listed.", 14, false, 0)));
             for (int i = 0; i < places.length(); i++) {
                 JSONArray p = places.getJSONArray(i);
                 String note = p.optString(2);
                 LinearLayout row = a.hbox();
                 row.setPadding(0, a.dp(3), 0, a.dp(3));
                 row.addView(a.label(p.optString(0), 15, false, 0), new LinearLayout.LayoutParams(0, WRAP, 1));
-                row.addView(dim(a.label(p.optString(1) + (note.isEmpty() ? "" : " " + note), 14, false, 0)));
+                row.addView(GuideEntry.dimmed(a.label(p.optString(1) + (note.isEmpty() ? "" : " " + note), 14, false, 0)));
                 box.addView(row);
             }
         } catch (org.json.JSONException e) {
-            box.addView(dim(a.label("Not listed.", 14, false, 0)));
+            box.addView(GuideEntry.dimmed(a.label("Not listed.", 14, false, 0)));
         }
         android.widget.ScrollView scroll = new android.widget.ScrollView(a);
         scroll.addView(box);

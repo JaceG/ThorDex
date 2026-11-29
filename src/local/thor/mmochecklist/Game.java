@@ -24,6 +24,9 @@ final class Game {
     /** A guide's filter groups and its own methods and types; null for PokeMMO, which has its own. */
     List<String> filters;
     String[] methods, types;
+    /** A guide's times of day as its page shows them (Morning, Day, Night; Day, Night; or none), and its region's name. */
+    String[] times = {};
+    String region = "";
 
     Game(String id, String name, String platform, File dir, int version) {
         this.id = id; this.name = name; this.platform = platform; this.dir = dir; this.version = version;
@@ -62,6 +65,8 @@ final class Game {
             g.filters = strings(j.getJSONArray("filters"));
             g.methods = strings(j.optJSONArray("methods")).toArray(new String[0]);
             g.types = strings(j.optJSONArray("types")).toArray(new String[0]);
+            g.times = strings(j.optJSONArray("times")).toArray(new String[0]);
+            g.region = j.optString("region", "");
         }
         return g;
     }

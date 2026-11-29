@@ -40,6 +40,9 @@ public final class Dex {
         String area, detail, note, needs, kind; // a guide's: area name, rod, static note, HM needed, area kind
 
         String methodLabel() { return horde > 0 ? "Horde " + horde + "x" : detail != null ? method + " · " + detail : method; }
+
+        /** The chance at one time of day; "Chance" (a guide without times of day) is the same all day. */
+        String at(String time) { return "Morning".equals(time) ? morning : "Night".equals(time) ? night : day; }
     }
 
     /** A guide's move. kind is the guide's code: "p" physical, "s" special, "o" other (status). */
@@ -48,7 +51,7 @@ public final class Dex {
     /** A guide's evolution step: how is its words ("Lv. 18", "Use Odd Souvenir"). */
     public static final class Evo { int from, to; String how; boolean mega; }
 
-    public static final class Item { int id, category, icon, price; String name, description, places; }
+    public static final class Item { int id, category, icon, price; String name, description, places, key; }
 
     public static final class MapInfo {
         String id, region, name, image;
@@ -187,15 +190,30 @@ public final class Dex {
 
     List<Item> items() {
         List<Item> out = new ArrayList<>();
-        try (Cursor c = db.rawQuery("SELECT id, name, category, description, icon, price, places FROM item ORDER BY id", null)) {
+        String key = hasColumn("item", "key") ? "key" : "NULL"; // packs from before item keys
+        try (Cursor c = db.rawQuery("SELECT id, name, category, description, icon, price, places, " + key + " FROM item ORDER BY id", null)) {
             while (c.moveToNext()) {
                 Item it = new Item();
                 it.id = c.getInt(0); it.name = c.getString(1); it.category = c.getInt(2); it.description = c.getString(3);
                 it.icon = c.isNull(4) ? -1 : c.getInt(4); it.price = c.isNull(5) ? 0 : c.getInt(5); it.places = c.getString(6);
+                it.key = c.getString(7);
                 out.add(it);
             }
         }
         return out;
+    }
+
+    /** A guide's Info section (tutors, move, ability and item changes...), or null when the guide has none. */
+    org.json.JSONObject guideInfo() {
+        try (InputStream in = assets.open("info.json")) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return new org.json.JSONObject(out.toString("UTF-8"));
+        } catch (IOException | org.json.JSONException e) {
+            return null;
+        }
     }
 
     Bitmap itemIcon(Item it) {

@@ -53,9 +53,9 @@ public class MainActivity extends Base {
     static final String[] REGIONS = {"Kanto", "Johto", "Hoenn", "Sinnoh", "Unova"};
     static final int ACCENT = 0xFFB39DDB, BAR = 0xFF1E1E2A, PANE = 0xFF26262E, TEAL = 0xFF80CBC4,
             PICKED = 0xFF4A4560; // fill of the picked one in a list: the open layout, the tile whose entry is showing
-    static final int TAB_CHECKLIST = 0, TAB_DEX = 1, TAB_MAP = 2, TAB_FILTERS = 3, TAB_OPTIONS = 4, TAB_WILD = 5, TAB_ITEMS = 6;
+    static final int TAB_CHECKLIST = 0, TAB_DEX = 1, TAB_MAP = 2, TAB_FILTERS = 3, TAB_OPTIONS = 4, TAB_WILD = 5, TAB_ITEMS = 6, TAB_INFO = 7;
     /** Each tab's key in a game's tab list (Game.tabs), by tab number. */
-    static final String[] TAB_KEYS = {"checklist", "dex", "map", "filters", "options", "wild", "items"};
+    static final String[] TAB_KEYS = {"checklist", "dex", "map", "filters", "options", "wild", "items", "info"};
     /** The top-screen layouts: name, then what its two panes are. */
     static final String[][] LAYOUTS = {
             {"Hunt", "Map + the Pokémon at a place"},
@@ -75,7 +75,9 @@ public class MainActivity extends Base {
     OptionsScreen optionsScreen;
     WildScreen wildScreen;
     ItemsScreen itemsScreen;
+    InfoScreen infoScreen;
     int tab;
+    boolean railCrowded; // more items than fit at their usual height: they share the rail's height instead
     boolean resumed;
     Updater updater;
 
@@ -136,6 +138,7 @@ public class MainActivity extends Base {
         if (tab == TAB_OPTIONS && optionsScreen == null) content.addView((optionsScreen = new OptionsScreen(this)).root);
         if (tab == TAB_WILD && wildScreen == null) content.addView((wildScreen = new WildScreen(this, dex)).root);
         if (tab == TAB_ITEMS && itemsScreen == null) content.addView((itemsScreen = new ItemsScreen(this, dex)).root);
+        if (tab == TAB_INFO && infoScreen == null) content.addView((infoScreen = new InfoScreen(this, dex)).root);
         refreshTab(); // pick up filter changes made on another tab
         // tabs are hidden and shown, never removed: a list put back on screen ignores taps until its next layout
         checklistView.setVisibility(tab == TAB_CHECKLIST ? View.VISIBLE : View.GONE);
@@ -145,6 +148,7 @@ public class MainActivity extends Base {
         if (optionsScreen != null) optionsScreen.root.setVisibility(tab == TAB_OPTIONS ? View.VISIBLE : View.GONE);
         if (wildScreen != null) wildScreen.root.setVisibility(tab == TAB_WILD ? View.VISIBLE : View.GONE);
         if (itemsScreen != null) itemsScreen.root.setVisibility(tab == TAB_ITEMS ? View.VISIBLE : View.GONE);
+        if (infoScreen != null) infoScreen.root.setVisibility(tab == TAB_INFO ? View.VISIBLE : View.GONE);
         drawRail();
     }
 
@@ -194,15 +198,18 @@ public class MainActivity extends Base {
 
     void drawRail() {
         rail.removeAllViews();
-        int on = filters.activeCount();
+        int on = filters.activeCount(), items = 3; // Options, Screens, Minimize
+        for (String key : game.tabs) if (hasTab(key)) items++;
+        railCrowded = items > 7; // seven fit on the Thor's screens at the usual height
         for (String key : game.tabs) {
             if (!hasTab(key)) continue;
             int t = java.util.Arrays.asList(TAB_KEYS).indexOf(key);
             String label = key.equals("checklist") ? "Checklist" : key.equals("map") ? "Map" : key.equals("dex") ? "Pokédex"
-                    : key.equals("wild") ? "Wild Encounters" : key.equals("items") ? "Items" : on == 0 ? "Filters" : "Filters (" + on + ")";
+                    : key.equals("wild") ? "Wild Encounters" : key.equals("items") ? "Items" : key.equals("info") ? "Info"
+                    : on == 0 ? "Filters" : "Filters (" + on + ")";
             if (t >= 0) railItem(label, tab == t, v -> selectTab(t));
         }
-        rail.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
+        if (!railCrowded) rail.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
         railItem("Options", tab == TAB_OPTIONS, v -> selectTab(TAB_OPTIONS));
         railItem("Screens", false, v -> showScreensSheet());
         railItem("Minimize", false, v -> moveTaskToBack(true)); // behind whatever was open on this screen; ticks are already saved
@@ -219,7 +226,8 @@ public class MainActivity extends Base {
             t.setBackground(bg);
         }
         t.setOnClickListener(action);
-        rail.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(59)));
+        rail.addView(t, railCrowded ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1)
+                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(59)));
     }
 
     void showInChecklistTab(View v) {
