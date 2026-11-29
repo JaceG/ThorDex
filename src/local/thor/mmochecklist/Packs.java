@@ -1,0 +1,138 @@
+package local.thor.mmochecklist;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+/**
+ * Downloadable guides. packs.json lists every pack ({"packs": [{"id", "name", "platform", "version", "size", "sha256",
+ * "url"}]}); a url may be relative to packs.json, so the packs can move host together with it. A pack is a zip of
+ * pack.json, dex.db and its images, unpacked into files/packs/<id>/.
+ */
+public final class Packs {
+    // shortcut: the manifest's home is fixed here; move it by publishing a packs.json there that points elsewhere
+    static final String FEED = "https://github.com/JaceG/ThorDex/releases/download/packs/packs.json";
+
+    public static final class Pack { String id, name, platform, url, sha256; int version; long size; }
+
+    private Packs() { }
+
+    /** The feed: GitHub, or a local test server set with --es packsFeed http://127.0.0.1:PORT/packs.json. */
+    static String feed() { return Base.prefs.getString("packsFeed", FEED); }
+
+    static List<Pack> list(String feed) throws Exception {
+        HttpURLConnection c = open(feed);
+        if (c.getResponseCode() == 404) return new ArrayList<>(); // nothing published yet
+        if (c.getResponseCode() != 200) throw new IOException("the guide list answered " + c.getResponseCode());
+        JSONArray a = new JSONObject(Updater.read(c.getInputStream())).getJSONArray("packs");
+        List<Pack> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject j = a.getJSONObject(i);
+            Pack p = new Pack();
+            p.id = j.getString("id"); p.name = j.getString("name"); p.platform = j.optString("platform", "");
+            p.version = j.getInt("version"); p.size = j.getLong("size"); p.sha256 = j.getString("sha256");
+            p.url = new URL(new URL(feed), j.getString("url")).toString();
+            if (p.id.matches("[a-z0-9-]+") && !p.id.equals(Game.BUILT_IN)) out.add(p);
+        }
+        return out;
+    }
+
+    interface Progress { void at(long done, long total); }
+
+    /** Downloads, checks and unpacks one pack, then puts it in place of any older copy. */
+    static void install(File filesDir, File cacheDir, Pack p, Progress progress) throws Exception {
+        File zip = new File(cacheDir, "pack-" + p.id + ".zip");
+        try {
+            download(p, zip, progress);
+            File packs = new File(filesDir, "packs"), tmp = new File(packs, ".new-" + p.id), dest = new File(packs, p.id);
+            delete(tmp);
+            unzip(zip, tmp);
+            Game g = Game.parse(Updater.read(new java.io.FileInputStream(new File(tmp, "pack.json"))), dest);
+            if (!g.id.equals(p.id)) throw new IOException("the download is a different guide");
+            if (!new File(tmp, "dex.db").isFile()) throw new IOException("the guide has no data");
+            delete(dest); // an open game keeps reading its old files until it is reopened
+            if (!tmp.renameTo(dest)) throw new IOException("couldn't put the guide in place");
+        } finally {
+            zip.delete();
+        }
+    }
+
+    static void download(Pack p, File to, Progress progress) throws Exception {
+        HttpURLConnection c = open(p.url); // GitHub redirects to its file host; https to https is followed
+        if (c.getResponseCode() != 200) throw new IOException("download answered " + c.getResponseCode());
+        MessageDigest sha = MessageDigest.getInstance("SHA-256");
+        long got = 0;
+        try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(to)) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                sha.update(buf, 0, n);
+                got += n;
+                if (got > p.size) throw new IOException("the download is bigger than listed");
+                progress.at(got, p.size);
+            }
+        }
+        if (got != p.size) throw new IOException("download stopped early");
+        if (!hex(sha.digest()).equalsIgnoreCase(p.sha256)) throw new IOException("the download is damaged");
+    }
+
+    static void unzip(File zip, File into) throws IOException {
+        try (ZipInputStream in = new ZipInputStream(new java.io.FileInputStream(zip))) {
+            byte[] buf = new byte[65536];
+            for (ZipEntry e; (e = in.getNextEntry()) != null; ) {
+                File f = inside(into, e.getName());
+                if (e.isDirectory()) { f.mkdirs(); continue; }
+                f.getParentFile().mkdirs();
+                try (OutputStream out = new FileOutputStream(f)) {
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+            }
+        }
+    }
+
+    /** The file a zip entry names, refusing names that would land outside the pack's folder ("../", absolute paths). */
+    public static File inside(File dir, String name) throws IOException {
+        File f = new File(dir, name).getCanonicalFile();
+        if (!f.getPath().startsWith(dir.getCanonicalPath() + File.separator)) throw new IOException("bad file name in the guide: " + name);
+        return f;
+    }
+
+    public static String hex(byte[] b) {
+        StringBuilder s = new StringBuilder();
+        for (byte x : b) s.append(String.format("%02x", x));
+        return s.toString();
+    }
+
+    /** "4.2 MB" */
+    public static String size(long bytes) {
+        return bytes < 1_000_000 ? Math.max(1, bytes / 1000) + " kB" : String.format(java.util.Locale.US, "%.1f MB", bytes / 1e6);
+    }
+
+    static void delete(File f) {
+        File[] kids = f.listFiles();
+        if (kids != null) for (File k : kids) delete(k);
+        f.delete();
+    }
+
+    private static HttpURLConnection open(String url) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(30000);
+        c.setRequestProperty("User-Agent", "ThorDex-packs");
+        return c;
+    }
+}

@@ -1,6 +1,7 @@
 import local.thor.mmochecklist.Dex;
 import local.thor.mmochecklist.Filters;
 import local.thor.mmochecklist.MainActivity;
+import local.thor.mmochecklist.Packs;
 import local.thor.mmochecklist.Updater;
 
 import java.util.Arrays;
@@ -105,6 +106,19 @@ public class SelfCheck {
         check(Updater.code("v1.1.0") == 10100 && Updater.code("1.2.3") == 10203 && Updater.code("V2.0.10") == 20010, "release tags");
         check(Updater.code("v1.10.0") > Updater.code("v1.9.9") && Updater.code("v2.0.0") > Updater.code("v1.99.99"), "newer tags are bigger");
         check(Updater.code("v1.2") == -1 && Updater.code("latest") == -1 && Updater.code("v1.100.0") == -1, "tags that aren't versions");
+        // a pack's zip may only write inside the pack's own folder
+        java.io.File dir = new java.io.File(System.getProperty("java.io.tmpdir"), "pack-check");
+        try {
+            check(Packs.inside(dir, "sprites/001.png").getPath().endsWith("pack-check" + java.io.File.separator + "sprites" + java.io.File.separator + "001.png"), "a normal file stays inside");
+            check(Packs.inside(dir, "/etc/evil").getPath().contains("pack-check"), "an absolute name lands inside too");
+            for (String bad : new String[]{"../evil", "sprites/../../evil", "..", "../pack-check-other/x"}) {
+                boolean refused = false;
+                try { Packs.inside(dir, bad); } catch (java.io.IOException e) { refused = true; }
+                check(refused, "refuses " + bad);
+            }
+        } catch (java.io.IOException e) { throw new AssertionError(e); }
+        check(Packs.hex(new byte[]{0, 15, (byte) 255}).equals("000fff"), "sha256 as hex");
+        check(Packs.size(4_200_000).equals("4.2 MB") && Packs.size(512_000).equals("512 kB") && Packs.size(10).equals("1 kB"), "pack sizes");
         System.out.println("self-check ok");
     }
 }

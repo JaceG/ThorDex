@@ -1,0 +1,180 @@
+package local.thor.mmochecklist;
+
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The sheet that lists the guides in packs.json and installs the ticked ones. It opens by itself on first launch, and
+ * from Options → Add a guide.
+ */
+final class AddGuides {
+    static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+
+    final MainActivity a;
+    final AlertDialog dialog;
+    final LinearLayout list;
+    final TextView status;
+    final ProgressBar bar;
+    final Button install, close;
+    final List<CheckBox> boxes = new ArrayList<>();
+    final List<Packs.Pack> offered = new ArrayList<>();
+
+    /** For testing: --es packsFeed http://127.0.0.1:PORT/packs.json (an empty value goes back to GitHub). */
+    static void takeTestFeed(Intent i) {
+        String feed = i == null ? null : i.getStringExtra("packsFeed");
+        if (feed == null) return;
+        if (feed.isEmpty()) Base.prefs.edit().remove("packsFeed").apply();
+        else if (feed.startsWith("http://127.0.0.1:") || feed.startsWith("http://localhost:")) Base.prefs.edit().putString("packsFeed", feed).apply();
+    }
+
+    /** First launch: offer the guides once, however the sheet is closed. */
+    static void offerOnce(MainActivity a) {
+        if (Base.prefs.getBoolean("guidesOffered", false)) return;
+        Base.prefs.edit().putBoolean("guidesOffered", true).apply();
+        new AddGuides(a, true);
+    }
+
+    AddGuides(MainActivity a, boolean firstLaunch) {
+        this.a = a;
+        LinearLayout sheet = a.vbox();
+        sheet.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12));
+        TextView title = a.label(firstLaunch ? "WHICH GUIDES DO YOU WANT?" : "ADD A GUIDE", 15, true, 0);
+        title.setTextColor(MainActivity.ACCENT);
+        sheet.addView(title);
+        if (firstLaunch) sheet.addView(dim(a.label("PokeMMO is built in. Tick any others to download them; you can add more later in Options.", 13, false, 4)));
+        ScrollView scroll = new ScrollView(a);
+        list = a.vbox();
+        scroll.addView(list);
+        sheet.addView(scroll, new LinearLayout.LayoutParams(MATCH, WRAP, 1)); // a long list scrolls; the buttons stay
+        status = dim(a.label("Loading the list of guides…", 13, false, 8));
+        sheet.addView(status);
+        bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(1000);
+        bar.setVisibility(View.GONE);
+        sheet.addView(bar);
+        LinearLayout actions = a.hbox();
+        install = a.button("Install");
+        close = a.button(firstLaunch ? "Not now" : "Close");
+        a.toggle(install, true);
+        canInstall(false);
+        actions.addView(install);
+        actions.addView(new View(a), new LinearLayout.LayoutParams(0, 0, 1));
+        actions.addView(close);
+        sheet.addView(actions);
+
+        dialog = new AlertDialog.Builder(a).setView(sheet).setCancelable(true).create();
+        close.setOnClickListener(v -> dialog.dismiss());
+        install.setOnClickListener(v -> installTicked());
+        dialog.getWindow().setBackgroundDrawable(a.rounded(MainActivity.PANE, 8)); // as the Screens sheet
+        dialog.show();
+        load();
+    }
+
+    void load() {
+        String feed = Packs.feed();
+        new Thread(() -> {
+            List<Packs.Pack> found = null;
+            String error = null;
+            try { found = Packs.list(feed); } catch (Exception e) { error = e.getMessage(); }
+            List<Packs.Pack> f = found;
+            String err = error;
+            a.runOnUiThread(() -> {
+                if (!dialog.isShowing()) return;
+                if (err != null) { status.setText("Couldn't load the list of guides: " + err + "\nTry again later from Options → Add a guide."); return; }
+                show(f);
+            });
+        }).start();
+    }
+
+    void show(List<Packs.Pack> packs) {
+        List<Game> installed = Game.installed(a.getFilesDir());
+        for (Packs.Pack p : packs) {
+            Game have = null;
+            for (Game g : installed) if (g.id.equals(p.id)) have = g;
+            String state = have == null ? "" : have.version < p.version ? " · update available" : " · installed";
+            CheckBox box = new CheckBox(a);
+            box.setText(p.name);
+            box.setTextSize(16);
+            box.setEnabled(have == null || have.version < p.version);
+            box.setOnCheckedChangeListener((b, on) -> canInstall(anyTicked()));
+            LinearLayout row = a.hbox();
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(box, new LinearLayout.LayoutParams(0, WRAP, 1));
+            row.addView(dim(a.label((p.platform.isEmpty() ? "" : p.platform.toUpperCase(java.util.Locale.US) + " · ") + Packs.size(p.size) + state, 13, false, 0)));
+            list.addView(row);
+            boxes.add(box);
+            offered.add(p);
+        }
+        status.setText(packs.isEmpty() ? "No guides to add yet." : "");
+        status.setVisibility(packs.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    /** Disabled, the accent fill would still look pressable, so it fades too. */
+    void canInstall(boolean on) {
+        install.setEnabled(on);
+        install.setAlpha(on ? 1 : 0.4f);
+    }
+
+    boolean anyTicked() {
+        for (CheckBox b : boxes) if (b.isChecked()) return true;
+        return false;
+    }
+
+    /** One pack after another; a pack that fails doesn't stop the rest. */
+    void installTicked() {
+        List<Packs.Pack> todo = new ArrayList<>();
+        for (int i = 0; i < boxes.size(); i++) if (boxes.get(i).isChecked()) todo.add(offered.get(i));
+        for (CheckBox b : boxes) b.setEnabled(false);
+        canInstall(false);
+        close.setEnabled(false);
+        dialog.setCancelable(false);
+        bar.setVisibility(View.VISIBLE);
+        status.setVisibility(View.VISIBLE);
+        new Thread(() -> {
+            List<String> failed = new ArrayList<>(), failedIds = new ArrayList<>();
+            for (int i = 0; i < todo.size(); i++) {
+                Packs.Pack p = todo.get(i);
+                String what = "Downloading " + p.name + (todo.size() > 1 ? " (" + (i + 1) + " of " + todo.size() + ")" : "") + "…";
+                a.runOnUiThread(() -> { status.setText(what); bar.setProgress(0); });
+                try {
+                    Packs.install(a.getFilesDir(), a.getCacheDir(), p, (done, total) -> a.runOnUiThread(() -> bar.setProgress((int) (done * 1000 / Math.max(1, total)))));
+                } catch (Exception e) {
+                    failed.add(p.name + ": " + e.getMessage());
+                    failedIds.add(p.id);
+                }
+            }
+            a.runOnUiThread(() -> finished(todo, failed, failedIds));
+        }).start();
+    }
+
+    void finished(List<Packs.Pack> todo, List<String> failed, List<String> failedIds) {
+        bar.setVisibility(View.GONE);
+        close.setEnabled(true);
+        close.setText("Done");
+        dialog.setCancelable(true);
+        int ok = todo.size() - failed.size();
+        status.setText((ok > 0 ? ok + (ok == 1 ? " guide" : " guides") + " installed. Switch games in Options → Game." : "")
+                + (failed.isEmpty() ? "" : (ok > 0 ? "\n" : "") + "Couldn't install " + String.join("; ", failed)));
+        // a guide that was open when it was updated reopens on its new files
+        for (Packs.Pack p : todo) if (p.id.equals(Base.game.id) && !failedIds.contains(p.id)) {
+            dialog.dismiss();
+            a.switchGame(Game.find(Game.installed(a.getFilesDir()), p.id));
+            return;
+        }
+        a.refreshTab(); // Options lists the new guides
+    }
+
+    TextView dim(TextView t) { t.setAlpha(0.6f); return t; }
+}

@@ -101,12 +101,15 @@ public class MainActivity extends Base {
         updater = new Updater(this);
         updater.takeTestFeed(getIntent());
         updater.check(false);
+        AddGuides.takeTestFeed(getIntent());
+        if (state == null) AddGuides.offerOnce(this);
     }
 
     @Override
     protected void onNewIntent(android.content.Intent i) {
         super.onNewIntent(i);
         if (updater != null) updater.takeTestFeed(i);
+        AddGuides.takeTestFeed(i);
     }
 
     @Override protected void onResume() { super.onResume(); resumed = true; if (updater != null) updater.resume(); }

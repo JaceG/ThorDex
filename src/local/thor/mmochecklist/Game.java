@@ -10,22 +10,25 @@ import java.util.List;
 
 /**
  * One guide the app can show. PokeMMO is built into the APK; every other game is a pack in files/packs/<id>/ with a
- * pack.json ({"id", "name", "platform"}), its dex.db and its images.
+ * pack.json ({"id", "name", "platform", "version"}), its dex.db and its images.
  */
 final class Game {
     static final String BUILT_IN = "mmo";
 
     final String id, name, platform; // platform: "gba", "gbc"... shown in the list, and later a hint for the emulator
     final File dir; // null for the built-in game, whose files are the APK's assets
+    final int version; // a pack's version, compared with packs.json to offer updates; 0 for the built-in game
 
-    Game(String id, String name, String platform, File dir) { this.id = id; this.name = name; this.platform = platform; this.dir = dir; }
+    Game(String id, String name, String platform, File dir, int version) {
+        this.id = id; this.name = name; this.platform = platform; this.dir = dir; this.version = version;
+    }
 
     boolean builtIn() { return dir == null; }
 
     /** The built-in game first, then every installed pack by name. A pack whose pack.json can't be read is left out. */
     static List<Game> installed(File filesDir) {
         List<Game> out = new ArrayList<>();
-        out.add(new Game(BUILT_IN, "PokeMMO", "PokeMMO", null));
+        out.add(new Game(BUILT_IN, "PokeMMO", "", null, 0));
         File[] packs = new File(filesDir, "packs").listFiles(File::isDirectory);
         List<Game> found = new ArrayList<>();
         if (packs != null) for (File d : packs) {
@@ -46,7 +49,7 @@ final class Game {
         String id = j.getString("id");
         if (!id.matches("[a-z0-9-]+") || id.equals(BUILT_IN) || (dir != null && !dir.getName().equals(id)))
             throw new org.json.JSONException("bad pack id " + id);
-        return new Game(id, j.getString("name"), j.optString("platform", ""), dir);
+        return new Game(id, j.getString("name"), j.optString("platform", ""), dir, j.optInt("version", 0));
     }
 
     static Game find(List<Game> games, String id) {

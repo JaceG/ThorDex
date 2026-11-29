@@ -92,9 +92,8 @@ abstract class Base extends Activity {
     /** The app Swap screens trades places with for this game, or null until one is picked in Options. */
     static String swapApp() { return prefs.getString("swapApp:" + game.id, game.builtIn() ? GAME : null); }
 
-    /** Opens another game: its data, filters and tabs replace this one's in both windows. */
+    /** Opens a game (or reopens this one after an update): its data, filters and tabs replace these in both windows. */
     void switchGame(Game g) {
-        if (g.id.equals(game.id)) return;
         prefs.edit().putString("game", g.id).apply();
         game = g;
         dex = null; // shortcut: the old database is left to be collected, not closed, since a screen may still draw from it once

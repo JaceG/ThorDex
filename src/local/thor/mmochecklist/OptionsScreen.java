@@ -47,8 +47,9 @@ final class OptionsScreen {
         for (Game g : Game.installed(a.getFilesDir())) {
             boolean on = g.id.equals(Base.game.id);
             body.addView(row(g.name, g.builtIn() ? "Built in" : g.platform.toUpperCase(java.util.Locale.US), on ? "on now" : null,
-                    on, () -> a.switchGame(g)));
+                    on, () -> { if (!on) a.switchGame(g); }));
         }
+        body.addView(row("Add a guide", "Download guides for more games", null, false, () -> new AddGuides(a, false)));
 
         body.addView(title("SWAP SCREENS WITH"));
         String pkg = Base.swapApp();
