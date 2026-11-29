@@ -25,7 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "data-src", "romdocs")
 OUT = os.path.join(ROOT, "data-src", "packs")
 APP_DB = os.path.join(ROOT, "assets", "dex.db")  # its schema is the layout the app reads
-FORMAT = 4  # bump when this script's output changes, so every pack gets a new version
+FORMAT = 5  # bump when this script's output changes, so every pack gets a new version
 CREDIT = "Encounters, Pokédex data and sprites from ROMDocs by veturian (veturian.github.io/pokemon), used as published there."
 PARTS = ["Morning", "Day", "Night"]
 KIND = {"land": "Land route", "water": "Sea route", "city": "City / Town", "cave": "Cave / Dungeon"}  # the guide's own labels
@@ -242,9 +242,42 @@ def import_atlas(html, dest, DATA, ITEMS):
     return True
 
 
-def import_guide(slug, names):
+def versioned(const, ver):
+    """The guide's data for one game version. ALT holds what the other version changes; this applies it the way the
+    guide's page does when you pick that version (Aesthetic Red: Normal / Faithful)."""
+    ALT = const("ALT")
+    if not ver or not ALT:
+        return const
+    cache = {}
+
+    def c(name):
+        if name not in cache:
+            v = const(name)
+            if name == "DX":
+                v = [dict(e, **ALT.get("DX", {}).get(e["k"], {})) for e in v]
+            elif name == "MV":
+                v = dict(v or {}, **ALT.get("MV", {}))
+            elif name in ("IM", "PL", "SPR") and name in ALT:
+                v = ALT[name]
+            elif name == "DEX":
+                v = {n: dict(d, t=ALT["DEX"][n]["t"]) if n in ALT.get("DEX", {}) else d for n, d in (v or {}).items()}
+            elif name == "ITEMS":
+                v = [dict(e, loc=ALT["ITEMS"][e["k"]]) if e["k"] in ALT.get("ITEMS", {}) else e for e in v or []]
+            cache[name] = v
+        return cache[name]
+    return c
+
+
+def versions(html):
+    """The guide's game versions from its header switch: [[folder, label]], the first (its default) at the pack's root."""
+    found = re.findall(r'data-v="(\w+)"[^>]*>([^<]+)<', html)
+    return [["" if i == 0 else v, label] for i, (v, label) in enumerate(found)]
+
+
+def import_guide(slug, names, ver=""):
+    """ver: a game version's folder ("f"): only its dex.db and sprites are built there, beside the default version's."""
     html = open(os.path.join(SRC, slug, "index.html"), encoding="utf-8").read()
-    const = consts(html)
+    const = versioned(consts(html), ver)
     DATA, DX, SPR, IM, PL = const("DATA"), const("DX"), const("SPR"), const("IM"), const("PL")
     NAMEKEY, TYPES = const("NAMEKEY") or {}, const("DEX") or {}  # DEX: types of every species in the encounters
     if not isinstance(DATA, list) or not isinstance(DX, list):
@@ -253,7 +286,7 @@ def import_guide(slug, names):
     name = names.get(slug) or const("HACKNAME") or slug
     region = const("REGION") or name
 
-    dest = os.path.join(OUT, slug)
+    dest = os.path.join(OUT, slug, ver) if ver else os.path.join(OUT, slug)
     shutil.rmtree(dest, ignore_errors=True)
     os.makedirs(os.path.join(dest, "sprites"))
     db = sqlite3.connect(os.path.join(dest, "dex.db"))
@@ -312,7 +345,8 @@ def import_guide(slug, names):
 
     items = const("ITEMS") or []
     if items:
-        os.makedirs(os.path.join(dest, "items"))
+        if not ver:
+            os.makedirs(os.path.join(dest, "items"))
         icons = const("ITIMG") or []
         m = re.search(r"\bconst\s+KINDL\s*=\s*\{([^}]*)\}", html)  # how an item is had: a JS object, not JSON
         how = dict(re.findall(r"(\w+):'([^']*)'", m.group(1))) if m else {}
@@ -321,7 +355,8 @@ def import_guide(slug, names):
         for n, it in enumerate(items, 1):
             icon = it.get("im")
             if isinstance(icon, int) and icon < len(icons):
-                open(os.path.join(dest, "items", f"{icon}.png"), "wb").write(base64.b64decode(icons[icon]))
+                if not ver:  # icons are the same in every version: kept once, at the pack's root
+                    open(os.path.join(dest, "items", f"{icon}.png"), "wb").write(base64.b64decode(icons[icon]))
             else:
                 icon = None
             # places: [area, how in the guide's words (Ground item, Shop...), note]
@@ -374,6 +409,9 @@ def import_guide(slug, names):
     db.commit()
     db.execute("VACUUM")
     db.close()
+    if ver:
+        print(f"{slug}: version {ver}: {len(DX)} Pokémon, {rows} encounter rows")
+        return True
 
     updates = json.load(open(os.path.join(SRC, "updates.json")))
     dates = [e["date"] for e in updates.get("entries", []) if slug in e.get("hacks", [])]
@@ -392,14 +430,16 @@ def import_guide(slug, names):
     m = re.search(r"\bconst\s+METHODS\s*=\s*\[([^\]]*)\]", html)  # a JS array in single quotes, not JSON
     order = re.findall(r"'([^']*)'", m.group(1)) if m else []
     methods = [x for x in order if x in present] + sorted(present - set(order))
-    types = [t for t in TYPE_ORDER if any(t in (e.get("t") or []) for e in DX)]
+    alt = const("ALT") or {}
+    types = [t for t in TYPE_ORDER if any(t in (e.get("t") or []) for e in DX + list(alt.get("DX", {}).values()))]  # either version's
     # the guide's times of day, as its page shows them: its DAYPARTS, else Day/Night where tables differ, else none
     parts = {p for a in DATA for r in a["rows"] for p in (
         [l for labels, _ in r["g"] for l in labels] if "g" in r else ["Day", "Night"] if r.get("n", "same") != "same" else [])}
     times = [p for p in PARTS if p in parts]
     json.dump({"id": slug, "name": name, "platform": "", "version": version, "credit": CREDIT, "tabs": tabs,
                "filters": [f for f in guide["filters"] if f != "time" or times], "methods": methods,
-               "types": [t.capitalize() for t in types], "times": times, "region": const("REGION") or ""},
+               "types": [t.capitalize() for t in types], "times": times, "region": const("REGION") or "",
+               "versions": versions(html) if alt else []},
               open(os.path.join(dest, "pack.json"), "w"), ensure_ascii=False, indent=1)
     print(f"{slug}: {name}, {len(DX)} Pokémon, {rows} encounter rows, {len(items)} items, tabs {tabs}, version {version}"
           + (f"; bare entries for {len(stubs)}" if stubs else "") + (f"; DROPPED, no data at all for {sorted(unknown)}" if unknown else ""))
@@ -415,6 +455,10 @@ def main(args):
         assert re.fullmatch(r"[a-z0-9-]+", slug), f"bad slug {slug!r}"
         try:
             import_guide(slug, names)
+            html = open(os.path.join(SRC, slug, "index.html"), encoding="utf-8").read()
+            if consts(html)("ALT"):
+                for ver, _ in versions(html)[1:]:
+                    import_guide(slug, names, ver)
         except Skip as e:
             shutil.rmtree(os.path.join(OUT, slug), ignore_errors=True)
             print(f"{slug}: skipped, {e}")

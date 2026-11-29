@@ -489,7 +489,8 @@ final class AtlasScreen {
         LinearLayout teams = a.vbox();
         teams.setPadding(a.dp(12), 0, 0, 0);
         JSONArray variants = t.optJSONArray("teams");
-        if (variants != null) for (int i = 0; i < variants.length(); i++) {
+        if (variants != null && t.has("axes")) teamPicker(teams, t.optJSONArray("axes"), variants);
+        else if (variants != null) for (int i = 0; i < variants.length(); i++) {
             JSONArray v = variants.optJSONArray(i);
             TextView label = a.label(v.optString(0), 13, true, 6);
             label.setTextColor(MainActivity.ACCENT);
@@ -499,6 +500,64 @@ final class AtlasScreen {
         else party(teams, t.optJSONArray("mons"));
         card.addView(teams, new LinearLayout.LayoutParams(0, WRAP, 1));
         box.addView(card);
+    }
+
+    /**
+     * Teams that change with your badges (and starter), as the guide shows them: pick on each axis, then the one team
+     * whose picks match shows. Nothing is picked at first, so the card asks instead of guessing.
+     */
+    void teamPicker(LinearLayout into, JSONArray axes, JSONArray variants) {
+        int[] sel = new int[axes.length()];
+        java.util.Arrays.fill(sel, -1);
+        LinearLayout shown = a.vbox();
+        Runnable show = () -> {
+            shown.removeAllViews();
+            List<String> missing = new ArrayList<>();
+            for (int i = 0; i < sel.length; i++)
+                if (sel[i] < 0) missing.add(axes.optJSONArray(i).optString(0).equals("Badges") ? "badge count" : "starter");
+            if (!missing.isEmpty()) {
+                TextView hint = a.label("Pick your " + String.join(" and ", missing) + " to see the team", 14, false, 8);
+                hint.setAlpha(0.7f);
+                shown.addView(hint);
+                return;
+            }
+            for (int i = 0; i < variants.length(); i++) {
+                JSONArray v = variants.optJSONArray(i), at = v.optJSONArray(2);
+                boolean match = at != null && at.length() == sel.length;
+                for (int k = 0; match && k < sel.length; k++) match = at.optInt(k, -2) == sel[k];
+                if (!match) continue;
+                TextView label = a.label(v.optString(0), 13, true, 8);
+                label.setTextColor(MainActivity.ACCENT);
+                shown.addView(label);
+                party(shown, v.optJSONArray(1));
+                return;
+            }
+        };
+        for (int ai = 0; ai < axes.length(); ai++) {
+            JSONArray axis = axes.optJSONArray(ai), labels = axis.optJSONArray(1);
+            boolean badges = axis.optString(0).equals("Badges");
+            TextView head = a.label(axis.optString(0), 13, true, ai == 0 ? 0 : 6);
+            head.setTextColor(MainActivity.ACCENT);
+            into.addView(head);
+            FiltersScreen.Flow row = new FiltersScreen.Flow(a, a.dp(5));
+            List<TextView> chips = new ArrayList<>();
+            for (int li = 0; li < labels.length(); li++) {
+                String l = labels.optString(li);
+                TextView chip = a.chip(badges ? l.replaceAll(" badges?$", "") : l, Filters.OFF); // "0", "1"... "7–8"
+                chip.setContentDescription(l);
+                int axisIndex = ai, pick = li;
+                chip.setOnClickListener(x -> {
+                    sel[axisIndex] = pick;
+                    for (TextView c : chips) a.styleChip(c, c == chip ? Filters.ONLY : Filters.OFF);
+                    show.run();
+                });
+                chips.add(chip);
+                row.addView(chip);
+            }
+            into.addView(row);
+        }
+        into.addView(shown);
+        show.run();
     }
 
     void party(LinearLayout into, JSONArray mons) {

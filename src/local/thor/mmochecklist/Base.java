@@ -71,12 +71,19 @@ abstract class Base extends Activity {
                 File db = copyDb("dex.db", "dex.db", readAsset("dex.version"));
                 dex = new Dex(SQLiteDatabase.openDatabase(db.getPath(), null, SQLiteDatabase.OPEN_READONLY), getApplicationContext().getAssets()::open);
             } else {
-                File dir = game.dir;
-                dex = new Dex(SQLiteDatabase.openDatabase(new File(dir, "dex.db").getPath(), null, SQLiteDatabase.OPEN_READONLY),
-                        path -> new FileInputStream(new File(dir, path)));
+                File dir = game.dir, ver = new File(dir, version()); // a version holds its own dex.db and sprites
+                dex = new Dex(SQLiteDatabase.openDatabase(new File(ver, "dex.db").getPath(), null, SQLiteDatabase.OPEN_READONLY),
+                        path -> new FileInputStream(new File(path.startsWith("sprites/") ? ver : dir, path)));
             }
         }
         return dex;
+    }
+
+    /** The open game's version folder ("" for its first, at the pack's root), as picked in Options. */
+    static String version() {
+        String v = prefs.getString("version:" + game.id, "");
+        for (String[] x : game.versions) if (x[0].equals(v)) return v;
+        return ""; // a version the pack no longer has
     }
 
     /** The story checklist is PokeMMO's alone. */

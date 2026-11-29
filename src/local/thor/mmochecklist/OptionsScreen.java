@@ -51,6 +51,18 @@ final class OptionsScreen {
         }
         body.addView(row("Add a guide", "Download guides for more games", null, false, () -> new AddGuides(a, false)));
 
+        if (Base.game.versions.size() > 1) {
+            body.addView(title("GAME VERSION"));
+            for (String[] v : Base.game.versions) {
+                boolean on = v[0].equals(Base.version());
+                body.addView(row(v[1], "Types, stats, abilities, moves and sprites as the " + v[1] + " version has them", on ? "on now" : null, on, () -> {
+                    if (on) return;
+                    Base.prefs.edit().putString("version:" + Base.game.id, v[0]).apply();
+                    a.switchGame(Base.game); // reopens the game with that version's data
+                }));
+            }
+        }
+
         body.addView(title("SWAP SCREENS WITH"));
         String pkg = Base.swapApp();
         body.addView(row(pkg == null ? "Not picked yet" : appName(pkg), "Swap screens trades places with this app while " + Base.game.name
