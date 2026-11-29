@@ -215,8 +215,11 @@ final class GuideEntry {
 
         // ---- where to find it ----
         col.addView(title("WHERE TO FIND IT"));
+        String roam = in.optString("roam"); // a roaming Pokémon: when, as the guide puts it
+        if (!roam.isEmpty()) col.addView(a.label(roam, 15, false, 0));
         List<Dex.Row> rows = dex.rowsFor(m, a.filters);
-        if (rows.isEmpty()) col.addView(dim(a.label(a.filters.activeCount() > 0 ? "Nothing matches your filters." : "Not found in the wild.", 15, false, 0)));
+        if (rows.isEmpty() && !roam.isEmpty()) col.addView(new View(a)); // the note already says where
+        else if (rows.isEmpty()) col.addView(dim(a.label(a.filters.activeCount() > 0 ? "Nothing matches your filters." : "Not found in the wild.", 15, false, 0)));
         else {
             String[] times = columns();
             float[] w = new float[3 + times.length];

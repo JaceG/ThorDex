@@ -346,6 +346,8 @@ def import_guide(slug, names, ver=""):
             sprite = i
         info = {k: e[k] for k in ("cat", "tx", "h", "w", "s", "ev", "ab", "g", "eg", "cy", "fr", "ex", "gr", "co",
                                    "lv", "tm", "tu", "eggm", "nl", "nt", "nu", "ne", "mg", "tg", "rn", "st", "hi", "bs") if k in e}
+        if e["k"] in (const("ROAM") or {}):  # a roaming Pokémon: the guide says when, above where it's found
+            info["roam"] = const("ROAM")[e["k"]].rstrip(".")
         db.execute("INSERT INTO pokemon(id, name, type1, type2, catch_rate, hp, sprite, kanto_dex, johto_dex, hoenn_dex,"
                    " sinnoh_dex, unova_dex, egg_groups, held_items, num, info, ev, stats, abilities)"
                    " VALUES (?,?,?,?,?,?,?,0,0,0,0,0,?,NULL,?,?,?,?,?)",
