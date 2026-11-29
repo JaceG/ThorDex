@@ -104,6 +104,7 @@ public final class Dex {
             while (c.moveToNext()) {
                 Mon m = new Mon();
                 m.id = c.getInt(0); m.name = c.getString(1); m.type1 = c.getString(2); m.type2 = c.getString(3);
+                if ("".equals(m.type1)) m.type1 = null; // a bare entry the guide gives no types for
                 m.catchRate = c.getInt(4); m.hp = c.getInt(5); m.sprite = c.isNull(6) ? 0 : c.getInt(6);
                 for (int r = 0; r < 5; r++) m.regional[r] = c.getInt(7 + r);
                 m.num = c.getInt(12);

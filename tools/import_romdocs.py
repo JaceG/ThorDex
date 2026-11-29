@@ -395,12 +395,13 @@ def import_guide(slug, names, ver=""):
                     key = NAMEKEY.get(species) or find(species, ids)
                     if key is None and "stub:" + species in ids:
                         key = "stub:" + species
-                    elif key is None and species in TYPES:
+                    elif key is None and re.fullmatch(r"[A-Z][\w .'’:-]*", species):
                         # in the encounters but not in ROMDocs' Pokédex: a bare entry (no number, sprite or catch
-                        # rate) so its encounters still show
+                        # rate) so its encounters still show, typed only when the guide's DEX knows its types
+                        # (Elysium's Zorua: just a name, as the guide's page shows it)
                         key = "stub:" + species
                         ids[key] = max(ids.values()) + 1
-                        t = [x.capitalize() for x in TYPES[species]["t"]]
+                        t = [x.capitalize() for x in TYPES.get(species, {}).get("t") or [""]]
                         db.execute("INSERT INTO pokemon(id, name, type1, type2, catch_rate, hp, sprite, kanto_dex, johto_dex,"
                                    " hoenn_dex, sinnoh_dex, unova_dex, num) VALUES (?,?,?,?,0,0,NULL,0,0,0,0,0,0)",
                                    (ids[key], species, t[0], t[1] if len(t) > 1 else None))
