@@ -2,29 +2,38 @@
 """Builds guide packs from ROMDocs by veturian (https://veturian.github.io/pokemon/, github.com/veturian/pokemon).
 
   git clone --depth 1 https://github.com/veturian/pokemon.git data-src/romdocs   # once; later: git -C data-src/romdocs pull
-  python3 -I tools/import_romdocs.py ceruleum [more slugs...]    # or --all
-  python3 -I tools/make_pack.py data-src/packs/ceruleum data-src/packs-out
+  python3 -I tools/import_romdocs.py crystal-inheritance [more slugs...]    # or --all
+  python3 -I tools/make_pack.py data-src/packs/crystal-inheritance data-src/packs-out
 
-Each guide is one <slug>/index.html with its data in JSON constants (DATA encounters, DX Pokédex, IM/SPR sprites...).
-This writes data-src/packs/<slug>/ in the app's dex.db layout (the same tables as PokeMMO's assets/dex.db, plus
-pokemon.num, the hack's own dex number) with sprites/<id>.png. The folder is rebuilt from scratch on every run.
+Each guide is one <slug>/index.html with its data in JSON constants (DATA encounters, DX Pokédex, MV moves, EDGES
+evolutions, ITEMS, IM/PL/SPR sprites...). This writes data-src/packs/<slug>/: dex.db in the app's layout (the tables
+of PokeMMO's assets/dex.db, with the columns and tables below added), sprites/ and items/. Every guide keeps its own
+wording; nothing is renamed to PokeMMO's. The folder is rebuilt from scratch on every run.
+
+Added for guides:  pokemon.num (the guide's dex number), pokemon.info (the rest of its entry, as JSON);
+location.detail (the rod), .note (a static encounter's note), .needs (the HM), .kind (Land route, City / Town...);
+tables move, evolution, item, item_category. pack.json says which tabs and filters the guide has (GUIDE below).
+
+Sprites: sprites/<id>.png front, <id>b back, <id>s and <id>bs shiny (the guide's palette swap, done here).
 
 The pack version is the date of the guide's latest entry in ROMDocs' updates.json, then FORMAT, so pulling ROMDocs
 and running this again only offers installed copies an update when the guide or this script changed.
 """
-import base64, json, os, re, shutil, sqlite3, sys
+import base64, json, os, re, shutil, sqlite3, struct, sys, zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "data-src", "romdocs")
 OUT = os.path.join(ROOT, "data-src", "packs")
 APP_DB = os.path.join(ROOT, "assets", "dex.db")  # its schema is the layout the app reads
-FORMAT = 1  # bump when this script's output changes, so every pack gets a new version
+FORMAT = 2  # bump when this script's output changes, so every pack gets a new version
 CREDIT = "Encounters, Pokédex data and sprites from ROMDocs by veturian (veturian.github.io/pokemon), used as published there."
-
-# ROMDocs' methods in the words PokeMMO's filter chips use, so the Method filter works; the rest keep their own name
-ROD = {"OLD ROD": "Old Rod", "GOOD ROD": "Good Rod", "SUPER ROD": "Super Rod"}
-METHOD = {"Surf": "Water", "Rock Smash": "Rocks", "Fish": "Fishing"}
 PARTS = ["Morning", "Day", "Night"]
+KIND = {"land": "Land route", "water": "Sea route", "city": "City / Town", "cave": "Cave / Dungeon"}  # the guide's own labels
+# What each guide shows, decided one guide at a time with Jace. Unlisted guides get the default below.
+GUIDE = {
+    "crystal-inheritance": {"filters": ["method", "time", "type", "ev"]},  # its encounters differ by Morning/Day/Night
+}
+DEFAULT = {"filters": ["method", "type", "ev"]}  # the filters ROMDocs' guides have
 
 
 class Skip(Exception):
@@ -68,13 +77,11 @@ def levels(text):
 
 
 def chance(rate):
-    if isinstance(rate, (int, float)):
-        return f"{rate:g}%"
-    return str(rate)
+    return f"{rate:g}%" if isinstance(rate, (int, float)) else str(rate)
 
 
 def by_part(row):
-    """Morning/Day/Night -> that part's table. A table is a list of [species, rate, levels], or {"fish": [[rod, list]]}."""
+    """Morning/Day/Night -> that part's table. A table is a list of entries, or {"fish": [[rod, entries]]}."""
     if "g" in row:  # gen 2 style: groups of parts sharing one table
         out = {}
         for labels, table in row["g"]:
@@ -87,21 +94,43 @@ def by_part(row):
     return {"Morning": row["d"], "Day": row["d"], "Night": row["d"] if night == "same" else night}
 
 
-def flat(table, method):
+def flat(table):
+    """(rod or None, entry). An entry is [species, rate, "L5-10"], or for static ones [species, "L5", note]."""
     if isinstance(table, dict):
         for rod, entries in table["fish"]:
             for e in entries:
-                yield ROD.get(rod, rod.title()), e[0], e[1], e[2]
+                yield rod.title(), e
     else:
         for e in table:
-            yield method, e[0], e[1], e[2]
+            yield None, e
+
+
+def png_chunks(png):
+    i, out = 8, []
+    while i < len(png):
+        n, kind = struct.unpack(">I4s", png[i:i + 8])
+        out.append((kind, png[i + 8:i + 8 + n]))
+        i += 12 + n
+    return out
+
+
+def shiny(png, palette):
+    """The guide's shiny look: its sprite with each normal palette colour swapped for the shiny one ("normal|shiny" hex)."""
+    normal, sh = (bytes.fromhex(x) for x in palette.split("|"))
+    swap = {normal[i:i + 3]: sh[i:i + 3] for i in range(0, min(len(normal), len(sh)), 3)}
+    out = b"\x89PNG\r\n\x1a\n"
+    for kind, data in png_chunks(png):
+        if kind == b"PLTE":
+            data = b"".join(swap.get(data[i:i + 3], data[i:i + 3]) for i in range(0, len(data), 3))
+        out += struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return out
 
 
 def import_guide(slug, names):
     html = open(os.path.join(SRC, slug, "index.html"), encoding="utf-8").read()
     const = consts(html)
-    DATA, DX, SPR, IM, NAMEKEY = const("DATA"), const("DX"), const("SPR"), const("IM"), const("NAMEKEY") or {}
-    TYPES = const("DEX") or {}  # types of every species in the encounters, including some DX has no entry for
+    DATA, DX, SPR, IM, PL = const("DATA"), const("DX"), const("SPR"), const("IM"), const("PL")
+    NAMEKEY, TYPES = const("NAMEKEY") or {}, const("DEX") or {}  # DEX: types of every species in the encounters
     if not isinstance(DATA, list) or not isinstance(DX, list):
         print(f"{slug}: skipped, its encounters or Pokédex aren't plain data")
         return False
@@ -114,7 +143,28 @@ def import_guide(slug, names):
     db = sqlite3.connect(os.path.join(dest, "dex.db"))
     for (sql,) in sqlite3.connect(APP_DB).execute("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type DESC"):
         db.execute(sql)
-    db.execute("ALTER TABLE pokemon ADD COLUMN num INTEGER")
+    db.executescript("""
+        ALTER TABLE pokemon ADD COLUMN num INTEGER;
+        ALTER TABLE pokemon ADD COLUMN info TEXT;
+        ALTER TABLE location ADD COLUMN detail TEXT;
+        ALTER TABLE location ADD COLUMN note TEXT;
+        ALTER TABLE location ADD COLUMN needs TEXT;
+        ALTER TABLE location ADD COLUMN kind TEXT;
+        CREATE TABLE move(key TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT, kind TEXT, power TEXT, accuracy TEXT,
+            pp INTEGER, description TEXT, effect TEXT);
+        CREATE TABLE evolution(from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, how TEXT, mega INTEGER NOT NULL);
+        CREATE TABLE item_category(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+        CREATE TABLE item(id INTEGER PRIMARY KEY, name TEXT NOT NULL, category INTEGER, description TEXT, icon INTEGER,
+            price INTEGER, places TEXT);
+    """)
+
+    def sprite_files(i, s):
+        """front, back and both shiny sprites for one DX entry; SPR is [front, back, palette]."""
+        for idx, suffix in ((s[0], ""), (s[1], "b")):
+            png = base64.b64decode(IM[idx] if isinstance(idx, int) else idx)
+            open(os.path.join(dest, "sprites", f"{i:03d}{suffix}.png"), "wb").write(png)
+            if PL and isinstance(s[2], int):
+                open(os.path.join(dest, "sprites", f"{i:03d}{suffix}s.png"), "wb").write(shiny(png, PL[s[2]]))
 
     ids = {}
     for i, e in enumerate(DX, 1):
@@ -122,27 +172,47 @@ def import_guide(slug, names):
         t = [x.capitalize() for x in e["t"]]
         sprite = None
         if SPR and e["k"] in SPR and IM:
-            front = SPR[e["k"]][0]
-            png = base64.b64decode(IM[front] if isinstance(front, int) else front)
-            open(os.path.join(dest, "sprites", f"{i:03d}.png"), "wb").write(png)
+            sprite_files(i, SPR[e["k"]])
             sprite = i
+        info = {k: e[k] for k in ("cat", "tx", "h", "w", "s", "ev", "ab", "g", "eg", "cy", "fr", "ex", "gr", "co",
+                                   "lv", "tm", "tu", "eggm", "nl", "nt", "nu", "ne", "mg", "tg") if k in e}
         db.execute("INSERT INTO pokemon(id, name, type1, type2, catch_rate, hp, sprite, kanto_dex, johto_dex, hoenn_dex,"
-                   " sinnoh_dex, unova_dex, egg_groups, held_items, num) VALUES (?,?,?,?,?,?,?,0,0,0,0,0,?,NULL,?)",
+                   " sinnoh_dex, unova_dex, egg_groups, held_items, num, info) VALUES (?,?,?,?,?,?,?,0,0,0,0,0,?,NULL,?,?)",
                    (i, e["n"], t[0], t[1] if len(t) > 1 else None, e.get("ca") or 0, e["s"][0], sprite,
-                    ", ".join(e.get("eg") or []) or None, e["no"]))
+                    ", ".join(e.get("eg") or []) or None, e["no"], json.dumps(info, ensure_ascii=False)))
+
+    for key, m in (const("MV") or {}).items():
+        db.execute("INSERT INTO move VALUES (?,?,?,?,?,?,?,?,?)", (key, m["n"], m.get("t"), m.get("k"), str(m.get("p", "")),
+                   str(m.get("a", "")), m.get("pp"), m.get("d"), m.get("x")))
+    for e in const("EDGES") or []:
+        if e["a"] in ids and e["b"] in ids:
+            db.execute("INSERT INTO evolution VALUES (?,?,?,?)", (ids[e["a"]], ids[e["b"]], e.get("t"), e.get("mg") or 0))
+
+    items = const("ITEMS") or []
+    if items:
+        os.makedirs(os.path.join(dest, "items"))
+        icons = const("ITIMG") or []
+        for c, cname in enumerate(const("ITCATS") or []):
+            db.execute("INSERT INTO item_category VALUES (?,?)", (c, cname))
+        for n, it in enumerate(items, 1):
+            icon = it.get("im")
+            if isinstance(icon, int) and icon < len(icons):
+                open(os.path.join(dest, "items", f"{icon}.png"), "wb").write(base64.b64decode(icons[icon]))
+            else:
+                icon = None
+            # places: [area, area index, how ("n" lying around, "g" hidden, "s" sold...), note]
+            db.execute("INSERT INTO item VALUES (?,?,?,?,?,?,?)", (n, it["n"], it.get("c"), it.get("d"), icon, it.get("pr"),
+                       json.dumps(it.get("loc") or [], ensure_ascii=False)))
 
     unknown, stubs = set(), set()
     rows = 0
     for area in DATA:
         for row in area["rows"]:
-            method = row["m"]
-            if method == "Walk":
-                method = "Cave" if area.get("kind") == "cave" else "Grass"
-            method = METHOD.get(method, method)
-            # one row per Pokémon, method and level range, with its chance in each part of the day
+            # one row per Pokémon, rod, level range and note, with its chance in each part of the day
             found = {}
             for part, table in by_part(row).items():
-                for m, species, rate, lv in flat(table, method):
+                for rod, e in flat(table):
+                    species = e[0]
                     key = NAMEKEY.get(species) or find(species, ids)
                     if key is None and "stub:" + species in ids:
                         key = "stub:" + species
@@ -159,14 +229,22 @@ def import_guide(slug, names):
                     if key is None:
                         unknown.add(species)
                         continue
-                    slot = found.setdefault((m, ids[key], str(lv)), {})
-                    slot[part] = slot.get(part, 0) + rate if isinstance(rate, (int, float)) else rate
+                    static = isinstance(e[1], str)  # [species, "L5", note]: no chance, a note instead
+                    lv = e[1] if static else e[2]
+                    note = e[2] if static and len(e) > 2 else None
+                    slot = found.setdefault((rod, ids[key], str(lv), note), {})
+                    if static:
+                        slot[part] = ""
+                    else:
+                        slot[part] = slot.get(part, 0) + e[1] if isinstance(e[1], (int, float)) else e[1]
             full = area["name"] + (" " + row["sub"] if row.get("sub") else "")
-            for (m, mon, lv), at in found.items():
+            needs = row.get("hm") if row.get("hm") not in (None, "", "None") else None
+            for (rod, mon, lv, note), at in found.items():
                 lo, hi = levels(lv)
-                db.execute("INSERT INTO location VALUES (?,?,?,?,?,0,?,?,'Any',?,?,?,?)",
-                           (mon, region, area["name"], full, m, lo, hi,
-                            *[chance(at[p]) if p in at else "--" for p in PARTS], region + "|" + clean(area["name"])))
+                db.execute("INSERT INTO location VALUES (?,?,?,?,?,0,?,?,'Any',?,?,?,?,?,?,?,?)",
+                           (mon, region, area["name"], full, row["m"], lo, hi,
+                            *[chance(at[p]) if p in at else "--" for p in PARTS], region + "|" + clean(area["name"]),
+                            rod, note, needs, KIND.get(area.get("kind"), area.get("kind"))))
                 rows += 1
     db.commit()
     db.execute("VACUUM")
@@ -176,11 +254,13 @@ def import_guide(slug, names):
     dates = [e["date"] for e in updates.get("entries", []) if slug in e.get("hacks", [])]
     # shortcut: two ROMDocs updates on the same day give the same version; bump FORMAT to force a new one
     version = int(max(dates, default="2026-01-01").replace("-", "")) * 100 + FORMAT
-    json.dump({"id": slug, "name": name, "platform": "", "version": version, "credit": CREDIT},
+    guide = GUIDE.get(slug, DEFAULT)
+    tabs = ["dex"] + (["wild"] if rows else []) + (["items"] if items else []) + ["filters"]
+    json.dump({"id": slug, "name": name, "platform": "", "version": version, "credit": CREDIT, "tabs": tabs,
+               "filters": guide["filters"]},
               open(os.path.join(dest, "pack.json"), "w"), ensure_ascii=False, indent=1)
-    sprites = len(os.listdir(os.path.join(dest, "sprites")))
-    print(f"{slug}: {name}, {len(DX)} Pokémon ({sprites} sprites), {rows} encounter rows, version {version}"
-          + (f"; bare entries for {sorted(stubs)}" if stubs else "") + (f"; DROPPED, no data at all for {sorted(unknown)}" if unknown else ""))
+    print(f"{slug}: {name}, {len(DX)} Pokémon, {rows} encounter rows, {len(items)} items, tabs {tabs}, version {version}"
+          + (f"; bare entries for {len(stubs)}" if stubs else "") + (f"; DROPPED, no data at all for {sorted(unknown)}" if unknown else ""))
     return True
 
 
