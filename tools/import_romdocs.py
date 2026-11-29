@@ -128,6 +128,120 @@ def shiny(png, palette):
     return out
 
 
+ATLAS_HOW = {"g": "Ground item", "h": "Hidden item", "n": "NPC gift", "t": "Trainer reward", "b": "Berry tree"}  # the atlas's own words
+RODS = {"OLD ROD": "Old Rod", "GOOD ROD": "Good Rod", "SUPER ROD": "Super Rod"}
+WALK_WORDS = {"Walk": "Walking", "Surf": "Surfing", "Dive": "Diving", "Rock Smash": "Rock Smash"}
+
+
+def script_json(html, tag_id):
+    m = re.search(r'<script[^>]*id="' + tag_id + r'"[^>]*>(.*?)</script>', html, re.S)
+    return json.loads(m.group(1)) if m else None
+
+
+def import_atlas(html, dest, DATA, ITEMS):
+    """The guide's Atlas: its maps and pins as the page shows them, with each map's wild tables and items worked out
+    here the way the page works them out (wildFor, itemPins, renderItems in its script), so the app only draws."""
+    ad, imgs = script_json(html, "atlasdata"), script_json(html, "atlasimgs")
+    if not ad or not imgs:
+        return False
+    os.makedirs(os.path.join(dest, "atlas"))
+    for i, b64 in enumerate(imgs):
+        open(os.path.join(dest, "atlas", f"{i}.webp"), "wb").write(base64.b64decode(b64))
+    for i, b64 in enumerate(ad.get("portraits") or []):
+        open(os.path.join(dest, "atlas", f"p{i}.png"), "wb").write(base64.b64decode(b64))
+    by_key = {it["k"]: it for it in ITEMS}
+    tm_names = {m.group(1): m.group(2) for it in ITEMS for m in [re.match(r"^((?:TM|HM)\d+) (.+)$", it["n"])] if m}
+
+    def move_label(text):  # "TM48" -> "TM48 Acrobatics", as the page labels them
+        return re.sub(r"\b(?:TM|HM)\d{2}\b(?!\s+[A-Za-z])", lambda m: m.group(0).upper() + " " + tm_names[m.group(0).upper()]
+                      if m.group(0).upper() in tm_names else m.group(0), str(text), flags=re.I)
+
+    maps = ad["maps"]
+    out = []
+    for m in maps:
+        # wild tables (wildFor)
+        wild = []
+        area = next((a for a in DATA if a["name"] == m["name"]), None)
+        if area and m.get("wl"):
+            used = {sub for x in maps if x["name"] == m["name"] for sub in x.get("ws") or []}
+            mine = set(m.get("ws") or [])
+            for r in area["rows"]:
+                if r.get("sub") in used and r.get("sub") not in mine:
+                    continue
+                sub = "" if r.get("sub") in used else r.get("sub", "")
+                tag = sub + " · " if sub else ""
+                variants = [(" · " + " / ".join(parts), d) for parts, d in r["g"]] if "g" in r else [("", r.get("d"))]
+                for when, d in variants:
+                    if not d:
+                        continue
+                    rows = lambda xs: [[e[0], e[1], str(e[2]).lstrip("L").replace("-", "–")] for e in xs]
+                    if r["m"] in WALK_WORDS:
+                        wild.append([tag + WALK_WORDS[r["m"]] + when, rows(d)])
+                    elif r["m"] == "Fish" and isinstance(d, dict):
+                        for rod, rr in d["fish"]:
+                            wild.append([tag + RODS.get(rod, rod) + when, rows(rr)])
+                    elif r["m"] != "Static" and isinstance(d, list) and d and isinstance(d[0][1], (int, float)):
+                        wild.append([tag + r["m"] + when, rows(d)])
+        # pins, with items at one spot grouped (itemPins)
+        pins, spot = [], {}
+        for pin in m["pins"]:
+            kind = pin[0]
+            if kind != "item":
+                p = {"k": kind, "x": pin[1], "y": pin[2], "t": move_label(pin[3]), "to": pin[4], "d": move_label(pin[5])}
+                if kind in ("building", "indoor"):
+                    p["c"] = [[a, move_label(b)] for a, b in pin[6]]
+                if kind == "trainer":
+                    p["tr"] = pin[6]
+                pins.append(p)
+                continue
+            it = by_key.get(pin[3])
+            if not it:
+                continue
+            desc = ATLAS_HOW.get(pin[5], pin[5]) + (" · " + pin[6] if pin[6] else "")
+            tm = re.match(r"^(TM|HM)\d", it["n"]) is not None
+            key = (pin[1], pin[2])
+            p = spot.get(key)
+            if not p:
+                p = {"k": "tm" if tm else "item", "x": pin[1], "y": pin[2], "t": it["n"], "to": [], "d": desc, "c": [], "keys": []}
+                spot[key] = p
+                pins.append(p)
+            if [it["k"], desc] in p["keys"]:
+                continue
+            p["c"].append([desc, it["n"]])
+            p["keys"].append([it["k"], desc])
+            if not tm:
+                p["k"] = "item"
+        for p in spot.values():
+            if len(p["c"]) > 1:
+                p["t"] = f"{len(p['c'])} Items"
+                p["d"] = " / ".join(dict.fromkeys(d for d, _ in p["c"]))
+            else:
+                p["c"] = []
+        # items in this area (renderItems): [name, how, item key, index of its pin or -1]
+        items = []
+        for it in ITEMS:
+            for l in it.get("loc") or []:
+                if l[0] != m["name"] or l[2] in ("p", "s"):
+                    continue
+                how = ATLAS_HOW.get(l[2], l[2]) + (" · " + l[3] if len(l) > 3 and l[3] else "")
+                pin = next((i for i, p in enumerate(pins) if any(k == it["k"] and d.startswith(ATLAS_HOW.get(l[2], l[2])) for k, d in p.get("keys", []))), -1)
+                items.append([it["n"], how, it["k"], pin])
+        for k, kd, note in m.get("loose") or []:
+            it = by_key.get(k)
+            if it and not any(x[2] == k and x[1].startswith(ATLAS_HOW.get(kd, kd)) for x in items):
+                items.append([it["n"], ATLAS_HOW.get(kd, kd) + " · " + (note + " · no fixed spot" if note else "No fixed spot"), k, -1])
+        for p in pins:
+            p.pop("keys", None)
+        keep = {k: m[k] for k in ("id", "name", "w", "h", "links", "part", "im", "world", "region", "roomLabel", "scene", "floorPos", "annex") if k in m}
+        keep.update({"wild": wild, "pins": pins, "items": items, "inWild": area is not None})
+        out.append(keep)
+    json.dump({"maps": out, "trainers": ad.get("trainers") or [], "other": ad.get("other") or [],
+               "regions": [r for r in ("Kanto", "Sevii", "Hoenn") if any(m.get("region") == r for m in out)]
+               + sorted({m["region"] for m in out if m.get("region") and m["region"] not in ("Kanto", "Sevii", "Hoenn")})},
+              open(os.path.join(dest, "atlas", "atlas.json"), "w"), ensure_ascii=False)
+    return True
+
+
 def import_guide(slug, names):
     html = open(os.path.join(SRC, slug, "index.html"), encoding="utf-8").read()
     const = consts(html)
@@ -271,7 +385,9 @@ def import_guide(slug, names):
         # a tutor's place links to its area in Wild Encounters: the guide gives the area's index, the app goes by name
         info["TUT"] = [[loc, DATA[i]["name"] if 0 <= i < len(DATA) else None, ms] for loc, i, ms in info.get("TUT", [])]
         json.dump(info, open(os.path.join(dest, "info.json"), "w"), ensure_ascii=False)
-    tabs = ["dex"] + (["wild"] if rows else []) + (["items"] if items else []) + (["info"] if isinstance(info, dict) else []) + ["filters"]
+    atlas = import_atlas(html, dest, DATA, items)
+    tabs = ["dex"] + (["wild"] if rows else []) + (["items"] if items else []) + (["info"] if isinstance(info, dict) else []) \
+        + (["atlas"] if atlas else []) + ["filters"]
     present = {r["m"] for a in DATA for r in a["rows"]}
     m = re.search(r"\bconst\s+METHODS\s*=\s*\[([^\]]*)\]", html)  # a JS array in single quotes, not JSON
     order = re.findall(r"'([^']*)'", m.group(1)) if m else []
