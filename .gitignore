@@ -4,3 +4,4 @@ build/
 signing/
 data-src/
 .DS_Store
+__pycache__/
