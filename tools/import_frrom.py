@@ -3,6 +3,7 @@
 
   git clone -q --depth 1 https://github.com/pret/pokefirered.git data-src/pokefirered   # once: room labels, checks
   python3 tools/import_frrom.py ashgray        # reads data-src/roms/ashgray.gba, writes data-src/packs/ash-gray/
+  python3 tools/import_frrom.py rocketedition  # data-src/roms/rocketedition.gba -> data-src/packs/rocket-edition/
   python3 -I tools/make_pack.py data-src/packs/ash-gray data-src/packs-out
 
 A FireRed-layout hack keeps FireRed's engine and data formats (the pret decompilation, github.com/pret/pokefirered,
@@ -25,7 +26,8 @@ maps make (a hack leaves one-way ones on story copies of a map), in two regions:
 map sections after Kanto's (HACKS: sevii), each group of connected maps going to the region most of it belongs to.
 Scripts are followed through goto / call; a script handing out more than 8 different items is a random draw and
 gives no item places. Moves take Gen 3's type-based physical/special kinds unless the hack has a split (the spare
-byte in each move holding 0 / 1 / 2, as Ash Gray's does).
+byte in each move holding 0 / 1 / 2, as Ash Gray's and Rocket Edition's do). Moves and abilities are counted from
+their name tables (Rocket Edition, on MrDollsteak's base, has 511 moves, 155 abilities and a Fairy type at 23).
 """
 import base64, functools, json, os, re, struct, subprocess, sys, tempfile, zlib
 
@@ -38,9 +40,13 @@ HACKS = {
     "ashgray": {"slug": "ash-gray", "name": "Ash Gray", "sha1": "1ee1557db1e4c2e0e94c6306efcc40506bc40cc9",
                 "credit": "Pokédex, encounters, items, maps and sprites read from the Ash Gray ROM (by metapod23), "
                           "using the pret FireRed decompilation for its formats.",
-                "date": "2015-05-09", "rev": 0,
+                "date": "2015-05-09", "rev": 1, "connected_first": True,  # rev 1: Pallet Town's overview label
                 "names": {389: "Crystal Onix"},  # blue Onix, a one-time battle in Crystal Cove; FireRed has no No. 389
                 "sevii": "Orange Islands"},  # its map sections after Kanto's: Valencia, Mikan, Sunburst, Mandarin Island...
+    "rocketedition": {"slug": "rocket-edition", "name": "Fire Red Rocket Edition", "sha1": "033d05374ae34eb84fae62c693ca8f3da23dd1bd",
+                      "credit": "Pokédex, encounters, items, maps and sprites read from the Fire Red Rocket Edition ROM (by colonelsalt), "
+                                "using the pret FireRed decompilation for its formats.",
+                      "date": "2020-08-29", "rev": 0, "connected_first": True},  # v1.02's own date unconfirmed: the hack's source release on GitHub
     "firered": {"sha1": "dd5945db9b930750cb39d00c84da8571feebf417"},  # vanilla FireRed (USA 1.1): the check only
 }
 # Where the game's code holds each table's address: literal pool offsets in FireRed (USA) 1.0, 1.1 (and the function
@@ -78,8 +84,8 @@ SITES = {
     "trainer_pals": (0x03474C, 0x034760),  # gTrainerFrontPicPaletteTable
     "new_game_warp": (0x054A04, 0x054A18),  # WarpToPlayersRoom's code itself (not a pointer): mov r0, #group / r1, #num
 }
-NUM_SPECIES, NUM_MOVES, NUM_ABILITIES, NUM_TMHM, NUM_TUTOR = 412, 355, 78, 58, 15  # FireRed's sizes
-# shortcut: FireRed's table sizes (species, moves, abilities); an expanded hack needs them read from its code
+NUM_SPECIES, NUM_TMHM, NUM_TUTOR = 412, 58, 15  # FireRed's sizes; moves and abilities are counted (count_names())
+# shortcut: FireRed's species, TM and tutor counts and 375 items; a hack that adds species needs them read from its code
 KANTO_MAPSEC, MAPSEC_NONE, SEVII_MAPSEC = 0x58, 0xC5, 0x8F  # region_map_sections.json: names cover KANTO..NONE
 TYPES = ["normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "???",
          "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark"]
@@ -147,6 +153,8 @@ class Rom:
 
     def text(self, o, limit=2000):
         """Game text as plain words: line breaks and page breaks are spaces, the player's name is "Player"."""
+        if o is None:  # no text where a pointer should be
+            return ""
         out, i = [], o
         while i < o + limit:
             b = self.d[i]
@@ -210,6 +218,20 @@ CAMEL = {w.lower(): w for w in ("DynamicPunch ThunderPunch ThunderShock SonicBoo
                                 "BubbleBeam DragonBreath ExtremeSpeed AncientPower SmellingSalt GrassWhistle FeatherDance "
                                 "FaintAttack SelfDestruct ViceGrip TwistedSpoon BlackGlasses SilverPowder NeverMeltIce "
                                 "DeepSeaTooth DeepSeaScale BrightPowder").split()}
+
+
+def count_names(r, base, size):
+    """How many entries a name table has: names run until one that isn't a name (a hack's added moves and abilities
+    make the table longer). A name starts with a letter or digit and holds only the game's characters, ended by 0xFF
+    or filling the field (Rocket Edition's "Mega Launcher")."""
+    n = 0
+    while n < 2048:
+        f = r.d[base + size * n:base + size * n + size]
+        f = f[:f.index(0xFF)] if 0xFF in f else f
+        if not f or f[0] == 0 or not all(b in (0, 0x53, 0x54) or b < len(CHARS) and CHARS[b] != "\0" for b in f):
+            break
+        n += 1
+    return n
 
 
 def tidy(s):
@@ -456,7 +478,7 @@ def pret_labels(maps, names):
 
 # ---------- the guide ----------
 
-def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None):
+def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connected_first=False):
     """Every constant import_guide reads, as a dict. Without atlas / sprites, the quick read the vanilla check uses.
     sevii: what the hack calls the region of the map sections after Kanto's; names: {dex number: name} for a hack's
     own forms that share a species' name, named by hand."""
@@ -467,12 +489,16 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None):
 
     # ---------- moves ----------
     mv, MV = r.at["moves"], {}
+    NUM_MOVES, NUM_ABILITIES = count_names(r, r.at["move_names"], 13), count_names(r, r.at["ability_names"], 13)
+    print(f"  {NUM_MOVES - 1} moves, {NUM_ABILITIES - 1} abilities")
     cats = {r.d[mv + 12 * i + 10] for i in range(1, NUM_MOVES)}
     split = cats <= {0, 1, 2} and len(cats) > 1  # a physical/special split patch: the spare byte holds each move's kind
-    type_names = [r.name(r.at["type_names"] + 7 * i, 7).lower() for i in range(len(TYPES))]
+    type_of = lambda i: TYPES[i] if i < len(TYPES) else r.name(r.at["type_names"] + 7 * i, 7).lower()  # Rocket Edition's 23 Fairy
     for i in range(1, NUM_MOVES):
         o = mv + 12 * i
-        t = TYPES[r.d[o + 2]] if r.d[o + 2] < len(TYPES) else type_names[r.d[o + 2]]
+        if r.name(r.at["move_names"] + 13 * i, 13) == "-":  # a slot a hack keeps free (Rocket Edition's 355, 500-511)
+            continue
+        t = type_of(r.d[o + 2])
         power, chance = r.d[o + 1], r.d[o + 5]
         kind = "pso"[r.d[o + 10]] if split else "o" if power == 0 else "s" if t in SPECIAL_TYPES else "p"
         MV[f"m{i}"] = {"n": r.name(r.at["move_names"] + 13 * i, 13), "t": t, "k": kind,
@@ -528,14 +554,14 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None):
     species = []
     for sp in range(1, NUM_SPECIES):
         no, n = r.u16(dexnum + 2 * (sp - 1)), r.name(r.at["species_names"] + 11 * sp, 11)
-        if no and n not in ("?", ""):
+        if n not in ("?", ""):  # dex number 0: a hack's own species outside the Pokédex (Rocket Edition's MissingNo.)
             species.append((sp, no, n))
     count = {}
     for _, _, n in species:
         count[n] = count.get(n, 0) + 1
     for sp, no, n in species:
         b = r.d[si + 28 * sp:si + 28 * sp + 28]
-        d = r.at["dex_entries"] + 0x24 * no if no <= r.u32(0x170) else None  # the header's dex count: past it, no entry
+        d = r.at["dex_entries"] + 0x24 * no if 0 < no <= r.u32(0x170) else None  # the header's dex count: past it, no entry
         if no in names:
             n = names[no]
         elif count[n] > 1 and d is None:  # a hack's own form under a species' name (Ash Gray's No. 388 Onix)
@@ -550,7 +576,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None):
             if a and a < NUM_ABILITIES and ab_name[a] not in [x[0] for x in abilities]:
                 abilities.append([ab_name[a], ab_desc[a], 0])
         e = {"k": k, "n": n, "no": no, "rn": 0, "mg": 0, "tg": "", "s": [b[0], b[1], b[2], b[4], b[5], b[3]], "ev": ev,
-             "t": list(dict.fromkeys(TYPES[x] for x in b[6:8])), "ab": abilities,
+             "t": list(dict.fromkeys(type_of(x) for x in b[6:8])), "ab": abilities,
              "g": {"none": True} if g == 255 else {"f": {0: 0, 31: 12.5, 63: 25, 127: 50, 191: 75, 254: 100}.get(g, round(g * 100 / 255, 1))},
              "eg": list(dict.fromkeys(EGG_GROUPS[x] for x in b[20:22] if 0 < x < len(EGG_GROUPS))), "cy": b[17], "fr": b[18],
              "ex": b[9], "ca": b[8], "gr": GROWTH[b[19]] if b[19] < len(GROWTH) else "", "co": COLORS[b[25] & 0x7F] if (b[25] & 0x7F) < 10 else "",
@@ -580,7 +606,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None):
             for t in ("front_pics", "back_pics"):
                 IM.append(base64.b64encode(png(64, 64, tiled(r.lz77(r.ptr(r.at[t] + 8 * sp)), 8, 8), pal)).decode())
             PL.append(b"".join(pal).hex() + "|" + b"".join(shiny).hex())
-    DX.sort(key=lambda e: e["no"])
+    DX.sort(key=lambda e: (e["no"] == 0, e["no"]))
 
     evo_words = {1: "Level up with high friendship", 2: "Level up with high friendship (day)", 3: "Level up with high friendship (night)",
                  5: "Trade", 15: "Level up with high Beauty"}
@@ -614,6 +640,8 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None):
         room[c] = label or ""
         same.setdefault((place.get(m["mapsec"]), room[c]), []).append(c)
     for (_, label), cs in same.items():
+        if connected_first:  # the connected map keeps the plain title (Pallet Town, not "Part 3")
+            cs.sort(key=lambda c: not any(t in reach for _, _, t in maps[c]["conns"]))
         for i, c in enumerate(cs[1:] if len(cs) > 1 else [], 2):
             room[c] = f"{label or ('Inside' if maps[c]['type'] in (4, 8) else 'Part')} {i}"
         if len(cs) > 1 and not label and maps[cs[0]]["type"] in (4, 8):
@@ -949,8 +977,8 @@ def main(args):
     if "slug" not in hack:
         check_vanilla(build(r, atlas=False, sprites=False))
         return
-    c = build(r, sevii=hack.get("sevii", "Sevii Islands"), names=hack.get("names"))
-    check(c)
+    c = build(r, sevii=hack.get("sevii", "Sevii Islands"), names=hack.get("names"), connected_first=hack.get("connected_first", False))
+    globals()["check_" + args[0]](c)
     vanilla = os.path.join(ROMS, "firered.gba")
     if os.path.isfile(vanilla):  # the same reader on the vanilla ROM must give vanilla values
         print(f"{vanilla}: the vanilla check")
@@ -968,7 +996,7 @@ def tables_of(row):
     return [x for _, x in d["fish"]] if isinstance(d, dict) else [d]
 
 
-def check(c):
+def check_ashgray(c):
     """Ash Gray: facts read by hand from the ROM with xxd."""
     dx = {e["k"]: e for e in c["DX"]}
     # 0x254A40 (gSpeciesInfo + 28 * 25): 23 37 1e 5a 32 28 0d 0d be 52 8000 ... genderRatio 00: an all-male Pikachu
@@ -1010,6 +1038,48 @@ def check(c):
     assert len(c["ATLASIMGS"]) == len(atlas) and all(i in range(len(c["ATLASDATA"]["trainers"])) for m in atlas.values()
                                                        for p in m["pins"] if p[0] == "trainer" for i in [p[6]])
     print("  Ash Gray checks passed")
+
+
+def check_rocketedition(c):
+    """Rocket Edition: facts read by hand from the ROM with xxd."""
+    dx = {e["k"]: e for e in c["DX"]}
+    # new game, 0x54A04: 01 20 2b 21 (mov r0, #1; mov r1, #43): the player starts in map 1.43, Rocket Hideout B1F
+    assert c["start"] == (1, 43)
+    # 0x254B58 (gSpeciesInfo + 28 * 35): 46 2d 30 23 3c 41 17 17 96 44: Clefairy 70/45/48/35/60/65, type 23 both, which
+    # gTypeNames (moved to 0x961B50) names "Fairy" at + 7 * 23 (c0 d5 dd e6 ed); abilities 0x38 Cute Charm, 0x73 Magic Guard
+    clef = dx["clefairy"]
+    assert clef["s"] == [70, 45, 48, 60, 65, 35] and clef["t"] == ["fairy"] and clef["ca"] == 150 and clef["ex"] == 68, clef
+    assert [a[0] for a in clef["ab"]] == ["Cute Charm", "Magic Guard"]
+    # Latios's slot (408) is "MissingNo.", dex number 0, a one-time battle at Lv. 50 in "Cinnabar Island?" (map 3.58)
+    assert dx["missingno"]["no"] == 0 and dx["missingno"]["t"] == ["flying", "???"] and "latios" not in dx
+    # the move table moved to 0x900000, its names to 0x901800: move 356 "Air Slash": 1f 4b 02 5f 0f 1e ... 01 (special)
+    assert c["split"] and c["MV"]["m356"] == {**c["MV"]["m356"], "n": "Air Slash", "t": "flying", "k": "s", "p": "75", "a": "95", "pp": 15}
+    assert "m355" not in c["MV"] and len(c["MV"]) == 485  # 355 and 500-511 are free "-" slots
+    items = {i["k"]: i for i in c["ITEMS"]}
+    assert items["tm01"]["n"] == "TM01 Focus Punch" and items["tm26"]["n"] == "TM26 Earthquake"  # 0x45A80C: FireRed's TMs
+    # Route 1 (3.19) land table at 0x3C8E60 (17-20 Pidgey, 17-20 Rattata, x2, 18-20 Pidgeotto, 20 Raticate, 18-20
+    # Pidgeotto, 17-20 Rattata, 18-20 Pidgeotto, 17-20 Rattata, 17-20 Pidgey, 17-20 Rattata)
+    r1 = next(a for a in c["DATA"] if a["name"] == "Route 1")
+    walk = next(x for x in r1["rows"] if x["m"] == "Walk")
+    assert walk["d"] == [["Rattata", 40, "L17-20"], ["Pidgey", 31, "L17-20"], ["Pidgeotto", 19, "L18-20"], ["Raticate", 10, "L20"]], walk["d"]
+    for a in c["DATA"]:
+        for x in a["rows"]:
+            for t in tables_of(x) if x["m"] != "Static" else []:
+                assert sum(e[1] for e in t) == 100, (a["name"], x)
+    # Viridian City (3.1) object 8 at 0x74E744: item ball at 17, 5, script 0x1BEB8C: setorcopyvar 0x8000, 13 (Potion),
+    # setorcopyvar 0x8001, 21, callstd 1: a pile of 21 Potions
+    vc = next(i for i, a in enumerate(c["DATA"]) if a["name"] == "Viridian City")
+    assert ["Viridian City", vc, "g", "×21"] in items["potion"]["loc"], items["potion"]["loc"]
+    atlas = {m["key"]: m for m in c["ATLASDATA"]["maps"]}
+    assert ["item", 17 * 16 + 8, 5 * 16 + 8, "potion", [], "g", "×21"] in atlas["3.1"]["pins"]
+    # Pallet Town 3.0 (24 x 20) connects north to Route 1 3.19 at offset 0; Route 1 (24 x 40) north to Viridian at -12
+    p, r1m, v = atlas["3.0"], atlas["3.19"], atlas["3.1"]
+    assert p["region"] == r1m["region"] == v["region"] == "Kanto" and "roomLabel" not in p
+    assert r1m["world"] == [p["world"][0], p["world"][1] - 40 * 16] and v["world"] == [r1m["world"][0] - 12 * 16, r1m["world"][1] - 40 * 16]
+    keys = {i["k"] for i in c["ITEMS"]}
+    assert all(p[3] in keys for m in atlas.values() for p in m["pins"] if p[0] == "item")
+    assert len(c["ATLASIMGS"]) == len(atlas)
+    print("  Rocket Edition checks passed")
 
 
 def check_vanilla(c):
