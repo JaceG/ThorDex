@@ -37,6 +37,13 @@ METHODS = ["Walk", "Surf", "Fish", "Headbutt", "Rock Smash", "Swarm", "Hidden Gr
 
 # ---------- reading the source ----------
 
+def use(src, build=()):
+    """Read another checkout of this engine from now on (tools/import_lav.py): its folder and -D flags."""
+    global SRC, BUILD
+    SRC, BUILD = src, set(build)
+    lines.cache_clear()
+
+
 @functools.lru_cache(maxsize=None)
 def lines(rel):
     """A source file's lines as the build sees them: `if DEF(X)` / `if !DEF(X)` blocks kept or dropped by BUILD."""
@@ -138,8 +145,8 @@ def li(rel, start):
 
 
 def gb(text):
-    """The game's characters as plain text."""
-    return text.replace("#", "Poké").replace("¯", " ").replace("<BOLDP>", "P").replace("@", "").strip()
+    """The game's characters as plain text ("#MON": Lavender's capitals)."""
+    return text.replace("#MON", "Pokémon").replace("#", "Poké").replace("¯", " ").replace("<BOLDP>", "P").replace("@", "").strip()
 
 
 def join(parts):
@@ -166,18 +173,22 @@ def value(expr):
 
 def png_shades(rel):
     """(width, height, rows) of a grayscale PNG, each pixel a shade 0 (black) - 3 (white). An indexed PNG of 4 colours
-    (pokecrystal's pictures, tools/import_cl.py) gives 3 - its colour index: rgbgfx keeps the PNG's colour order."""
+    (pokecrystal's pictures, tools/import_cl.py) gives 3 - its colour index: rgbgfx keeps the PNG's colour order.
+    An 8-bit RGB(A) one (some of Lavender's, tools/import_lav.py) is laid on white and its colours ordered by
+    brightness, as rgbgfx orders them (tools/import_yl.py's shades())."""
     data = open(os.path.join(SRC, rel), "rb").read()
-    chunks = import_romdocs.png_chunks(data)
+    chunks = import_romdocs.png_chunks(data[:data.rindex(b"IEND") + 8])  # some editors write bytes after the end
     w, h, depth, ctype, _, _, inter = struct.unpack(">IIBBBBB", dict(chunks)[b"IHDR"])
-    assert ctype in (0, 3) and inter == 0 and depth in (1, 2, 4, 8), rel
+    assert (ctype in (0, 3) and depth in (1, 2, 4, 8) or ctype in (2, 4, 6) and depth == 8) and inter == 0, rel
     raw = zlib.decompress(b"".join(d for k, d in chunks if k == b"IDAT"))
-    stride, prev, rows, i = (w * depth + 7) // 8, bytearray((w * depth + 7) // 8), [], 0
+    bpp = {0: 1, 3: 1, 2: 3, 4: 2, 6: 4}[ctype] if depth == 8 else 1  # bytes per pixel step of the row filter
+    stride = (w * depth * bpp + 7) // 8
+    prev, rows, i = bytearray(stride), [], 0
     for _ in range(h):
         f, line = raw[i], bytearray(raw[i + 1:i + 1 + stride])
         i += 1 + stride
-        for x in range(stride):  # undo the PNG row filter (one byte per pixel step)
-            a, b, c = line[x - 1] if x else 0, prev[x], prev[x - 1] if x else 0
+        for x in range(stride):  # undo the PNG row filter
+            a, b, c = line[x - bpp] if x >= bpp else 0, prev[x], prev[x - bpp] if x >= bpp else 0
             if f == 1:
                 line[x] = (line[x] + a) & 255
             elif f == 2:
@@ -189,10 +200,23 @@ def png_shades(rel):
                 pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
                 line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
         prev = line
+        if ctype in (2, 4, 6):
+            rows.append(line)
+            continue
         top = (1 << depth) - 1
         px = [(line[x * depth // 8] >> (8 - depth - x * depth % 8)) & top for x in range(w)]
         assert ctype == 0 or max(px) <= 3, rel
         rows.append([3 - v if ctype == 3 else v * 3 // top for v in px])
+    if ctype in (2, 4, 6):
+        def lum(r, x):
+            p = r[x * bpp:x * bpp + bpp]
+            rgb_, alpha = (p[:3] if ctype != 4 else p[:1] * 3), p[-1] if ctype != 2 else 255
+            v = (rgb_[0] * 299 + rgb_[1] * 587 + rgb_[2] * 114) / 1000
+            return v * alpha / 255 + 255 * (1 - alpha / 255)
+        lums = [[lum(r, x) for x in range(w)] for r in rows]
+        levels = sorted({v for r in lums for v in r})
+        shade = {v: levels.index(v) for v in levels} if len(levels) == 4 else {v: round(v / 85) for v in levels}
+        rows = [[shade[v] for v in r] for r in lums]
     return w, h, rows
 
 
@@ -224,17 +248,22 @@ def png(rows, light, dark):
 
 # ---------- the game's tables ----------
 
-def build():
-    """Every constant import_guide reads, as a dict."""
+def build(G=None):
+    """Every constant import_guide reads, as a dict. G: what another game on this engine does its own way
+    (tools/import_lav.py), each left out is Polished Crystal's: name, move_name, place (text to names), base
+    (base_stats), evos_attacks, dex_no, first_mart, maps (the maps to read), keep_row (a wild table the game can
+    show), map_lines (a map's script lines as the game can reach them), map_key (a map constant as its room is
+    named), atlas (more for pc_atlas.build)."""
+    G = G or {}
+    nm = G.get("name", gb)
     # species: index order; EGG and the unused $100 are not Pokémon
     species = enum("constants/pokemon_constants.asm", "BULBASAUR", r"DEF NUM_SPECIES")
-    species = {n: v for n, v in species.items() if v <= species["ANNIHILAPE"]}
     by_index = {v: n for n, v in species.items()}
-    num_species = species["ANNIHILAPE"]
+    num_species = max(species.values())  # Annihilape in Polished Crystal
     variants = [tuple(args(l, "dp")) for l in lines("data/pokemon/variant_forms.asm")[
         next(i for i, l in enumerate(lines("data/pokemon/variant_forms.asm")) if l.startswith("VariantSpeciesAndFormTable")):] if args(l, "dp")]
     ext = [(by_index.get(i), None) for i in range(1, num_species + 1)] + variants  # the order of every "ext" table
-    names = [NAME_FIX.get(gb(s), gb(s)) for s in re.findall(r'rawchar "([^"]*)"', "\n".join(lines("data/pokemon/names.asm")))][1:]
+    names = [NAME_FIX.get(nm(s), nm(s)) for s in re.findall(r'rawchar "([^"]*)"', "\n".join(lines("data/pokemon/names.asm")))][1:]
 
     def key(sp, form=None):
         if form is None:
@@ -263,10 +292,10 @@ def build():
     ts = strings("data/types/names.asm")
     for t, v in types.items():
         type_names[t] = gb(ts[tl[v]][0]).lower()
-    egg_names = [gb(ts[l][0]) for l in labels("data/types/names.asm", "EggGroupNames")]
+    egg_names = [nm(ts[l][0]) for l in labels("data/types/names.asm", "EggGroupNames")]
     bio = strings("data/pokedex_bio.asm")
-    growth = [gb(bio[l][0]) for l in labels("data/pokedex_bio.asm", "GrowthRateNames")]
-    colors = [gb(bio[l][0]) for l in labels("data/pokedex_bio.asm", "BodyColorNames")]
+    growth = [nm(bio[l][0]) for l in labels("data/pokedex_bio.asm", "GrowthRateNames")]
+    colors = [nm(bio[l][0]) for l in labels("data/pokedex_bio.asm", "BodyColorNames")]
     growth_c = enum("constants/pokemon_data_constants.asm", "GROWTH_MEDIUM_FAST")
     egg_c = enum("constants/pokemon_data_constants.asm", "EGG_MONSTER")
     hatch_c = enum("constants/pokemon_data_constants.asm", "HATCH_FASTEST")
@@ -274,14 +303,17 @@ def build():
 
     abil = enum("constants/ability_constants.asm", "NO_ABILITY", r"DEF NUM_ABILITIES")
     an, ad = strings("data/abilities/names.asm"), strings("data/abilities/descriptions.asm")
-    abil_name = {a: gb(an[l][0]) for a, l in zip(abil, labels("data/abilities/names.asm", "AbilityNames"))}
+    abil_name = {a: nm(an[l][0]) for a, l in zip(abil, labels("data/abilities/names.asm", "AbilityNames"))}
     abil_desc = {a: join(ad[l]) for a, l in zip(abil, labels("data/abilities/descriptions.asm", "AbilityDescriptions"))}
 
     # moves: "m<N>", N its place in the move table
     move_rows = [args(l, "move") for l in lines("data/moves/moves.asm") if args(l, "move") and len(args(l, "move")) == 8]
-    move_names = li("data/moves/names.asm", "MoveNames")
+    move_names = [G.get("move_name", str)(x) for x in li("data/moves/names.asm", "MoveNames")]
     md = strings("data/moves/descriptions.asm")
-    move_desc = [join(md[l]) for l in labels("data/moves/descriptions.asm", "MoveDescriptions")][:len(move_rows)]  # then a filler for $00
+    move_desc = [join(md[l]) for l in labels("data/moves/descriptions.asm", "MoveDescriptions")]
+    if move_names[0] == "?":  # an older engine lists NO_MOVE first (tools/import_lav.py)
+        move_names, move_desc = move_names[1:], move_desc[1:]
+    move_desc = move_desc[:len(move_rows)]  # then a filler for $00
     assert len(move_rows) == len(move_names) == len(move_desc), (len(move_rows), len(move_names), len(move_desc))
     move_c = enum("constants/move_constants.asm", "NO_MOVE", r"DEF NUM_ATTACKS")
     for l in lines("constants/move_constants.asm"):  # BRICK_BREAK is ROCK_SMASH's move in this build
@@ -316,51 +348,44 @@ def build():
     # items: names, pockets, prices, descriptions
     item_c = {k: v for k, v in enum("constants/item_constants.asm", "NO_ITEM", r"DEF NUM_ITEMS").items() if v > 0}
     item_names = li("data/items/names.asm", "ItemNames")  # index 0 is the Park Ball (NO_ITEM)
-    item_name = {k: gb(item_names[v]) for k, v in item_c.items()}
+    item_name = {k: nm(item_names[v]) for k, v in item_c.items()}
     key_c = enum("constants/item_constants.asm", "BICYCLE", r"DEF NUM_KEY_ITEMS")
     key_names = li("data/items/key_names.asm", "KeyItemNames")
-    key_name = {k: gb(key_names[v]) for k, v in key_c.items()}
+    key_name = {k: nm(key_names[v]) for k, v in key_c.items()}
     apri_c = enum("constants/item_constants.asm", "RED_APRICORN")
     apri_names = li("data/items/apricorn_names.asm", "ApricornNames")
-    apri_name = {k: gb(apri_names[v - 1]) for k, v in apri_c.items()}
+    apri_names = apri_names[1:] if apri_names[0] == "?" else apri_names  # an older engine lists a "?" first
+    apri_name = {k: nm(apri_names[v - 1]) for k, v in apri_c.items()}
 
     # landmarks and maps
     lm_c = enum("constants/landmark_constants.asm", "SPECIAL_MAP", r"DEF NUM_LANDMARKS")
     lm_s = strings("data/maps/landmarks.asm")
     lm_labels = [args(l, "landmark")[2] for l in lines("data/maps/landmarks.asm") if args(l, "landmark") and len(args(l, "landmark")) == 3]
-    landmark = {c: gb(" ".join(lm_s[lm_labels[v]])) for c, v in lm_c.items()}
+    landmark = {c: G.get("place", gb)(" ".join(lm_s[lm_labels[v]])) for c, v in lm_c.items()}
 
     map_consts = [args(l, "map_const")[0] for l in lines("constants/map_constants.asm") if args(l, "map_const") and len(args(l, "map_const")) == 3]
     map_rows = [args(l, "map") for l in lines("data/maps/maps.asm") if args(l, "map") and len(args(l, "map")) == 8]
     assert len(map_consts) == len(map_rows), (len(map_consts), len(map_rows))
     maps = {}
+    paired = {a[1]: a[0] for a in (args(l, "map_attributes") for l in lines("data/maps/attributes.asm")) if a}  # names may differ
     for i, (c, row) in enumerate(zip(map_consts, map_rows)):
-        assert c.replace("_", "") == row[0].upper().replace("_", ""), (c, row[0])
+        assert c.replace("_", "") == row[0].upper().replace("_", "") or paired.get(c) == row[0] or c not in G.get("maps", {c}), (c, row[0])
         maps[c] = {"file": f"maps/{row[0]}.asm", "env": row[2], "lm": row[4], "order": i}
+    if "maps" in G:
+        maps = {c: mp for c, mp in maps.items() if c in G["maps"]}
+    map_lines = G.get("map_lines", lambda c: lines(maps[c]["file"]))
 
     # ---------- Pokédex ----------
     base_files = [re.search(r'"(.*)"', l).group(1) for l in lines("data/pokemon/base_stats.asm") if l.startswith("INCLUDE")]
     evo_ptr = labels("data/pokemon/evos_attacks_pointers.asm", "EvosAttacksPointers")
-    egg_ptr = labels("data/pokemon/egg_move_pointers.asm", "EggSpeciesMovesPointers")
+    egg_ptr = labels("data/pokemon/egg_move_pointers.asm", G.get("egg_pointers", "EggSpeciesMovesPointers"))
     dex_ptr = labels("data/pokemon/dex_entry_pointers.asm", "PokedexDataPointerTable")
     body = [args(l, "body_data") for l in lines("data/pokemon/body_data.asm") if re.match(r"\s*body_data\s+\d", l)]
     for t in (base_files, evo_ptr, egg_ptr, dex_ptr, body):
         assert len(t) == len(ext), (len(t), len(ext))
     dex_text = strings("data/pokemon/dex_entries.asm")
 
-    blocks, cur = {}, None  # learnsets and evolutions, by label
-    for l in lines("data/pokemon/evos_attacks.asm"):
-        a = args(l, "evos_attacks")
-        if a:
-            cur = a[0] + "EvosAttacks"
-            blocks[cur] = {"evo": [], "lv": []}
-        elif cur and re.match(r"\s*\w+EvosAttacks:", l):  # a second label on the learnset: same moves, no evolution
-            blocks[l.strip()[:-1]] = {"evo": [], "lv": blocks[cur]["lv"]}
-        elif cur and args(l, "evo_data"):
-            blocks[cur]["evo"].append(args(l, "evo_data"))
-        elif cur and args(l, "learnset"):
-            lv, mv = args(l, "learnset")
-            blocks[cur]["lv"].append([int(lv), mkey[mv]])
+    blocks = G.get("evos_attacks", evos_attacks)(mkey)  # learnsets and evolutions, by label
     egg_blocks, cur = {}, None
     for l in lines("data/pokemon/egg_moves.asm"):
         m = re.match(r"^(\w+):", l)
@@ -389,34 +414,22 @@ def build():
         if sp is None or sp == "EGG":
             continue
         k = key(sp, form)
-        stmts = [(c.split()[0], c[len(c.split()[0]):].strip()) for c in map(code, lines(base_files[i])) if c]
-        cmds = [c for c, _ in stmts]
-        assert cmds[:11] == ["bst", "db", "db", "db", "db", "dn", "abilities_for", "db", "dn", "ev_yield", "tmhm"], (k, cmds)
-        a = [x.strip() for x in stmts[0][1].split(",")]
-        s = [int(x) for x in a[1:7]]  # hp atk def sat sdf spe: ROMDocs' order already
-        assert int(a[0]) == sum(s), k
-        t = [type_names[x.strip()] for x in stmts[1][1].split(",")]
-        held = [x.strip() for x in stmts[4][1].split(",")]
-        gender, hatch = [x.strip() for x in stmts[5][1].split(",")]
-        ab = [x.strip() for x in stmts[6][1].split(",")][1:]
-        eggs = [x.strip() for x in stmts[8][1].split(",")]
-        ev = [0] * 6
-        for part in stmts[9][1].split(","):
-            amount, stat = part.split()
-            ev[STATS.index(stat)] = int(amount)
-        tms = sorted({tmnum[x.strip()] for x in stmts[10][1].split(",") if x.strip()})
+        b = G.get("base", base_stats)(base_files[i])
+        s, held, gender, hatch, ab, eggs, ev = b["s"], b["held"], b["gender"], b["hatch"], b["ab"], b["eggs"], b["ev"]
+        t = [type_names[x] for x in b["t"]]
+        tms = sorted({tmnum[x] for x in b["tm"]})
         h, w, _, color = body[i]
         dex = dex_text[dex_ptr[i]]
         abilities = []
         for j, x in enumerate(ab):
-            if abil_name[x] not in [y[0] for y in abilities]:
+            if x != "NO_ABILITY" and abil_name[x] not in [y[0] for y in abilities]:  # NO_ABILITY: Lavender's Goomy, Mudkip...
                 abilities.append([abil_name[x], abil_desc[x], 1 if j == 2 else 0])
-        e = {"k": k, "n": name(sp, form), "no": species[sp] if species[sp] < 0xff else species[sp] - 2, "rn": 0, "mg": 0, "tg": "",
+        e = {"k": k, "n": name(sp, form), "no": G["dex_no"](sp) if "dex_no" in G else species[sp] if species[sp] < 0xff else species[sp] - 2, "rn": 0, "mg": 0, "tg": "",
              "s": s, "ev": ev, "t": list(dict.fromkeys(t)), "ab": abilities,
              "g": {"none": True} if gender == "GENDER_UNKNOWN" else {"f": float(gender[8:].replace("_", ".")) if "_" in gender[8:] else int(gender[8:])},
              "eg": list(dict.fromkeys(egg_names[egg_c[x] - 1] for x in eggs)), "fr": value_of("BASE_HAPPINESS"),
-             "ex": value(stmts[3][1]), "ca": value(stmts[2][1]), "gr": growth[growth_c[stmts[7][1]]],
-             "co": colors[color_c["BODY_COLOR_" + color]], "cat": gb(dex[0]), "h": int(h), "w": int(w), "tx": join(dex[1:]),
+             "ex": value(b["ex"]), "ca": value(b["ca"]), "gr": growth[growth_c[b["growth"]]],
+             "co": colors[color_c["BODY_COLOR_" + color]], "cat": nm(dex[0]), "h": int(h), "w": int(w), "tx": join(dex[1:]),
              "lv": blocks[evo_ptr[i]]["lv"],
              "tm": [[tm_label(n), mkey[tm_moves[n - 1]]] for n in tms if kinds[n] != "mt"],
              "tu": [mkey[tm_moves[n - 1]] for n in tms if kinds[n] == "mt"],
@@ -537,7 +550,8 @@ def build():
     rows = {}  # map -> [row]
 
     def add(m, row):
-        rows.setdefault(m, []).append(row)
+        if m in maps and G.get("keep_row", lambda m, row: True)(m, row):
+            rows.setdefault(m, []).append(row)
 
     def timed(tables):
         """[morn, day, nite] -> ROMDocs "g": parts that share a table are grouped, as ROMDocs does."""
@@ -567,16 +581,21 @@ def build():
     fish = shared(lines("data/wild/fish.asm"), r"^\.(\w+_(?:Old|Good|Super)):", "fishentry")
     for l in lines("data/wild/fishmon_maps.asm"):
         a = args(l, "fishmon_map")
-        if a:
-            rods = []
-            for rod in ("Old", "Good", "Super"):
-                prev, t = -1, []
-                for e in fish[group_name[a[1]] + "_" + rod]:
-                    thr = value(e[0])
-                    t.append((mon(e[1:-1]), (thr - prev) * 100 / 256, level(e[-1])))
-                    prev = thr
-                rods.append([rod.upper() + " ROD", table(t)])
-            add(a[0], {"sub": "", "m": "Fish", "hm": "Old / Good / Super Rod", "d": {"fish": rods}, "n": "same"})
+        if a and a[0] in maps:
+            by_time = []  # species 0 (an older engine): Corsola in the morning and day, Staryu at night (.TimeEncounter)
+            for time_mon in ("CORSOLA", "STARYU"):
+                rods = []
+                for rod in ("Old", "Good", "Super"):
+                    prev, t = -1, []
+                    for e in fish[group_name[a[1]] + "_" + rod]:
+                        thr = value(e[0])
+                        t.append((mon([time_mon] if e[1] == "0" else e[1:-1]), (thr - prev) * 100 / 256, level(e[-1])))
+                        prev = thr
+                    rods.append([rod.upper() + " ROD", table(t)])
+                by_time.append({"fish": rods})
+            row = {"sub": "", "m": "Fish", "hm": "Old / Good / Super Rod"}
+            add(a[0], {**row, "d": by_time[0], "n": "same"} if by_time[0] == by_time[1] else
+                {**row, "g": [[["Morning", "Day"], by_time[0]], [["Night"], by_time[1]]]})
 
     # headbutt trees (a normal and a rare table each) and Rock Smash rocks
     sets = shared(lines("data/wild/treemons.asm"), r"^(TreeMonSet_\w+):", "tree_mon")
@@ -610,7 +629,7 @@ def build():
     grotto_map = {}
     for c, mp in maps.items():
         if os.path.isfile(os.path.join(SRC, mp["file"])):
-            for g in re.findall(r"HIDDENGROTTO_\w+", "\n".join(lines(mp["file"]))):
+            for g in re.findall(r"HIDDENGROTTO_\w+", "\n".join(map_lines(c))):
                 grotto_map.setdefault(g, c)
     grotto, cur = {}, None
     for l in lines("data/events/hidden_grottoes/grottoes.asm"):
@@ -624,7 +643,7 @@ def build():
             grotto[cur]["mons"].append(mon(args(l, "dp")))
     for g, d in grotto.items():
         t = [(n, w * 100 / sum(weights[:len(d["mons"])]), d["lv"]) for n, w in zip(d["mons"], weights)]
-        add(grotto_map[g], {"sub": "", "m": "Hidden Grotto", "hm": "None", "d": table(t), "n": "same"})
+        add(grotto_map.get(g), {"sub": "", "m": "Hidden Grotto", "hm": "None", "d": table(t), "n": "same"})
 
     # Bug-Catching Contest
     contest = [args(l, "contest_mon") for l in lines("data/wild/bug_contest_mons.asm") if args(l, "contest_mon") and len(args(l, "contest_mon")) == 4]
@@ -635,7 +654,7 @@ def build():
     for c, mp in sorted(maps.items(), key=lambda x: x[1]["order"]):
         if not os.path.isfile(os.path.join(SRC, mp["file"])):
             continue
-        src = lines(mp["file"])
+        src = map_lines(c)
         for j, l in enumerate(src):
             for cmd, note in (("givepoke", "Received"), ("loadwildmon", "One-time battle")):
                 a = args(l, cmd)
@@ -651,6 +670,7 @@ def build():
 
     # areas: one per landmark, in the game's landmark order; a map other than the landmark's own is its "sub"
     def sub_of(c, lm):
+        c = G.get("map_key", str)(c)
         rest = c[len(lm) + 1:] if c.startswith(lm + "_") else "" if c == lm else c
         return " ".join(w if re.fullmatch(r"B?\d+F", w) else w.capitalize() for w in rest.split("_") if w)
     areas = {}
@@ -735,7 +755,7 @@ def build():
             it["loc"].append(place)
         return True
 
-    mart_c = enum("constants/mart_constants.asm", "MART_CHERRYGROVE", r"DEF NUM_MARTS")
+    mart_c = enum("constants/mart_constants.asm", G.get("first_mart", "MART_CHERRYGROVE"), r"DEF NUM_MARTS")
     mart_labels = labels("data/items/marts.asm", "Marts")
     mart_items, cur = {}, None
     for l in lines("data/items/marts.asm"):
@@ -751,7 +771,7 @@ def build():
     for c, mp in sorted(maps.items(), key=lambda x: x[1]["order"]):
         if not os.path.isfile(os.path.join(SRC, mp["file"])):
             continue
-        for l in lines(mp["file"]):
+        for l in map_lines(c):
             for cmd, at in (("itemball_event", 2), ("keyitemball_event", 2), ("tmhmball_event", 2)):
                 a = args(l, cmd)
                 if a:
@@ -792,12 +812,49 @@ def build():
 
     ATLASDATA, ATLASIMGS = pc_atlas.build(sys.modules[__name__], {
         "maps": maps, "landmark": landmark, "rows": rows, "sub_of": sub_of, "level": level, "mon": mon, "species": species,
-        "item_of": lambda c: ikey.get(c) or ikey.get("KEY:" + c) or ikey.get("APRICORN:" + c), "lm_index": lm_c,
-        "kanto_from": landmark_start("KANTO_LANDMARK"), "orange_from": landmark_start("SHAMOUTI_LANDMARK")})
+        "item_of": lambda c: ikey.get(c) or ikey.get("KEY:" + c) or ikey.get("APRICORN:" + c), "lm_index": lm_c, "map_lines": map_lines,
+        **(G.get("atlas") or {"kanto_from": landmark_start("KANTO_LANDMARK"), "orange_from": landmark_start("SHAMOUTI_LANDMARK")})})
     return {"DX": DX, "DATA": DATA, "ATLASDATA": ATLASDATA, "ATLASIMGS": ATLASIMGS, "MV": MV, "EDGES": EDGES, "SPR": SPR, "IM": IM, "PL": PL,
             "NAMEKEY": {e["n"]: e["k"] for e in DX}, "DEX": {e["n"]: {"t": e["t"], "e": []} for e in DX},
             "ITEMS": ITEMS, "ITCATS": ITCATS, "ITIMG": ITIMG, "DAYPARTS": DAYPARTS, "HACKNAME": "Polished Crystal", "REGION": "",
             "KINDL": KINDL, "METHODS": METHODS, "CREDIT": CREDIT, "PACKDATE": PACKDATE, "PACKREV": PACKREV}
+
+
+def base_stats(rel):
+    """A species' base stats file -> its fields as written: s (hp atk def sat sdf spe), t, ca, ex, held, gender, hatch,
+    ab, growth, eggs, ev (ROMDocs' order), tm (the moves on its tmhm line)."""
+    stmts = [(c.split()[0], c[len(c.split()[0]):].strip()) for c in map(code, lines(rel)) if c]
+    cmds = [c for c, _ in stmts]
+    assert cmds[:11] == ["bst", "db", "db", "db", "db", "dn", "abilities_for", "db", "dn", "ev_yield", "tmhm"], (rel, cmds)
+    a = [x.strip() for x in stmts[0][1].split(",")]
+    s = [int(x) for x in a[1:7]]  # hp atk def sat sdf spe: ROMDocs' order already
+    assert int(a[0]) == sum(s), rel
+    part = lambda j: [x.strip() for x in stmts[j][1].split(",")]
+    ev = [0] * 6
+    for x in stmts[9][1].split(","):
+        amount, stat = x.split()
+        ev[STATS.index(stat)] = int(amount)
+    gender, hatch = part(5)
+    return {"s": s, "t": part(1), "ca": stmts[2][1], "ex": stmts[3][1], "held": part(4), "gender": gender, "hatch": hatch,
+            "ab": part(6)[1:], "growth": stmts[7][1], "eggs": part(8), "ev": ev, "tm": [x for x in part(10) if x]}
+
+
+def evos_attacks(mkey):
+    """{label: {"evo": [evo_data args], "lv": [[level, move key]]}} from data/pokemon/evos_attacks.asm."""
+    blocks, cur = {}, None
+    for l in lines("data/pokemon/evos_attacks.asm"):
+        a = args(l, "evos_attacks")
+        if a:
+            cur = a[0] + "EvosAttacks"
+            blocks[cur] = {"evo": [], "lv": []}
+        elif cur and re.match(r"\s*\w+EvosAttacks:", l):  # a second label on the learnset: same moves, no evolution
+            blocks[l.strip()[:-1]] = {"evo": [], "lv": blocks[cur]["lv"]}
+        elif cur and args(l, "evo_data"):
+            blocks[cur]["evo"].append(args(l, "evo_data"))
+        elif cur and args(l, "learnset"):
+            lv, mv = args(l, "learnset")
+            blocks[cur]["lv"].append([int(lv), mkey[mv]])
+    return blocks
 
 
 def landmark_start(name):

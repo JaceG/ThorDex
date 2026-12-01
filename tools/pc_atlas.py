@@ -15,7 +15,11 @@ NO_ROOF_PALS = {"TILESET_SNOWTOP_MOUNTAIN", "TILESET_FOREST", "TILESET_FARAWAY_I
 
 
 def build(P, ctx):
-    """(ATLASDATA, ATLASIMGS). P: the import_pc module (its source readers); ctx: what import_pc already worked out."""
+    """(ATLASDATA, ATLASIMGS). P: the import_pc module (its source readers); ctx: what import_pc already worked out,
+    and what another game on this engine does its own way (tools/import_lav.py), each left out is Polished Crystal's:
+    first_tileset, no_roof_from (the first tileset without roof tiles), roof_envs, no_roof_pals, pal_file (where
+    TilesetBGPalette and RoofPals are), name (text to names), objects (a map line -> x, y, type, script), parties
+    (ctx -> {(class, id): party}), region_of (a landmark's index -> its region)."""
     lines, args, code = P.lines, P.args, P.code
     maps, landmark = ctx["maps"], ctx["landmark"]
 
@@ -56,9 +60,9 @@ def build(P, ctx):
                 conns[cur].append((a[0], a[2], float(a[3]), float(a[4]) if len(a) > 4 else 0.0, kind == "connection"))
 
     # ---------- tilesets: metatiles, attributes and tile pictures ----------
-    ts_consts = list(P.enum("constants/tileset_constants.asm", "TILESET_JOHTO_TRADITIONAL", r"DEF NUM_TILESETS"))
+    ts_consts = list(P.enum("constants/tileset_constants.asm", ctx.get("first_tileset", "TILESET_JOHTO_TRADITIONAL"), r"DEF NUM_TILESETS"))
     ts_labels = [args(l, "tileset")[0] for l in lines("data/tilesets.asm") if args(l, "tileset")]
-    no_roof_from = ts_consts.index("TILESET_KANTO")  # NO_ROOF_TILESETS: the first tileset without roof tiles
+    no_roof_from = ts_consts.index(ctx.get("no_roof_from", "TILESET_KANTO"))  # NO_ROOF_TILESETS: the first tileset without roof tiles
     incbin, pending = {}, []
     for l in lines("data/tilesets.asm"):
         pending += re.findall(r"^(\w+)::", l)
@@ -83,8 +87,8 @@ def build(P, ctx):
 
     def tileset(t):
         label = ts_labels[ts_consts.index(t)]
-        meta = open(os.path.join(P.SRC, incbin[label + "Meta"].replace(".lzp", "")), "rb").read()
-        attr = open(os.path.join(P.SRC, incbin[label + "Attr"].replace(".lzp", "")), "rb").read()
+        meta = open(os.path.join(P.SRC, re.sub(r"\.lzp?$", "", incbin[label + "Meta"])), "rb").read()  # .lz: an older engine
+        attr = open(os.path.join(P.SRC, re.sub(r"\.lzp?$", "", incbin[label + "Attr"])), "rb").read()
         return meta, attr, [tiles_of(incbin.get(label + f"GFX{i}")) for i in range(3)]
 
     roof_path = {m.group(1): m.group(2) + ".png" for m in (re.match(r'^(\w+)RoofGFX::\s*INCBIN "(gfx/tilesets/roofs/\w+)', l)
@@ -124,7 +128,8 @@ def build(P, ctx):
             out.append(l)
         return out
 
-    bg = colours(label_block("data/tileset_palettes.asm", "TilesetBGPalette"))
+    pal_file = ctx.get("pal_file", "data/tileset_palettes.asm")
+    bg = colours(label_block(pal_file, "TilesetBGPalette"))
     pal = lambda i: bg[i * 4:i * 4 + 4]
     env_labels = re.findall(r"^\s*dr\s+\.(\w+)", "\n".join(lines("data/maps/environment_colors.asm")), re.M)
     env_rows, pending = {}, []
@@ -138,7 +143,7 @@ def build(P, ctx):
             if len(env_rows[pending[0]]) == 4:
                 pending = []
     env_order = list(P.enum("constants/map_data_constants.asm", "TOWN"))
-    roof_pals = colours(label_block("data/tileset_palettes.asm", "RoofPals"))
+    roof_pals = colours(label_block(pal_file, "RoofPals"))
     bg_pal = P.enum("constants/tileset_constants.asm", "PAL_BG_GRAY")
     specials = []
     for l in lines("data/maps/palettes.asm"):
@@ -146,7 +151,9 @@ def build(P, ctx):
         if a and len(a) in (5, 6):
             kind, key = a[0], a[1] if len(a) == 6 else None
             typ, first, count, src = a[-4:]
-            specials.append((kind, key, typ, bg_pal["PAL_BG_" + first], int(count), src))
+            specials.append((kind, key, typ, bg_pal["PAL_BG_" + first], int(count), src, int(count)))
+        elif a and len(a) == 4:  # an older engine: 7 palettes from the first, a time of day's set every 8 (PAL_TIMEOFDAY)
+            specials.append((a[0], a[1], a[2][4:], 0, 7, a[3], 8))
 
     def palettes(c):
         """The map's 8 background palettes by day (or its fixed time of day)."""
@@ -154,7 +161,7 @@ def build(P, ctx):
         tod = mp["tod"]
         base = env_rows[env_labels[env_order.index(mp["env"])]][tod]
         pals = [pal(i) for i in base]
-        for kind, key, typ, first, count, src in specials:
+        for kind, key, typ, first, count, src, stride in specials:
             if kind == "map" and key != c or kind == "landmark" and key != mp["lm"] or kind == "tileset" and key != mp["tileset"] \
                     or kind in ("darkness", "overcast"):
                 continue
@@ -165,11 +172,12 @@ def build(P, ctx):
             else:
                 cols = colours(label_block("data/maps/palettes.asm", src))
                 if typ in ("TIMEOFDAY", "TIMEWEATHER"):
-                    cols = cols[tod * count * 4:]
+                    cols = cols[tod * stride * 4:]
             for i in range(count):
                 pals[first + i] = cols[i * 4:i * 4 + 4]
             break
-        if env_order.index(mp["env"]) < env_order.index("INDOOR") and mp["tileset"] not in NO_ROOF_PALS:
+        if (mp["env"] in ctx["roof_envs"] if "roof_envs" in ctx else env_order.index(mp["env"]) < env_order.index("INDOOR")) \
+                and mp["tileset"] not in ctx.get("no_roof_pals", NO_ROOF_PALS):
             g = group[c] * 6 + (0 if tod in (0, 1) else 2 if tod == 2 else 4)
             pals[6] = [pals[6][0]] + roof_pals[g:g + 2] + [pals[6][3]]
         return pals
@@ -218,7 +226,7 @@ def build(P, ctx):
 
     # events
     def events(c):
-        src = lines(maps[c]["file"])
+        src = ctx["map_lines"](c)
         body, cur = {}, None
         for l in src:
             m = re.match(r"^(\w+):", l)
@@ -228,14 +236,15 @@ def build(P, ctx):
             elif cur:
                 body[cur].append(l)
         return src, body
-    warps = {c: [(int(a[0]), int(a[1]), a[2], int(a[3])) for a in (args(l, "warp_event") for l in lines(maps[c]["file"])) if a and len(a) == 4]
+    warps = {c: [(int(a[0]), int(a[1]), a[2], int(a[3])) for a in (args(l, "warp_event") for l in ctx["map_lines"](c)) if a and len(a) == 4]
              for c in keep}
 
     # trainers: parties by class and id; portraits per class
     classes = [args(l, "trainerclass")[0] for l in lines("constants/trainer_constants.asm") if args(l, "trainerclass")]
-    class_names = [P.gb(x.replace("<PK><MN>", "Pokémon")) for x in P.li("data/trainers/class_names.asm", "TrainerClassNames")]
-    parties, cur_class, cur = {}, None, None
-    for l in lines("data/trainers/parties.asm"):
+    class_names = [ctx.get("name", P.gb)(x.replace("<PK><MN>", "Pokémon")) for x in P.li("data/trainers/class_names.asm", "TrainerClassNames")]
+    class_names = class_names[1:] if class_names[0] == "?" else class_names  # an older engine names TRAINER_NONE "?"
+    parties, cur_class, cur = ctx["parties"](ctx) if "parties" in ctx else {}, None, None
+    for l in lines("data/trainers/parties.asm") if "parties" not in ctx else ():
         a = args(l, "def_trainer_class")
         if a:
             cur_class, n = a[0], 0
@@ -335,9 +344,13 @@ def build(P, ctx):
             a = args(l, "fruittree_event")
             if a:
                 item_pin(a[0], a[1], a[3], "b")
-            a = args(l, "object_event")
-            if a and len(a) >= 12:
-                x, y, kind, script = a[0], a[1], a[8], a[10]
+            if "objects" in ctx:
+                o = ctx["objects"](l)
+            else:
+                a = args(l, "object_event")
+                o = (a[0], a[1], a[8], a[10]) if a and len(a) >= 12 else None
+            if o:
+                x, y, kind, script = o
                 if kind in ("OBJECTTYPE_TRAINER", "OBJECTTYPE_GENERICTRAINER") and script in body:
                     t = next((args(b, "generictrainer") or args(b, "trainer") for b in body[script] if args(b, "generictrainer") or args(b, "trainer")), None)
                     name, tr = trainer(t[0], t[1]) if t else (None, None)
@@ -370,7 +383,7 @@ def build(P, ctx):
     region = {}
     for c in keep:
         i = ctx["lm_index"][info[c]["lm"]]
-        region[c] = "Johto" if i < ctx["kanto_from"] else "Kanto" if i < ctx["orange_from"] else "Orange Islands"
+        region[c] = ctx["region_of"](i) if "region_of" in ctx else "Johto" if i < ctx["kanto_from"] else "Kanto" if i < ctx["orange_from"] else "Orange Islands"
     pos, comps = {}, []
     edges = {c: [] for c in outdoor}
     for c in outdoor:
