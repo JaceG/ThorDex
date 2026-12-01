@@ -54,11 +54,12 @@ final class GuideEntry {
         sprites.setGravity(Gravity.CENTER);
         sprites.setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(6));
         sprites.setBackground(a.rounded(DexScreen.TILE, 6));
+        boolean hasShiny = dex.sprite(m, "s") != null;  // Gen 1 guides (Yellow Legacy) have no shinies
         for (String side : new String[]{"", "b"}) {
             LinearLayout one = a.vbox();
             one.setGravity(Gravity.CENTER_HORIZONTAL);
             ImageView img = new ImageView(a);
-            img.setImageBitmap(dex.sprite(m, side + (shiny ? "s" : "")));
+            img.setImageBitmap(dex.sprite(m, side + (shiny && hasShiny ? "s" : "")));
             one.addView(img, new LinearLayout.LayoutParams(a.dp(80), a.dp(80)));
             one.addView(dim(a.label(side.isEmpty() ? "Front" : "Back", 12, false, 0)));
             sprites.addView(one);
@@ -69,7 +70,7 @@ final class GuideEntry {
         LinearLayout left = a.vbox();
         left.setGravity(Gravity.CENTER_HORIZONTAL);
         left.addView(sprites);
-        left.addView(star);
+        if (hasShiny) left.addView(star);
         head.addView(left);
 
         LinearLayout titles = a.vbox();
