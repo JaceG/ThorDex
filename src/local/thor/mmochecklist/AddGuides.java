@@ -30,13 +30,14 @@ final class AddGuides {
     final Button install, close;
     final List<CheckBox> boxes = new ArrayList<>();
     final List<Packs.Pack> offered = new ArrayList<>();
+    final List<String> updateNow; // ids to tick and install as soon as the list loads (from the Guide updates offer)
 
     /** For testing: --es packsFeed http://127.0.0.1:PORT/packs.json (an empty value goes back to GitHub). */
     static void takeTestFeed(Intent i) {
         String feed = i == null ? null : i.getStringExtra("packsFeed");
         if (feed != null) {
             if (feed.isEmpty()) Base.prefs.edit().remove("packsFeed").apply();
-            else if (feed.startsWith("http://127.0.0.1:") || feed.startsWith("http://localhost:")) Base.prefs.edit().putString("packsFeed", feed).apply();
+            else if (feed.startsWith("http://127.0.0.1:") || feed.startsWith("http://localhost:")) Base.prefs.edit().putString("packsFeed", feed).putLong("packsChecked", 0).apply();
         }
         // --es testInstall <id>: install (or reinstall) that guide from the local feed and open it; never from GitHub
         String id = i == null ? null : i.getStringExtra("testInstall");
@@ -53,11 +54,45 @@ final class AddGuides {
         new AddGuides(a, true);
     }
 
-    AddGuides(MainActivity a, boolean firstLaunch) {
+    /**
+     * When the app opens (at most every 6 hours, like the app's own check): reads packs.json in the background and
+     * offers any installed guide that has a newer version. Offline or failing, it only logs.
+     */
+    static void checkUpdates(MainActivity a) {
+        long now = System.currentTimeMillis();
+        if (now - Base.prefs.getLong("packsChecked", 0) < Updater.EVERY) return;
+        String feed = Packs.feed();
+        new Thread(() -> {
+            List<Packs.Pack> found;
+            try { found = Packs.list(feed); } catch (Exception e) { android.util.Log.w("ThorDex", "guide update check: " + e); return; }
+            Base.prefs.edit().putLong("packsChecked", now).apply();
+            java.util.Map<String, Integer> have = new java.util.HashMap<>(), offered = new java.util.LinkedHashMap<>();
+            for (Game g : Game.installed(a.getFilesDir())) have.put(g.id, g.version);
+            for (Packs.Pack p : found) offered.put(p.id, p.version);
+            List<String> ids = Packs.updates(have, offered), names = new ArrayList<>();
+            if (ids.isEmpty()) return;
+            for (Packs.Pack p : found) if (ids.contains(p.id)) names.add(p.name);
+            a.runOnUiThread(() -> {
+                MainActivity m = Base.main; // the live window: switching guides recreates it while this runs
+                if (m == null || m.isFinishing()) return;
+                new AlertDialog.Builder(m)
+                        .setTitle("Guide updates: " + String.join(", ", names))
+                        .setMessage("Newer versions of " + (ids.size() == 1 ? "this guide are" : "these guides are") + " ready to download. Your settings for them are kept.")
+                        .setPositiveButton("Update", (d, w) -> new AddGuides(m, false, ids))
+                        .setNegativeButton("Later", null)
+                        .show();
+            });
+        }).start();
+    }
+
+    AddGuides(MainActivity a, boolean firstLaunch) { this(a, firstLaunch, new ArrayList<>()); }
+
+    AddGuides(MainActivity a, boolean firstLaunch, List<String> updateNow) {
         this.a = a;
+        this.updateNow = updateNow;
         LinearLayout sheet = a.vbox();
         sheet.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12));
-        TextView title = a.label(firstLaunch ? "WHICH GUIDES DO YOU WANT?" : "ADD A GUIDE", 15, true, 0);
+        TextView title = a.label(firstLaunch ? "WHICH GUIDES DO YOU WANT?" : updateNow.isEmpty() ? "ADD A GUIDE" : "UPDATE GUIDES", 15, true, 0);
         title.setTextColor(MainActivity.ACCENT);
         sheet.addView(title);
         if (firstLaunch) sheet.addView(dim(a.label("PokeMMO is built in. Tick any others to download them; you can add more later in Options.", 13, false, 4)));
@@ -115,7 +150,7 @@ final class AddGuides {
             box.setText(p.name);
             box.setTextSize(16);
             box.setEnabled(have == null || have.version < p.version || p.id.equals(testInstall));
-            if (p.id.equals(testInstall)) box.setChecked(true);
+            if (p.id.equals(testInstall) || (updateNow.contains(p.id) && box.isEnabled())) box.setChecked(true);
             box.setOnCheckedChangeListener((b, on) -> canInstall(anyTicked()));
             LinearLayout row = a.hbox();
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -127,7 +162,7 @@ final class AddGuides {
         }
         status.setText(packs.isEmpty() ? "No guides to add yet." : "");
         status.setVisibility(packs.isEmpty() ? View.VISIBLE : View.GONE);
-        if (testInstall != null && anyTicked()) installTicked();
+        if ((testInstall != null || !updateNow.isEmpty()) && anyTicked()) installTicked();
     }
 
     /** Disabled, the accent fill would still look pressable, so it fades too. */

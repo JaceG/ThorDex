@@ -50,6 +50,8 @@ final class OptionsScreen {
                     on, () -> { if (!on) a.switchGame(g); }));
         }
         body.addView(row("Add a guide", "Download guides for more games", null, false, () -> new AddGuides(a, false)));
+        if (Game.installed(a.getFilesDir()).size() > 1)
+            body.addView(row("Remove a guide", "Delete a downloaded guide and its settings", null, false, this::pickRemove));
 
         if (Base.game.versions.size() > 1) {
             body.addView(title(Base.game.versionsTitle.toUpperCase(java.util.Locale.US)));
@@ -86,6 +88,7 @@ final class OptionsScreen {
         check.setOnClickListener(x -> a.updater.check(true));
         version.addView(check);
         body.addView(version);
+        body.addView(row("What's new", "The changes in each version", null, false, () -> WhatsNew.showAll(a)));
         if (!Base.game.credit.isEmpty()) {
             TextView credit = a.label(Base.game.credit, 13, false, 8);
             credit.setAlpha(0.6f);
@@ -117,6 +120,42 @@ final class OptionsScreen {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    /** Every downloaded guide by name (PokeMMO is built in and stays); picking one asks before removing it. */
+    void pickRemove() {
+        List<Game> packs = Game.installed(a.getFilesDir());
+        packs.remove(0); // the built-in game
+        String[] names = new String[packs.size()];
+        for (int i = 0; i < names.length; i++) names[i] = packs.get(i).name;
+        new AlertDialog.Builder(a)
+                .setTitle("Remove a guide")
+                .setItems(names, (d, i) -> confirmRemove(packs.get(i)))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    void confirmRemove(Game g) {
+        new AlertDialog.Builder(a)
+                .setTitle("Remove " + g.name + "?")
+                .setMessage("Its downloaded files and its settings here (filters, game version, Swap screens app) are deleted. "
+                        + "You can download it again from Add a guide.")
+                .setPositiveButton("Remove", (d, w) -> remove(g))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** An open guide is closed first, so nothing is left reading files that are gone. */
+    void remove(Game g) {
+        if (g.id.equals(Base.game.id)) {
+            Game next = null; // another downloaded guide, or PokeMMO if there is none
+            for (Game o : Game.installed(a.getFilesDir())) if (!o.builtIn() && !o.id.equals(g.id) && next == null) next = o;
+            a.switchGame(next != null ? next : Game.find(Game.installed(a.getFilesDir()), Game.BUILT_IN));
+        }
+        Packs.delete(g.dir);
+        Base.prefs.edit().remove("filters:" + g.id).remove("version:" + g.id).remove("swapApp:" + g.id).apply();
+        a.toast(g.name + " removed");
+        refresh();
     }
 
     /** Asks once per pick: with usage access, Swap screens finds the game in any emulator; without it, ThorDex guesses. */

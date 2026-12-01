@@ -3,6 +3,7 @@ import local.thor.mmochecklist.Filters;
 import local.thor.mmochecklist.MainActivity;
 import local.thor.mmochecklist.Packs;
 import local.thor.mmochecklist.Updater;
+import local.thor.mmochecklist.WhatsNew;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -119,6 +120,18 @@ public class SelfCheck {
         } catch (java.io.IOException e) { throw new AssertionError(e); }
         check(Packs.hex(new byte[]{0, 15, (byte) 255}).equals("000fff"), "sha256 as hex");
         check(Packs.size(4_200_000).equals("4.2 MB") && Packs.size(512_000).equals("512 kB") && Packs.size(10).equals("1 kB"), "pack sizes");
+        // installed guides offered an update: only those installed and older than packs.json, in its order
+        java.util.Map<String, Integer> have = new java.util.HashMap<>(), feed = new java.util.LinkedHashMap<>();
+        have.put("mmo", 0); have.put("ash-gray", 2015050908); have.put("ceruleum", 2026112208);
+        feed.put("brisk-emerald", 2026112208); feed.put("ceruleum", 2026112208); feed.put("ash-gray", 2015050909);
+        check(Packs.updates(have, feed).equals(Arrays.asList("ash-gray")), "only an older installed guide is updated");
+        feed.put("ceruleum", 2026120108);
+        check(Packs.updates(have, feed).equals(Arrays.asList("ceruleum", "ash-gray")), "guide updates in the feed's order");
+        // what's new: notes newer than the version last seen, up to the installed one
+        check(WhatsNew.unseen("1.1.0", "1.0.0", "1.1.0") && !WhatsNew.unseen("1.0.0", "1.0.0", "1.1.0"), "only versions after the one seen");
+        check(WhatsNew.unseen("1.0.1", "1.0.0", "1.2.0") && WhatsNew.unseen("1.2.0", "1.0.0", "1.2.0"), "skipped versions show too");
+        check(!WhatsNew.unseen("1.3.0", "1.0.0", "1.2.0"), "never a version newer than the installed one");
+        check(WhatsNew.unseen("1.0.0", null, "1.2.0") && WhatsNew.unseen("1.10.0", "1.9.0", "1.10.0"), "nothing seen yet; 1.10 is after 1.9");
         System.out.println("self-check ok");
     }
 }

@@ -1,0 +1,19 @@
+{
+ "releases": [
+  {
+   "version": "1.0.0",
+   "date": "2026-12-01",
+   "notes": [
+    "ThorDex is here: one app for many Pokémon games",
+    "PokeMMO is built in, with its story checklist",
+    "Download guides for ROM-hack fan games from Options → Add a guide",
+    "Remove a guide you no longer need from Options → Remove a guide",
+    "Pokédex, Wild Encounters, Items, Info and Atlas maps, where a guide has them",
+    "Filters to show or hide Pokémon by method, time, rarity and type",
+    "Swap screens with your emulator in one tap",
+    "The app and your guides update themselves",
+    "What's new shows the changes after each update"
+   ]
+  }
+ ]
+}

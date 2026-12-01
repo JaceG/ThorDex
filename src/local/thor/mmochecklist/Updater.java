@@ -86,9 +86,12 @@ public final class Updater {
     }
 
     /** byHand: the person asked, so say so when there's nothing new or the check failed. */
-    void check(boolean byHand) {
+    void check(boolean byHand) { check(byHand, () -> { }); }
+
+    /** then: runs once this check is over and any offer it showed was turned down (not after Update). */
+    void check(boolean byHand, Runnable then) {
         long now = System.currentTimeMillis();
-        if (busy || (!byHand && now - a.prefs.getLong("updateChecked", 0) < EVERY)) return;
+        if (busy || (!byHand && now - a.prefs.getLong("updateChecked", 0) < EVERY)) { then.run(); return; }
         busy = true;
         String feed = a.prefs.getString("updateFeed", FEED);
         new Thread(() -> {
@@ -100,7 +103,7 @@ public final class Updater {
             a.runOnUiThread(() -> {
                 busy = false;
                 if (err == null) a.prefs.edit().putLong("updateChecked", now).apply();
-                offer(r, err, byHand);
+                offer(r, err, byHand, then);
             });
         }).start();
     }
@@ -126,16 +129,17 @@ public final class Updater {
         return r.url == null || r.code < 0 ? null : r;
     }
 
-    void offer(Release r, String error, boolean byHand) {
+    void offer(Release r, String error, boolean byHand, Runnable then) {
         if (a.isFinishing()) return;
-        if (error != null) { if (byHand) a.toast("Couldn't check for updates: " + error); return; }
-        if (r == null || r.code <= installed()) { if (byHand) a.toast("You have the latest version (" + installedName(a) + ")"); return; }
+        if (error != null) { if (byHand) a.toast("Couldn't check for updates: " + error); then.run(); return; }
+        if (r == null || r.code <= installed()) { if (byHand) a.toast("You have the latest version (" + installedName(a) + ")"); then.run(); return; }
         String notes = r.notes.length() > 700 ? r.notes.substring(0, 700) + "…" : r.notes;
         new AlertDialog.Builder(a)
                 .setTitle("Version " + r.tag.replaceFirst("^[vV]", "") + " is available")
                 .setMessage((notes.isEmpty() ? "" : notes + "\n\n") + "You have " + installedName(a) + ". Your characters and ticked steps are kept.")
                 .setPositiveButton("Update", (d, w) -> install(r))
-                .setNegativeButton("Later", null)
+                .setNegativeButton("Later", (d, w) -> then.run())
+                .setOnCancelListener(d -> then.run())
                 .show();
     }
 

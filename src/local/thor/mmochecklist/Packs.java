@@ -49,6 +49,16 @@ public final class Packs {
         return out;
     }
 
+    /** The feed's ids (in its order) whose installed copy is older: id -> version, installed and offered. */
+    public static List<String> updates(java.util.Map<String, Integer> installed, java.util.Map<String, Integer> offered) {
+        List<String> out = new ArrayList<>();
+        for (java.util.Map.Entry<String, Integer> e : offered.entrySet()) {
+            Integer have = installed.get(e.getKey());
+            if (have != null && have < e.getValue()) out.add(e.getKey());
+        }
+        return out;
+    }
+
     interface Progress { void at(long done, long total); }
 
     /** Downloads, checks and unpacks one pack, then puts it in place of any older copy. */
