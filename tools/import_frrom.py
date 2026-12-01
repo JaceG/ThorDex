@@ -1,0 +1,1052 @@
+#!/usr/bin/env python3
+"""Builds a guide pack from a FireRed ROM hack by reading the ROM itself (for hacks with no published source).
+
+  git clone -q --depth 1 https://github.com/pret/pokefirered.git data-src/pokefirered   # once: room labels, checks
+  python3 tools/import_frrom.py ashgray        # reads data-src/roms/ashgray.gba, writes data-src/packs/ash-gray/
+  python3 -I tools/make_pack.py data-src/packs/ash-gray data-src/packs-out
+
+A FireRed-layout hack keeps FireRed's engine and data formats (the pret decompilation, github.com/pret/pokefirered,
+is the reference for every struct below) but moves tables when it grows them. So each table is found the way the
+game finds it: by the pointer in the literal pool of the code that loads it (SITES, at its offset in FireRed 1.0 and
+1.1, picked by the header's revision byte), and checked with known values. Each table's address is printed.
+
+It builds the constants a ROMDocs guide page holds (DX, DATA, MV, EDGES, ITEMS, SPR, ATLASDATA...) and hands them to
+import_romdocs.import_guide, like tools/import_pc.py does for a source tree. HACKS lists the hacks it knows; each
+needs its facts checked by hand in check(). `python3 tools/import_frrom.py firered` reads the vanilla ROM through
+the same code and checks it gives vanilla values (it writes no pack).
+
+What a player can reach: the maps a new game gets to from its first map (read from the new-game code) through warps,
+map connections and warp commands in the map's scripts (see reachable()). Wild tables, items, trainers and gifts are
+read from those maps only, and a wild table only where the map has the tiles that start it (grass, water, a rock to
+smash). Room labels: a map the hack kept at FireRed's slot, layout and size, in a place still named as pret's map
+name starts, takes the rest of that name ("Players House 2F", "Pokémon Center 1F"); any other room its floor, and
+rooms that would still share a title are numbered ("Inside 2"). The overview places outdoor maps by connections both
+maps make (a hack leaves one-way ones on story copies of a map), in two regions: Kanto, and the hack's name for the
+map sections after Kanto's (HACKS: sevii), each group of connected maps going to the region most of it belongs to.
+Scripts are followed through goto / call; a script handing out more than 8 different items is a random draw and
+gives no item places. Moves take Gen 3's type-based physical/special kinds unless the hack has a split (the spare
+byte in each move holding 0 / 1 / 2, as Ash Gray's does).
+"""
+import base64, functools, json, os, re, struct, subprocess, sys, tempfile, zlib
+
+import import_romdocs
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROMS = os.path.join(ROOT, "data-src", "roms")
+PRET = os.path.join(ROOT, "data-src", "pokefirered")
+HACKS = {
+    "ashgray": {"slug": "ash-gray", "name": "Ash Gray", "sha1": "1ee1557db1e4c2e0e94c6306efcc40506bc40cc9",
+                "credit": "Pokédex, encounters, items, maps and sprites read from the Ash Gray ROM (by metapod23), "
+                          "using the pret FireRed decompilation for its formats.",
+                "date": "2015-05-09", "rev": 0,
+                "names": {389: "Crystal Onix"},  # blue Onix, a one-time battle in Crystal Cove; FireRed has no No. 389
+                "sevii": "Orange Islands"},  # its map sections after Kanto's: Valencia, Mikan, Sunburst, Mandarin Island...
+    "firered": {"sha1": "dd5945db9b930750cb39d00c84da8571feebf417"},  # vanilla FireRed (USA 1.1): the check only
+}
+# Where the game's code holds each table's address: literal pool offsets in FireRed (USA) 1.0, 1.1 (and the function
+# that loads it, in pret's names). The pointer read there is the table, wherever the hack moved it.
+SITES = {
+    "species_info": (0x012754, 0x012768),  # gSpeciesInfo: GetMonData's stat lookups
+    "species_names": (0x011450, 0x011464),  # gSpeciesNames
+    "learnsets": (0x03EA7C, 0x03EA90),  # gLevelUpLearnsets: GiveMonInitialMoveset
+    "evolutions": (0x042F6C, 0x042F80),  # gEvolutionTable: GetEvolutionTargetSpecies
+    "moves": (0x00E3D8, 0x00E3EC),  # gBattleMoves
+    "move_names": (0x0308A4, 0x0308B8),  # gMoveNames
+    "move_descs": (0x0E5440, 0x0E5454),  # gMoveDescriptionPointers
+    "items": (0x09A8D8, 0x09A8EC),  # gItems: ItemId_GetName...
+    "item_icons": (0x09899C, 0x0989B0),  # gItemIconTable
+    "tm_moves": (0x125A8C, 0x125B04),  # sTMHMMoves: ItemIdToBattleMoveId
+    "tutor_moves": (0x120BE4, 0x120C5C),  # sTutorMoves
+    "tutor_compat": (0x120C30, 0x120CA8),  # sTutorLearnsets
+    "tm_compat": (0x043C68, 0x043C7C),  # sTMHMLearnsets: CanMonLearnTMHM
+    "egg_moves": (0x045C50, 0x045C64),  # gEggMoves
+    "dex_num": (0x04323C, 0x043250),  # sSpeciesToNationalPokedexNum
+    "dex_entries": (0x088E34, 0x088E48),  # gPokedexEntries
+    "ability_names": (0x0D8004, 0x0D8018),  # gAbilityNames
+    "ability_descs": (0x1367A8, 0x136820),  # gAbilityDescriptionPointers
+    "type_names": (0x0309C8, 0x0309DC),  # gTypeNames
+    "front_pics": (0x00ECA8, 0x00ECBC),  # gMonFrontPicTable
+    "back_pics": (0x00ED58, 0x00ED6C),  # gMonBackPicTable
+    "palettes": (0x04410C, 0x044120),  # gMonPaletteTable: GetMonSpritePalFromSpeciesAndPersonality
+    "shiny_palettes": (0x044144, 0x044158),  # gMonShinyPaletteTable
+    "wild": (0x082990, 0x0829A4),  # gWildMonHeaders: GetCurrentMapWildMonHeaderId
+    "map_groups": (0x05524C, 0x055260),  # gMapGroups: Overworld_GetMapHeaderByGroupAndId
+    "map_names": (0x0C0C94, 0x0C0CA8),  # sMapNames: GetMapName
+    "trainers": (0x00FC00, 0x00FC14),  # gTrainers
+    "trainer_class_names": (0x0D80A0, 0x0D80B4),  # gTrainerClassNames
+    "trainer_pics": (0x03473C, 0x034750),  # gTrainerFrontPicTable
+    "trainer_pals": (0x03474C, 0x034760),  # gTrainerFrontPicPaletteTable
+    "new_game_warp": (0x054A04, 0x054A18),  # WarpToPlayersRoom's code itself (not a pointer): mov r0, #group / r1, #num
+}
+NUM_SPECIES, NUM_MOVES, NUM_ABILITIES, NUM_TMHM, NUM_TUTOR = 412, 355, 78, 58, 15  # FireRed's sizes
+# shortcut: FireRed's table sizes (species, moves, abilities); an expanded hack needs them read from its code
+KANTO_MAPSEC, MAPSEC_NONE, SEVII_MAPSEC = 0x58, 0xC5, 0x8F  # region_map_sections.json: names cover KANTO..NONE
+TYPES = ["normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "???",
+         "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark"]
+SPECIAL_TYPES = {"fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark"}  # Gen 3: the type decides
+GROWTH = ["Medium Fast", "Erratic", "Fluctuating", "Medium Slow", "Fast", "Slow"]  # GROWTH_* order
+EGG_GROUPS = ["", "Monster", "Water 1", "Bug", "Flying", "Field", "Fairy", "Grass", "Human-Like", "Water 3", "Mineral",
+              "Amorphous", "Water 2", "Ditto", "Dragon", "Undiscovered"]  # EGG_GROUP_* order
+COLORS = ["Red", "Blue", "Yellow", "Green", "Black", "Brown", "Purple", "Gray", "White", "Pink"]  # BODY_COLOR_*
+LAND_RATES = [20, 20, 10, 10, 10, 10, 5, 5, 4, 4, 1, 1]  # wild_encounter.c: ChooseWildMonIndex_Land
+WATER_RATES = [60, 30, 5, 4, 1]  # ChooseWildMonIndex_WaterRock (surfing and Rock Smash)
+FISH_RATES = [("OLD ROD", [70, 30], 0), ("GOOD ROD", [60, 20, 20], 2), ("SUPER ROD", [40, 40, 15, 4, 1], 5)]  # ChooseWildMonIndex_Fishing
+ITCATS = ["Items", "Key Items", "Poké Balls", "TMs & HMs", "Berries"]  # the bag's pockets, POCKET_* order
+KINDL = {"g": "Ground item", "h": "Hidden item", "n": "NPC gift", "s": "Shop"}
+METHODS = ["Walk", "Surf", "Fish", "Rock Smash", "Static"]
+BLOCK = STEP = 16  # a metatile and an event step are both 16 px
+DIRS = {1: "South", 2: "North", 3: "West", 4: "East"}  # CONNECTION_*
+# the length of every script command (asm/macros/event.inc), 0x5c trainerbattle by its type below
+SCRIPT_LEN = bytes.fromhex(
+    "010101010505060602020303010102060306060603090505050505030306060609050505050305010303030305010103010301040301"
+    "030202080808080808080808050105050505030505030303030709030503050305070505010400010101030303070304010501010101"
+    "010103050606010505050102050f03050304020404040404040605050503040101010103060606040304030203030205030403030105"
+    "090103010203060509030505010505080103030306010505050606050506030303020801040205010101060303010308040506")
+TRAINERBATTLE_PTRS = [2, 3, 3, 1, 3, 2, 4, 3, 4, 2]  # its text / script pointers by TRAINER_BATTLE_* type
+STD_GIVE, STD_FIND = 0, 1  # callstd STD_OBTAIN_ITEM / STD_FIND_ITEM after setorcopyvar 0x8000 item, 0x8001 amount
+# the game's characters (charmap.txt), 0x00-0xF6; 0x53/0x54 are PK MN
+CHARS = (" ÀÁÂÇÈÉÊËÌ\0ÎÏÒÓÔŒÙÚÛÑßàá\0çèéêëì\0îïòóôœùúûñºª\0&+" + "\0" * 6 + "=;" + "\0" * 26 + "¿¡" + "\0" * 7
+         + "Í%()" + "\0" * 10 + "â" + "\0" * 6 + "í" + "\0" * 21 + "<>" + "\0" * 26 + "0123456789!?.-·…“”‘’♂♀¥,×/"
+         + "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz▶:ÄÖÜäöü")
+assert len(CHARS) == 0xF7 and CHARS[0xA1] == "0" and CHARS[0xBB] == "A" and CHARS[0x1B] == "é"
+
+
+# ---------- reading the ROM ----------
+
+class Rom:
+    def __init__(self, path, rev=None):
+        self.d = open(path, "rb").read()
+        assert self.d[0xAC:0xB0] == b"BPRE", f"{path}: not a FireRed (USA) ROM"
+        self.rev = self.d[0xBC] if rev is None else rev
+        assert self.rev in (0, 1), self.rev
+        self.at = {}
+        for name, offs in SITES.items():
+            if name != "new_game_warp":
+                self.at[name] = self.ptr(offs[self.rev])
+                assert self.at[name] is not None, f"{name}: no table pointer at {offs[self.rev]:#x}"
+
+    def u8(self, o):
+        return self.d[o]
+
+    def u16(self, o):
+        return struct.unpack_from("<H", self.d, o)[0]
+
+    def s16(self, o):
+        return struct.unpack_from("<h", self.d, o)[0]
+
+    def u32(self, o):
+        return struct.unpack_from("<I", self.d, o)[0]
+
+    def s32(self, o):
+        return struct.unpack_from("<i", self.d, o)[0]
+
+    def ptr(self, o):
+        """The ROM offset a pointer at o holds, or None if it isn't one."""
+        v = self.u32(o)
+        return v - 0x08000000 if 0x08000000 <= v < 0x08000000 + len(self.d) else None
+
+    def text(self, o, limit=2000):
+        """Game text as plain words: line breaks and page breaks are spaces, the player's name is "Player"."""
+        out, i = [], o
+        while i < o + limit:
+            b = self.d[i]
+            i += 1
+            if b == 0xFF:
+                break
+            if b in (0xFE, 0xFA, 0xFB):
+                out.append(" ")
+            elif b == 0xFD:  # a buffered name
+                out.append({1: "Player", 6: "Rival"}.get(self.d[i], ""))
+                i += 1
+            elif b == 0xFC:  # a control code and its arguments (colours, pauses...)
+                c = self.d[i]
+                i += 1 + {1: 1, 2: 1, 3: 1, 4: 3, 5: 1, 6: 1, 8: 1, 0x0B: 2, 0x10: 2, 0x11: 2, 0x12: 1}.get(c, 0)
+            elif b == 0x53:
+                out.append("PK")
+            elif b == 0x54:
+                out.append("MN")
+            elif b < len(CHARS) and CHARS[b] != "\0":
+                out.append(CHARS[b])
+        return re.sub(r"\s+", " ", "".join(out)).strip()
+
+    def name(self, o, n):
+        """A fixed-width name field (names, moves, items...), in the game's capitals tidied (tidy())."""
+        return tidy(self.text(o, n))
+
+    def lz77(self, o):
+        """GBA BIOS LZ77 (type 0x10) data at o."""
+        assert self.d[o] == 0x10, f"no LZ77 data at {o:#x}"
+        size = self.u32(o) >> 8
+        out, i = bytearray(), o + 4
+        while len(out) < size:
+            flags = self.d[i]
+            i += 1
+            for bit in range(8):
+                if len(out) >= size:
+                    break
+                if flags & (0x80 >> bit):
+                    a, b = self.d[i], self.d[i + 1]
+                    i += 2
+                    n, back = (a >> 4) + 3, ((a & 0xF) << 8 | b) + 1
+                    for _ in range(n):
+                        out.append(out[-back])
+                else:
+                    out.append(self.d[i])
+                    i += 1
+        return bytes(out[:size])
+
+    def colors(self, o, n=16, compressed=False):
+        """n BGR555 colours at o as (r, g, b) bytes."""
+        raw = self.lz77(o) if compressed else self.d[o:o + 2 * n]
+        out = []
+        for k in range(n):
+            v = struct.unpack_from("<H", raw, 2 * k)[0]
+            out.append(bytes(((v >> s) & 31) * 255 // 31 for s in (0, 5, 10)))
+        return out
+
+
+# Gen 3's names written as one word in capitals, as its games' guides write them
+CAMEL = {w.lower(): w for w in ("DynamicPunch ThunderPunch ThunderShock SonicBoom DoubleSlap SmokeScreen SolarBeam PoisonPowder "
+                                "BubbleBeam DragonBreath ExtremeSpeed AncientPower SmellingSalt GrassWhistle FeatherDance "
+                                "FaintAttack SelfDestruct ViceGrip TwistedSpoon BlackGlasses SilverPowder NeverMeltIce "
+                                "DeepSeaTooth DeepSeaScale BrightPowder").split()}
+
+
+def tidy(s):
+    """The game's capitals as a guide writes them: "POKé BALL" is "Poké Ball", "TM01" and "HP UP" stay."""
+    s = s.replace("PKMN", "Pokémon").replace("POKéMON", "Pokémon").replace("POKé", "Poké")
+    def word(w):
+        if w.lower() in CAMEL:
+            return CAMEL[w.lower()]
+        if re.fullmatch(r"(?:TM|HM)\d+|HP|PP|EXP\.?|SS|S\.S\.|TV|PC|[IVX]+|\d\w*", w) or not re.search(r"[A-Z]{2}", w):
+            return w
+        return w[0] + w[1:].lower()
+    return re.sub(r"[^\s\-]+", lambda m: word(m.group(0)), s)
+
+
+def png(width, height, pixels, colors):
+    """A 4-bit palette PNG (as ROMDocs' Gen 3 sprites are): pixels are colour indices, index 0 transparent."""
+    rows = b"".join(b"\0" + bytes((pixels[y * width + x] << 4) | pixels[y * width + x + 1] for x in range(0, width, 2))
+                    for y in range(height))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 4, 3, 0, 0, 0))
+            + chunk(b"PLTE", b"".join(colors)) + chunk(b"tRNS", b"\0") + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+
+
+def tiled(data, tw, th):
+    """4bpp 8x8 tiles, row by row, tw x th of them -> colour indices of the (tw*8) x (th*8) picture."""
+    w = tw * 8
+    px = [0] * (w * th * 8)
+    for t in range(tw * th):
+        ox, oy = t % tw * 8, t // tw * 8
+        for i in range(32):
+            b = data[t * 32 + i]
+            y, x = i // 4, i % 4 * 2
+            px[(oy + y) * w + ox + x], px[(oy + y) * w + ox + x + 1] = b & 15, b >> 4
+    return px
+
+
+def key_of(name):
+    return re.sub(r"[^a-z0-9]+", "-", name.lower().replace("é", "e").replace("♀", "-f").replace("♂", "-m")).strip("-")
+
+
+def levels(lo, hi):
+    return f"L{lo}" if lo == hi else f"L{lo}-{hi}"
+
+
+def table(entries):
+    """[(name, rate, lo, hi)] -> ROMDocs entries, one per species (rates summed, levels spanned), by rate."""
+    out = {}
+    for n, rate, lo, hi in entries:
+        e = out.setdefault(n, [n, 0, lo, hi])
+        e[1] += rate
+        e[2], e[3] = min(e[2], lo), max(e[3], hi)
+    return [[n, r, levels(lo, hi)] for n, r, lo, hi in sorted(out.values(), key=lambda e: -e[1])]
+
+
+# ---------- scripts ----------
+
+def walk(r, start, limit=3000):
+    """Every command a script can run from start, following goto / call (and their _if forms) and a trainer battle's
+    after-battle script: [(opcode, offset of its arguments)]. Stops at an opcode FireRed doesn't have (a hack's own)."""
+    out, seen, todo = [], set(), [start]
+    while todo and len(out) < limit:
+        o = todo.pop()
+        while o is not None and o not in seen and 0 <= o < len(r.d) - 16 and len(out) < limit:
+            seen.add(o)
+            op = r.d[o]
+            if op >= len(SCRIPT_LEN):
+                break
+            out.append((op, o + 1))
+            n = SCRIPT_LEN[op]
+            if op == 0x5C:  # trainerbattle type, trainer, local id, then pointers by type
+                t = r.d[o + 1]
+                if t >= len(TRAINERBATTLE_PTRS):
+                    break
+                n = 6 + 4 * TRAINERBATTLE_PTRS[t]
+                if t in (1, 2, 6, 8):  # ...CONTINUE_SCRIPT: the last pointer is a script
+                    todo.append(r.ptr(o + n - 4))
+            if op in (0x04, 0x05):
+                todo.append(r.ptr(o + 1))
+            elif op in (0x06, 0x07):
+                todo.append(r.ptr(o + 2))
+            if op in (0x02, 0x03, 0x05, 0x08):  # end, return, goto, gotostd
+                break
+            o += n
+    return out
+
+
+def script_facts(r, start):
+    """What a script does that a guide shows: items it gives (item, qty, "g" found / "n" given), Pokémon it gives or
+    battles (species, level, note), marts (item lists), trainer battles (ids) and warps ((group, num))."""
+    items, mons, marts, trainers, warps = [], [], [], [], []
+    if start is None:
+        return items, mons, marts, trainers, warps
+    var = {}
+    for op, a in walk(r, start):
+        if op == 0x1A:  # setorcopyvar: giveitem / finditem put the item and amount in 0x8000 / 0x8001
+            var[r.u16(a)] = r.u16(a + 2)
+        elif op == 0x16:  # setvar does the same in some hacks' scripts
+            var[r.u16(a)] = r.u16(a + 2)
+        elif op == 0x09 and r.d[a] in (STD_GIVE, STD_FIND) and 0x8000 in var:
+            items.append((var[0x8000], var.get(0x8001, 1), "g" if r.d[a] == STD_FIND else "n"))
+        elif op == 0x44:  # additem: given without the usual message
+            items.append((r.u16(a), r.u16(a + 2), "n"))
+        elif op == 0x79:
+            mons.append((r.u16(a), r.d[a + 2], "Gift"))
+        elif op == 0x7A:
+            mons.append((r.u16(a), 5, "Gift egg"))  # eggs hatch at level 5
+        elif op == 0xB6:
+            mons.append((r.u16(a), r.d[a + 2], "One-time battle"))
+        elif op == 0x86 and r.ptr(a) is not None:
+            p, lst = r.ptr(a), []
+            while r.u16(p) and len(lst) < 64:
+                lst.append(r.u16(p))
+                p += 2
+            marts.append(lst)
+        elif op == 0x5C:
+            trainers.append(r.u16(a + 1))
+        elif 0x39 <= op <= 0x3D or op == 0xD1:  # warp, warpsilent, warpdoor, warphole, warpteleport, warpspinenter
+            warps.append((r.d[a], r.d[a + 1]))
+    return items, mons, marts, trainers, warps
+
+
+# ---------- maps ----------
+
+def read_maps(r):
+    """{(group, num): map} for every map header the game's map table lists."""
+    mg, maps = r.at["map_groups"], {}
+    groups = []
+    while r.ptr(mg + 4 * len(groups)) is not None:
+        groups.append(r.ptr(mg + 4 * len(groups)))
+    starts = set(groups) | {mg}
+    for g, base in enumerate(groups):
+        n = 0
+        while True:
+            h = r.ptr(base + 4 * n)
+            if h is None or n and base + 4 * n in starts or n > 255:
+                break
+            lay, ev = r.ptr(h), r.ptr(h + 4)
+            if lay is not None and 0 < r.s32(lay) <= 0x400 and 0 < r.s32(lay + 4) <= 0x400 and r.ptr(lay + 12) is not None:
+                try:  # else a slot the hack left without a layout; and junk past a group's end reads as nonsense
+                    maps[(g, n)] = read_map(r, h, lay, ev)
+                except (struct.error, TypeError, IndexError):
+                    pass
+            n += 1
+    return maps
+
+
+def read_map(r, h, lay, ev):
+    m = {"w": r.s32(lay), "h": r.s32(lay + 4), "grid": r.ptr(lay + 12), "ts": (r.ptr(lay + 16), r.ptr(lay + 20)),
+         "scripts": r.ptr(h + 8), "layout_id": r.u16(h + 0x12), "mapsec": r.d[h + 0x14], "type": r.d[h + 0x17],
+         "floor": struct.unpack_from("<b", r.d, h + 0x1A)[0], "objects": [], "warps": [], "coords": [], "bgs": [], "conns": []}
+    nobj, nwarp, ncoord, nbg = (0, 0, 0, 0) if ev is None else (n if r.ptr(ev + 4 + 4 * j) is not None else 0 for j, n in enumerate(r.d[ev:ev + 4]))  # a count with no list: none
+    for i in range(nobj):
+        o = r.ptr(ev + 4) + 24 * i
+        m["objects"].append({"gfx": r.d[o + 1], "kind": r.d[o + 2], "x": r.s16(o + 4), "y": r.s16(o + 6),
+                             "trainer": r.u16(o + 12), "script": r.ptr(o + 16)})
+    for i in range(nwarp):
+        o = r.ptr(ev + 8) + 8 * i
+        m["warps"].append({"x": r.s16(o), "y": r.s16(o + 2), "id": r.d[o + 5], "to": (r.d[o + 7], r.d[o + 6])})
+    for i in range(ncoord):
+        o = r.ptr(ev + 12) + 16 * i
+        m["coords"].append({"x": r.u16(o), "y": r.u16(o + 2), "script": r.ptr(o + 12)})
+    for i in range(nbg):
+        o = r.ptr(ev + 16) + 12 * i
+        m["bgs"].append({"x": r.u16(o), "y": r.u16(o + 2), "kind": r.d[o + 5], "arg": r.u32(o + 8), "script": r.ptr(o + 8)})
+    c = r.ptr(h + 12)
+    if c is not None and r.ptr(c + 4) is not None:
+        for i in range(min(r.s32(c), 16)):
+            o = r.ptr(c + 4) + 12 * i
+            m["conns"].append((r.d[o], r.s32(o + 4), (r.d[o + 8], r.d[o + 9])))
+    return m
+
+
+def map_scripts(r, m):
+    """The map's own scripts (on load, on frame...): each a script, or a table of (var, value, script)."""
+    out, p = [], m["scripts"]
+    while p is not None and r.d[p] and len(out) < 32:
+        kind, s = r.d[p], r.ptr(p + 1)
+        if s is None:
+            break
+        if kind in (2, 4):  # MAP_SCRIPT_ON_FRAME_TABLE, ON_WARP_INTO_MAP_TABLE
+            while r.u16(s) and r.ptr(s + 4) is not None:
+                out.append(r.ptr(s + 4))
+                s += 8
+        else:
+            out.append(s)
+        p += 5
+    return out
+
+
+def reachable(r, maps):
+    """The maps a new game reaches from its first map by warps, connections and the warps its scripts make."""
+    site = SITES["new_game_warp"][r.rev]
+    assert r.d[site + 1] == 0x20 and r.d[site + 3] == 0x21, "WarpToPlayersRoom: not mov r0, #group; mov r1, #num"
+    start = (r.d[site], r.d[site + 2])
+    seen, todo = {start}, [start]
+    while todo:
+        m = maps[todo.pop()]
+        to = [w["to"] for w in m["warps"]] + [c[2] for c in m["conns"]]
+        for s in [o["script"] for o in m["objects"]] + [c["script"] for c in m["coords"]] \
+                + [b["script"] for b in m["bgs"] if b["kind"] < 5] + map_scripts(r, m):
+            to += script_facts(r, s)[4]
+        for t in to:
+            if t in maps and t not in seen:
+                seen.add(t)
+                todo.append(t)
+    return start, seen
+
+
+def pret_labels(maps, names):
+    """{(group, num): room label} from pret's map names, for maps the hack kept as FireRed has them (same slot, layout,
+    size and map section, still named as pret's name starts): "PalletTown_PlayersHouse_2F" in Pallet Town is "Players
+    House 2F". None without the clone."""
+    gfile = os.path.join(PRET, "data", "maps", "map_groups.json")
+    if not os.path.isfile(gfile):
+        print("no pret clone: rooms are labelled by floor only")
+        return {}
+    groups = json.load(open(gfile))
+    layouts = json.load(open(os.path.join(PRET, "data", "layouts", "layouts.json")))["layouts"]
+    lay_ids = [l.get("id") for l in layouts]
+    secs = [s["id"] for s in json.load(open(os.path.join(PRET, "src", "data", "region_map", "region_map_sections.json")))["map_sections"]]
+    out = {}
+    for g, gname in enumerate(groups["group_order"]):
+        for n, mname in enumerate(groups[gname]):
+            if (g, n) not in maps:
+                continue
+            j = json.load(open(os.path.join(PRET, "data", "maps", mname, "map.json")))
+            m = maps[(g, n)]
+            lay = layouts[lay_ids.index(j["layout"])] if j["layout"] in lay_ids else None
+            if not lay or lay_ids.index(j["layout"]) + 1 != m["layout_id"] or secs.index(j["region_map_section"]) != m["mapsec"] \
+                    or (lay["width"], lay["height"]) != (m["w"], m["h"]):
+                continue
+            words = re.sub(r"(?<=[a-z])(?=[A-Z0-9])|(?<=[0-9])(?=[A-Z][a-z])", " ", mname.replace("_", " ")).split()
+            place = key_of(names.get(m["mapsec"], "")).split("-")
+            k = 0
+            while k < len(words) and k < len(place) and key_of(words[k]) == place[k]:
+                k += 1
+            if k < len(place):  # pret's name is of another place: the hack gave the map section a new name
+                continue
+            out[(g, n)] = " ".join(words[k:]).replace("Pokemon", "Pokémon").replace("Poke Mart", "Poké Mart")
+    return out
+
+
+# ---------- the guide ----------
+
+def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None):
+    """Every constant import_guide reads, as a dict. Without atlas / sprites, the quick read the vanilla check uses.
+    sevii: what the hack calls the region of the map sections after Kanto's; names: {dex number: name} for a hack's
+    own forms that share a species' name, named by hand."""
+    names = names or {}
+    for k, v in r.at.items():
+        print(f"  {k:20s} {v + 0x08000000:#09x}")
+    place = {s: tidy(r.text(r.ptr(r.at["map_names"] + 4 * (s - KANTO_MAPSEC)))) for s in range(KANTO_MAPSEC, MAPSEC_NONE)}
+
+    # ---------- moves ----------
+    mv, MV = r.at["moves"], {}
+    cats = {r.d[mv + 12 * i + 10] for i in range(1, NUM_MOVES)}
+    split = cats <= {0, 1, 2} and len(cats) > 1  # a physical/special split patch: the spare byte holds each move's kind
+    type_names = [r.name(r.at["type_names"] + 7 * i, 7).lower() for i in range(len(TYPES))]
+    for i in range(1, NUM_MOVES):
+        o = mv + 12 * i
+        t = TYPES[r.d[o + 2]] if r.d[o + 2] < len(TYPES) else type_names[r.d[o + 2]]
+        power, chance = r.d[o + 1], r.d[o + 5]
+        kind = "pso"[r.d[o + 10]] if split else "o" if power == 0 else "s" if t in SPECIAL_TYPES else "p"
+        MV[f"m{i}"] = {"n": r.name(r.at["move_names"] + 13 * i, 13), "t": t, "k": kind,
+                       "p": "—" if power <= 1 else str(power), "a": "—" if r.d[o + 3] == 0 else str(r.d[o + 3]),
+                       "pp": r.d[o + 4], "d": r.text(r.ptr(r.at["move_descs"] + 4 * (i - 1))),
+                       "x": f"{chance}% chance of the extra effect." if chance and chance < 100 else ""}
+    tm_moves = [r.u16(r.at["tm_moves"] + 2 * i) for i in range(NUM_TMHM)]
+    tutor_moves = [r.u16(r.at["tutor_moves"] + 2 * i) for i in range(NUM_TUTOR)]
+
+    # ---------- items ----------
+    it0 = r.at["items"]
+    item_name = {i: r.name(it0 + 44 * i, 14) for i in range(1, 375)}  # shortcut: FireRed's 375 items
+    ITEMS, ITIMG, ikey, icon_of = [], [], {}, {}
+    for i, n in item_name.items():
+        o = it0 + 44 * i
+        if n in ("????????", "") or r.u16(o + 14) != i:
+            continue
+        tm = re.fullmatch(r"(TM|HM)(\d+)", n)
+        mv_key = None
+        if tm:
+            mv_key = f"m{tm_moves[int(tm.group(2)) - 1 + (50 if tm.group(1) == 'HM' else 0)]}"
+            n = f"{n} {MV[mv_key]['n']}"
+        it = {"k": key_of(n.split()[0] if tm else n), "n": n, "c": max(r.d[o + 0x1A] - 1, 0), "d": r.text(r.ptr(o + 0x14)) if r.ptr(o + 0x14) else "", "loc": []}
+        if any(x["k"] == it["k"] for x in ITEMS):
+            it["k"] += f"-{i}"
+        if r.u16(o + 0x10):
+            it["pr"] = r.u16(o + 0x10)
+        if mv_key:
+            it["mv"] = mv_key
+        if sprites:
+            ic, pal = r.ptr(r.at["item_icons"] + 8 * i), r.ptr(r.at["item_icons"] + 8 * i + 4)
+            if ic is not None and pal is not None and r.d[ic] == 0x10:
+                if (ic, pal) not in icon_of:
+                    icon_of[(ic, pal)] = len(ITIMG)
+                    ITIMG.append(base64.b64encode(png(24, 24, tiled(r.lz77(ic), 3, 3), r.colors(pal, compressed=True))).decode())
+                it["im"] = icon_of[(ic, pal)]
+        ITEMS.append(it)
+        ikey[i] = it
+
+    # ---------- Pokédex ----------
+    si, dexnum = r.at["species_info"], r.at["dex_num"]
+    ab_name = [r.name(r.at["ability_names"] + 13 * i, 13) for i in range(NUM_ABILITIES)]
+    ab_desc = [r.text(r.ptr(r.at["ability_descs"] + 4 * i)) for i in range(NUM_ABILITIES)]
+    egg_moves, p = {}, r.at["egg_moves"]
+    while r.u16(p) != 0xFFFF:
+        v = r.u16(p)
+        if v > 20000:
+            cur = egg_moves.setdefault(v - 20000, [])
+        else:
+            cur.append(f"m{v}")
+        p += 2
+    DX, EDGES, SPR, IM, PL, key, name_of = [], [], {}, [], [], {}, {}
+    species = []
+    for sp in range(1, NUM_SPECIES):
+        no, n = r.u16(dexnum + 2 * (sp - 1)), r.name(r.at["species_names"] + 11 * sp, 11)
+        if no and n not in ("?", ""):
+            species.append((sp, no, n))
+    count = {}
+    for _, _, n in species:
+        count[n] = count.get(n, 0) + 1
+    for sp, no, n in species:
+        b = r.d[si + 28 * sp:si + 28 * sp + 28]
+        d = r.at["dex_entries"] + 0x24 * no if no <= r.u32(0x170) else None  # the header's dex count: past it, no entry
+        if no in names:
+            n = names[no]
+        elif count[n] > 1 and d is None:  # a hack's own form under a species' name (Ash Gray's No. 388 Onix)
+            n = f"{n} (No. {no})"
+        k = key_of(n)
+        key[sp], name_of[sp] = k, n
+        ev = struct.unpack_from("<H", b, 10)[0]
+        ev = [(ev >> s) & 3 for s in (0, 2, 4, 8, 10, 6)]  # hp atk def spe spa spd -> hp atk def spa spd spe
+        g = b[16]
+        abilities = []
+        for j, a in enumerate(b[22:24]):
+            if a and a < NUM_ABILITIES and ab_name[a] not in [x[0] for x in abilities]:
+                abilities.append([ab_name[a], ab_desc[a], 0])
+        e = {"k": k, "n": n, "no": no, "rn": 0, "mg": 0, "tg": "", "s": [b[0], b[1], b[2], b[4], b[5], b[3]], "ev": ev,
+             "t": list(dict.fromkeys(TYPES[x] for x in b[6:8])), "ab": abilities,
+             "g": {"none": True} if g == 255 else {"f": {0: 0, 31: 12.5, 63: 25, 127: 50, 191: 75, 254: 100}.get(g, round(g * 100 / 255, 1))},
+             "eg": list(dict.fromkeys(EGG_GROUPS[x] for x in b[20:22] if 0 < x < len(EGG_GROUPS))), "cy": b[17], "fr": b[18],
+             "ex": b[9], "ca": b[8], "gr": GROWTH[b[19]] if b[19] < len(GROWTH) else "", "co": COLORS[b[25] & 0x7F] if (b[25] & 0x7F) < 10 else "",
+             }
+        if d is not None:
+            e.update({"cat": r.name(d, 12), "h": r.u16(d + 12), "w": r.u16(d + 14), "tx": r.text(r.ptr(d + 16)) if r.ptr(d + 16) else ""})
+        lv, p = [], r.ptr(r.at["learnsets"] + 4 * sp)
+        while p is not None and r.u16(p) != 0xFFFF and len(lv) < 64:
+            lv.append([r.u16(p) >> 9, f"m{r.u16(p) & 0x1FF}"])
+            p += 2
+        e["lv"] = lv
+        bits = int.from_bytes(r.d[r.at["tm_compat"] + 8 * sp:r.at["tm_compat"] + 8 * sp + 8], "little")
+        e["tm"] = [[f"TM{j + 1:02d}" if j < 50 else f"HM{j - 49:02d}", f"m{tm_moves[j]}"] for j in range(NUM_TMHM) if bits >> j & 1]
+        tbits = r.u16(r.at["tutor_compat"] + 2 * sp)
+        e["tu"] = [f"m{tutor_moves[j]}" for j in range(NUM_TUTOR) if tbits >> j & 1]
+        e["eggm"] = egg_moves.get(sp, [])
+        common, rare = struct.unpack_from("<HH", b, 12)
+        if common and common == rare:
+            e["hi"] = [[item_name[common], 100, ""]]
+        elif common or rare:
+            e["hi"] = [[item_name[x], pct, ""] for x, pct in ((common, 50), (rare, 5)) if x]  # pokemon.c SetWildMonHeldItem: rolls 45-94 and 95-99 of 100
+        DX.append(e)
+        if sprites:
+            pal = r.colors(r.ptr(r.at["palettes"] + 8 * sp), compressed=True)
+            shiny = r.colors(r.ptr(r.at["shiny_palettes"] + 8 * sp), compressed=True)
+            SPR[k] = [len(IM), len(IM) + 1, len(PL)]
+            for t in ("front_pics", "back_pics"):
+                IM.append(base64.b64encode(png(64, 64, tiled(r.lz77(r.ptr(r.at[t] + 8 * sp)), 8, 8), pal)).decode())
+            PL.append(b"".join(pal).hex() + "|" + b"".join(shiny).hex())
+    DX.sort(key=lambda e: e["no"])
+
+    evo_words = {1: "Level up with high friendship", 2: "Level up with high friendship (day)", 3: "Level up with high friendship (night)",
+                 5: "Trade", 15: "Level up with high Beauty"}
+    for sp in key:
+        for j in range(5):
+            o = r.at["evolutions"] + 40 * sp + 8 * j
+            how, prm, to = r.u16(o), r.u16(o + 2), r.u16(o + 4)
+            if not how or to not in key:
+                continue
+            text = evo_words.get(how) or {
+                4: f"Lv. {prm}", 6: f"Trade holding {item_name.get(prm, prm)}", 7: f"Use {item_name.get(prm, prm)}",
+                8: f"Lv. {prm} with Attack higher than Defense", 9: f"Lv. {prm} with Attack equal to Defense",
+                10: f"Lv. {prm} with Attack lower than Defense", 11: f"Lv. {prm} (by its personality)", 12: f"Lv. {prm} (by its personality)",
+                13: f"Lv. {prm}", 14: f"Lv. {prm}, with a free party slot and a Poké Ball"}.get(how, f"Evolution method {how} ({prm})")
+            EDGES.append({"a": key[sp], "b": key[to], "t": text, "mg": 0})
+
+    # ---------- maps: what a new game reaches ----------
+    maps = read_maps(r)
+    start, reach = reachable(r, maps)
+    labels = pret_labels(maps, place)
+    print(f"  {len(maps)} maps, {len(reach)} reachable from {start}")
+    region = lambda m: "Kanto" if m["mapsec"] < SEVII_MAPSEC else sevii
+
+    # room labels: pret's, else the floor; maps that would still share a title are numbered (Inside 2, Part 2...)
+    room, same = {}, {}
+    for c in sorted(reach):
+        m = maps[c]
+        label = labels.get(c)
+        if label is None and m["type"] in (4, 8) and m["floor"]:
+            label = f"{m['floor']}F" if m["floor"] > 0 else f"B{-m['floor']}F"
+        room[c] = label or ""
+        same.setdefault((place.get(m["mapsec"]), room[c]), []).append(c)
+    for (_, label), cs in same.items():
+        for i, c in enumerate(cs[1:] if len(cs) > 1 else [], 2):
+            room[c] = f"{label or ('Inside' if maps[c]['type'] in (4, 8) else 'Part')} {i}"
+        if len(cs) > 1 and not label and maps[cs[0]]["type"] in (4, 8):
+            room[cs[0]] = "Inside"
+
+    def title_parts(c):
+        return place.get(maps[c]["mapsec"], "?"), room.get(c, "")
+    mon_name = lambda sp: name_of.get(sp, f"#{sp}")
+
+    # tile kinds, for which wild tables a map can start
+    def tile_kinds(c):
+        m, ts = maps[c], maps[c]["ts"]
+        found = set()
+        for i in set(r.u16(m["grid"] + 2 * j) & 0x3FF for j in range(m["w"] * m["h"])):
+            base, k = (ts[0], i) if i < 640 else (ts[1], i - 640)
+            if base is not None and r.ptr(base + 20) is not None:
+                found.add(r.u32(r.ptr(base + 20) + 4 * k) >> 24 & 7)
+        return found
+
+    rows = {}
+    w0 = r.at["wild"]
+    for h in range(0, 0x1000):
+        o = w0 + 20 * h
+        if r.d[o] == 0xFF:
+            break
+        c = (r.d[o], r.d[o + 1])
+        if c not in reach:
+            continue
+        kinds = tile_kinds(c)
+
+        def slots(info, rates):
+            p = r.ptr(r.ptr(info) + 4)
+            return table([(mon_name(r.u16(p + 4 * s + 2)), rate, r.d[p + 4 * s], r.d[p + 4 * s + 1]) for s, rate in enumerate(rates)])
+        land, water, rock, fish = (r.ptr(o + 4 + 4 * j) for j in range(4))
+        if land is not None and 1 in kinds:
+            rows.setdefault(c, []).append({"sub": "", "m": "Walk", "hm": "None", "d": slots(o + 4, LAND_RATES), "n": "same"})
+        if water is not None and 2 in kinds:
+            rows.setdefault(c, []).append({"sub": "", "m": "Surf", "hm": "Surf", "d": slots(o + 8, WATER_RATES), "n": "same"})
+        if rock is not None and any(ob["gfx"] == 96 for ob in maps[c]["objects"]):  # OBJ_EVENT_GFX_ROCK_SMASH_ROCK
+            rows.setdefault(c, []).append({"sub": "", "m": "Rock Smash", "hm": "Rock Smash", "d": slots(o + 12, WATER_RATES), "n": "same"})
+        if fish is not None and 2 in kinds:
+            p = r.ptr(r.ptr(o + 16) + 4)
+            rods = [[rod, table([(mon_name(r.u16(p + 4 * (first + s) + 2)), rate, r.d[p + 4 * (first + s)], r.d[p + 4 * (first + s) + 1])
+                                 for s, rate in enumerate(rates)])] for rod, rates, first in FISH_RATES]
+            rows.setdefault(c, []).append({"sub": "", "m": "Fish", "hm": "Old / Good / Super Rod", "d": {"fish": rods}, "n": "same"})
+
+    # everything the reachable maps' scripts and events hold
+    facts = {}  # map -> [(kind, x, y, data)]
+    for c in sorted(reach):
+        m, f = maps[c], []
+        sources = [(o["x"], o["y"], o["script"], o) for o in m["objects"]] + [(e["x"], e["y"], e["script"], None) for e in m["coords"]] \
+            + [(b["x"], b["y"], b["script"], None) for b in m["bgs"] if b["kind"] < 5] + [(None, None, s, None) for s in map_scripts(r, m)]
+        done = set()
+        for x, y, s, obj in sources:
+            if s in done and obj is None:  # one script on a row of step triggers (Route 1's Spearow flock): once
+                continue
+            done.add(s)
+            items, mons, marts, trainers, _ = script_facts(r, s)
+            if len({i for i, _, _ in items}) > 8:  # a random draw, not a place (Ash Gray's Rock Smash rocks: 47 items)
+                items = []
+            for item, qty, how in items:
+                f.append(("item", x, y, (item, qty, how)))
+            lv = {}
+            for sp, level, note in mons:  # one script, one Pokémon at several levels: one level range
+                lv.setdefault((sp, note), []).append(level)
+            for (sp, note), ls in lv.items():
+                f.append(("mon", x, y, (sp, min(ls), max(ls), note)))
+            for lst in marts:
+                f.append(("mart", x, y, lst))
+            if trainers and x is not None:  # the first battle an object or a step starts
+                f.append(("trainer", x, y, trainers[0]))
+        for b in m["bgs"]:
+            if b["kind"] == 7:  # BG_EVENT_HIDDEN_ITEM: item, flag, quantity in one word
+                f.append(("item", b["x"], b["y"], (b["arg"] & 0xFFFF, max(b["arg"] >> 24 & 0x7F, 1), "h")))
+        facts[c] = f
+    for c, f in facts.items():
+        for kind, x, y, (sp, lo, hi, note) in (x for x in f if x[0] == "mon"):
+            if sp in name_of:
+                st = next((x for x in rows.setdefault(c, []) if x["m"] == "Static"), None)
+                if st is None:
+                    st = {"sub": "", "m": "Static", "hm": "None", "d": [], "n": "same"}
+                    rows[c].append(st)
+                if [name_of[sp], levels(lo, hi), note] not in st["d"]:
+                    st["d"].append([name_of[sp], levels(lo, hi), note])
+
+    # areas: one per map section, in the game's order; a map other than the section's own is its "sub"
+    def sub_of(c):
+        return title_parts(c)[1]
+    areas = {}
+    for c in sorted(rows, key=lambda c: (maps[c]["mapsec"], c)):
+        nm = place[maps[c]["mapsec"]]
+        types = {m["type"] for m in maps.values() if m["mapsec"] == maps[c]["mapsec"]}
+        kind = "city" if types & {1, 2} else "land" if 3 in types else "cave" if 4 in types else "city"
+        area = areas.setdefault(nm, {"name": nm, "kind": kind, "rows": []})
+        for row in rows[c]:
+            row["sub"] = sub_of(c)
+            area["rows"].append(row)
+    DATA = [a for a in areas.values() if a["rows"]]
+    for a in DATA:
+        if all(x["m"] in ("Surf", "Fish") for x in a["rows"]):
+            a["kind"] = "water"
+    area_index = {a["name"]: i for i, a in enumerate(DATA)}
+
+    unknown = set()
+    for c in sorted(facts):
+        nm = place[maps[c]["mapsec"]]
+        for kind, x, y, data in facts[c]:
+            if kind == "item":
+                item, qty, how = data
+                spot = [nm, area_index.get(nm, -1), how, f"×{qty}" if qty > 1 else ""]
+                if item not in ikey:
+                    if 0 < item < 0x4000:  # 0x4000 and up: setorcopyvar copied a variable, not an item
+                        unknown.add(item)
+                elif spot not in ikey[item]["loc"] or how != "s":
+                    ikey[item]["loc"].append(spot)
+            elif kind == "mart":
+                for item in data:
+                    spot = [nm, area_index.get(nm, -1), "s", ""]
+                    if item in ikey and spot not in ikey[item]["loc"]:
+                        ikey[item]["loc"].append(spot)
+    if unknown:
+        print("  items handed out that the item table lacks:", sorted(unknown))
+
+    c = {"DX": DX, "DATA": DATA, "MV": MV, "EDGES": EDGES, "SPR": SPR, "IM": IM, "PL": PL, "ITEMS": ITEMS, "ITIMG": ITIMG,
+         "NAMEKEY": {e["n"]: e["k"] for e in DX}, "DEX": {e["n"]: {"t": e["t"], "e": []} for e in DX},
+         "ITCATS": ITCATS, "KINDL": KINDL, "METHODS": METHODS, "DAYPARTS": [], "REGION": "",
+         "maps": maps, "reach": reach, "start": start, "split": split, "rows": rows}
+    if atlas:
+        c["ATLASDATA"], c["ATLASIMGS"] = build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey, place)
+    return c
+
+
+# ---------- the Atlas ----------
+
+def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey, place):
+    """(ATLASDATA, ATLASIMGS), as tools/pc_atlas.py builds them: every reachable map drawn at 1x from its layout and
+    tilesets (16-px metatiles), the outdoor ones placed on an overview by their connections, pins from its events."""
+    keep = sorted(reach)
+    ids = {c: i for i, c in enumerate(keep)}
+
+    def title(c):
+        n, label = title_parts(c)
+        return n + (" · " + label if label else "")
+
+    # ---------- drawing ----------
+    @functools.lru_cache(maxsize=None)
+    def tileset(ts):
+        """(tile picture bytes, palettes ptr, metatiles ptr) of a tileset."""
+        tiles = r.ptr(ts + 4)
+        if r.d[ts] and r.d[tiles] != 0x10:
+            print(f"  tileset {ts + 0x08000000:#x} says compressed but its tiles aren't LZ77: drawn as stored")
+        data = r.lz77(tiles) if r.d[ts] and r.d[tiles] == 0x10 else r.d[tiles:tiles + 32 * 1024]
+        return data, r.ptr(ts + 8), r.ptr(ts + 12)
+
+    @functools.lru_cache(maxsize=None)
+    def tile(ts, t):
+        data = tileset(ts)[0]
+        raw = data[32 * t:32 * t + 32].ljust(32, b"\0")
+        return [v for b in raw for v in (b & 15, b >> 4)]
+
+    @functools.lru_cache(maxsize=None)
+    def palette(ts, p):
+        return r.colors(tileset(ts)[1] + 32 * p)
+
+    @functools.lru_cache(maxsize=None)
+    def metatile(prim, sec, i):
+        """16 rows of RGB bytes: the bottom layer, then the top one over it (colour 0 is see-through)."""
+        meta = tileset(prim)[2] + 16 * i if i < 640 else tileset(sec)[2] + 16 * (i - 640)
+        back = palette(prim, 0)[0]
+        px = [back] * 256
+        for layer in (0, 1):
+            for q in range(4):
+                v = r.u16(meta + 2 * (layer * 4 + q))
+                t, pal = v & 0x3FF, v >> 12
+                pix = tile(prim, t) if t < 640 else tile(sec, t - 640)
+                cols = palette(prim if pal < 7 else sec, pal)
+                ox, oy = q % 2 * 8, q // 2 * 8
+                for y in range(8):
+                    sy = 7 - y if v & 0x800 else y
+                    for x in range(8):
+                        ci = pix[sy * 8 + (7 - x if v & 0x400 else x)]
+                        if ci:
+                            px[(oy + y) * 16 + ox + x] = cols[ci]
+        return [b"".join(px[y * 16:y * 16 + 16]) for y in range(16)]
+
+    def render(c):
+        m = maps[c]
+        prim, sec = m["ts"]
+        out = []
+        for by in range(m["h"]):
+            row = [metatile(prim, sec, r.u16(m["grid"] + 2 * (by * m["w"] + bx)) & 0x3FF) for bx in range(m["w"])]
+            out += [b"".join(mt[y] for mt in row) for y in range(BLOCK)]
+        return m["w"] * BLOCK, m["h"] * BLOCK, b"".join(out)
+
+    # ---------- trainers ----------
+    trainers, portraits, portrait_of, trainer_of = [], [], {}, {}
+
+    def portrait(pic):
+        if pic not in portrait_of:
+            p, pal = r.ptr(r.at["trainer_pics"] + 8 * pic), r.ptr(r.at["trainer_pals"] + 8 * pic)
+            portrait_of[pic] = None
+            if p is not None and pal is not None and r.d[p] == 0x10:
+                portraits.append(base64.b64encode(png(64, 64, tiled(r.lz77(p), 8, 8), r.colors(pal, compressed=True))).decode())
+                portrait_of[pic] = len(portraits) - 1
+        return portrait_of[pic]
+
+    def trainer(tid):
+        """(name, index in trainers) of a trainer id."""
+        o = r.at["trainers"] + 0x28 * tid
+        name = (r.name(r.at["trainer_class_names"] + 13 * r.d[o + 1], 13) + " " + r.name(o + 4, 12)).strip()
+        if tid not in trainer_of:
+            size, party, step = r.d[o + 0x20], r.ptr(o + 0x24), 16 if r.d[o] & 1 else 8
+            mons = [[name_of.get(r.u16(party + step * j + 4), "?"), r.d[party + step * j + 2]] for j in range(min(size, 6))] if party else []
+            trainers.append({"mons": mons, "pic": portrait(r.d[o + 3])})
+            trainer_of[tid] = len(trainers) - 1
+        return name, trainer_of[tid]
+
+    # ---------- pins ----------
+    at = lambda x, y: (x * STEP + STEP // 2, y * STEP + STEP // 2)
+    out_maps, pin_count = [], {}
+    for c in keep:
+        m, pins = maps[c], []
+        for w in m["warps"]:
+            if w["to"] not in ids:
+                continue
+            px, py = at(w["x"], w["y"])
+            dest = ids[w["to"]]
+            if any(p[0] == "warp" and p[4][0] == dest and abs(p[1] - px) + abs(p[2] - py) <= 2 * STEP for p in pins):
+                continue  # a two-tile doorway is one entrance
+            tw = maps[w["to"]]["warps"]
+            to = [dest] + (list(at(tw[w["id"]]["x"], tw[w["id"]]["y"])) if w["id"] < len(tw) else [])
+            pins.append(["warp", px, py, title(w["to"]), to, "Entrance"])
+        seen_tr = set()
+        for kind, x, y, data in facts[c]:
+            if x is None:
+                continue
+            if kind == "item" and data[0] in ikey:
+                item, qty, how = data
+                pins.append(["item", *at(x, y), ikey[item]["k"], [], how, f"×{qty}" if qty > 1 else ""])
+            elif kind == "mon" and data[0] in name_of:
+                sp, lo, hi, note = data
+                pins.append(["pokemon", *at(x, y), name_of[sp], [], f"{note} · Lv. {lo}" + (f"–{hi}" if hi != lo else "")])
+            elif kind == "trainer" and data not in seen_tr and 0 < data < 0x400:
+                seen_tr.add(data)
+                name, tr = trainer(data)
+                pins.append(["trainer", *at(x, y), name, [], "Trainer battle", tr])
+        for p in pins:
+            pin_count[p[0]] = pin_count.get(p[0], 0) + 1
+        name, label = title_parts(c)
+        e = {"id": ids[c], "key": f"{c[0]}.{c[1]}", "name": name, "w": m["w"] * BLOCK, "h": m["h"] * BLOCK, "crop": [0, 0], "part": 0,
+             "links": [[DIRS[d], title(t), [ids[t]]] for d, _, t in m["conns"] if d in DIRS and t in ids],
+             "wl": 1 if any(x["m"] != "Static" for x in rows.get(c, [])) or c in rows else 0, "pins": pins, "im": ids[c]}
+        if label:
+            e["roomLabel"] = label
+        out_maps.append(e)
+    for e in out_maps:  # an area drawn on several maps shows each map its own wild tables (import_atlas: wl / ws)
+        c = keep[e["id"]]
+        if e["wl"] and sum(1 for x in out_maps if x["name"] == e["name"] and x["wl"]) > 1:
+            e["ws"] = list(dict.fromkeys(x["sub"] for x in rows[c]))
+
+    # ---------- the overview: outdoor maps placed by their connections ----------
+    # only connections both maps make (the hack leaves one-way ones on story copies of a map: an Ash Gray Shamouti
+    # Island "connects" to Pallet Town); a map with none isn't on an overview, nor are caves and rooms
+    opposite = {1: 2, 2: 1, 3: 4, 4: 3}
+    edges = {}
+    for c in keep:
+        cw, ch = maps[c]["w"], maps[c]["h"]
+        for d, off, t in maps[c]["conns"]:
+            if t in ids and d in opposite and (opposite[d], -off, c) in maps[t]["conns"] and {maps[c]["type"], maps[t]["type"]}.isdisjoint({4, 8}):
+                tw, th = maps[t]["w"], maps[t]["h"]
+                dx, dy = {2: (off, -th), 1: (off, ch), 3: (-tw, off), 4: (cw, off)}[d]
+                edges.setdefault(c, []).append((t, dx, dy))
+    outdoor = sorted(edges)
+    pos, comps = {}, []
+    for c in outdoor:
+        if c in pos:
+            continue
+        pos[c], comp, todo = (0, 0), [c], [c]
+        while todo:
+            a = todo.pop()
+            for t, dx, dy in edges[a]:
+                if t not in pos:
+                    pos[t] = (pos[a][0] + dx, pos[a][1] + dy)
+                    comp.append(t)
+                    todo.append(t)
+        comps.append(comp)
+    comps.sort(key=len, reverse=True)
+    box = {}  # region -> [x0, y0, x1, y1] placed so far (metatiles)
+    for comp in comps:
+        rg = max({region(maps[c]) for c in comp}, key=lambda x: sum(region(maps[c]) == x for c in comp))
+        x0, y0 = min(pos[c][0] for c in comp), min(pos[c][1] for c in comp)
+        shift = (box[rg][0] - x0, box[rg][3] + 8 - y0) if rg in box else (-x0, -y0)  # an island: below what's placed
+        for c in comp:
+            pos[c] = (pos[c][0] + shift[0], pos[c][1] + shift[1])
+        xs = [pos[c][0] for c in comp] + [pos[c][0] + maps[c]["w"] for c in comp]
+        ys = [pos[c][1] for c in comp] + [pos[c][1] + maps[c]["h"] for c in comp]
+        old = box.get(rg, [min(xs), min(ys), max(xs), max(ys)])
+        box[rg] = [min(old[0], min(xs)), min(old[1], min(ys)), max(old[2], max(xs)), max(old[3], max(ys))]
+        for c in comp:
+            out_maps[ids[c]]["world"] = [pos[c][0] * BLOCK, pos[c][1] * BLOCK]
+            out_maps[ids[c]]["region"] = rg
+    reached = {p[4][0] for e in out_maps for p in e["pins"] if p[0] == "warp"} | {e["id"] for e in out_maps if "world" in e}
+    reached |= {l[2][0] for e in out_maps for l in e["links"]}
+    other = [e["id"] for e in out_maps if e["id"] not in reached]
+
+    # ---------- pictures ----------
+    imgs = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for c in keep:
+            w, h, rgb = render(c)
+            open(os.path.join(tmp, f"{ids[c]:04d}.ppm"), "wb").write(b"P6 %d %d 255\n" % (w, h) + rgb)
+        subprocess.run(["magick", "mogrify", "-format", "webp", "-define", "webp:lossless=true", "-define", "webp:method=6",
+                        os.path.join(tmp, "*.ppm")], check=True)
+        for c in keep:
+            imgs.append(base64.b64encode(open(os.path.join(tmp, f"{ids[c]:04d}.webp"), "rb").read()).decode())
+    print(f"  atlas: {len(out_maps)} maps ({sum(1 for e in out_maps if 'world' in e)} on overviews: "
+          f"{', '.join(sorted({e['region'] for e in out_maps if 'region' in e}))}), pins {pin_count}, {len(trainers)} trainers, "
+          f"{len(portraits)} portraits, {sum(len(i) * 3 // 4 for i in imgs) / 1e6:.1f} MB of pictures")
+    return {"maps": out_maps, "trainers": trainers, "portraits": portraits, "other": other}, imgs
+
+
+def main(args):
+    if len(args) != 1 or args[0] not in HACKS:
+        sys.exit(__doc__)
+    import hashlib
+    hack = HACKS[args[0]]
+    path = os.path.join(ROMS, args[0] + ".gba")
+    sha = hashlib.sha1(open(path, "rb").read()).hexdigest()
+    if sha != hack["sha1"]:
+        print(f"warning: {path} is not the ROM this was checked against (SHA-1 {sha})")
+    r = Rom(path)
+    print(f"{path}: FireRed (USA) 1.{r.rev} layout")
+    if "slug" not in hack:
+        check_vanilla(build(r, atlas=False, sprites=False))
+        return
+    c = build(r, sevii=hack.get("sevii", "Sevii Islands"), names=hack.get("names"))
+    check(c)
+    vanilla = os.path.join(ROMS, "firered.gba")
+    if os.path.isfile(vanilla):  # the same reader on the vanilla ROM must give vanilla values
+        print(f"{vanilla}: the vanilla check")
+        check_vanilla(build(Rom(vanilla), atlas=False, sprites=False))
+    c.update({"HACKNAME": hack["name"], "CREDIT": hack["credit"], "PACKDATE": hack["date"], "PACKREV": hack.get("rev", 0)})
+    import_romdocs.import_guide(hack["slug"], {}, page=("", lambda name: c.get(name)))
+    locs = sum(1 for i in c["ITEMS"] if i["loc"])
+    print(f"{len(c['DX'])} Pokémon, {len(c['DATA'])} areas with {sum(len(a['rows']) for a in c['DATA'])} encounter tables, "
+          f"{len(c['ITEMS'])} items ({locs} with places), {len(c['SPR'])} sprite sets, {len(c['ITIMG'])} item icons, "
+          f"{len(c['EDGES'])} evolutions, moves {'with' if c['split'] else 'without'} a physical/special split")
+
+
+def tables_of(row):
+    d = row["d"]
+    return [x for _, x in d["fish"]] if isinstance(d, dict) else [d]
+
+
+def check(c):
+    """Ash Gray: facts read by hand from the ROM with xxd."""
+    dx = {e["k"]: e for e in c["DX"]}
+    # 0x254A40 (gSpeciesInfo + 28 * 25): 23 37 1e 5a 32 28 0d 0d be 52 8000 ... genderRatio 00: an all-male Pikachu
+    pika = dx["pikachu"]
+    assert pika["s"] == [35, 55, 30, 50, 40, 90] and pika["t"] == ["electric"] and pika["ca"] == 190 and pika["ex"] == 82, pika
+    assert pika["ev"] == [0, 0, 0, 0, 0, 2] and pika["g"] == {"f": 0}
+    assert dx["bulbasaur"]["s"] == [45, 49, 49, 65, 65, 45] and dx["bulbasaur"]["t"] == ["grass", "poison"]
+    assert dx["crystal-onix"]["no"] == 389 and dx["crystal-onix"]["t"] == ["steel", "grass"] and "cat" not in dx["crystal-onix"]
+    # sTMHMMoves at 0x45A80C: 0801 5101 6001 5b01 f200: TM05 is move 242, named "CRUNCH" at 0x247094 + 13 * 242
+    tm = {i["k"]: i for i in c["ITEMS"]}
+    assert tm["tm01"]["n"] == "TM01 Focus Punch" and tm["tm05"]["n"] == "TM05 Crunch" and tm["tm05"]["mv"] == "m242"
+    # the moves' spare byte holds the physical/special split: Tackle 0, Water Gun 1, Growl 2
+    assert c["split"] and [c["MV"][m]["k"] for m in ("m33", "m55", "m45")] == ["p", "s", "o"]
+    # Route 1 is map 3.67 (header 0x7313BC): its land table at 0x71EFE4, slots (lv, lv, species): 2 Pidgey, 2 Spearow,
+    # 2 Rattata, 3 Pidgey, 3 Spearow, 3 Rattata, 4 Pidgey, 4 Rattata, 3 Sandshrew, 3 Sandshrew, 4 Mankey, 4 Sandshrew
+    r1 = next(a for a in c["DATA"] if a["name"] == "Route 1")
+    walk = next(x for x in r1["rows"] if x["m"] == "Walk" and x["sub"] == "")
+    assert walk["d"] == [["Pidgey", 35, "L2-4"], ["Spearow", 30, "L2-3"], ["Rattata", 25, "L2-4"], ["Sandshrew", 9, "L3-4"],
+                         ["Mankey", 1, "L4"]], walk["d"]
+    for a in c["DATA"]:
+        for x in a["rows"]:
+            for t in tables_of(x) if x["m"] != "Static" else []:
+                assert sum(e[1] for e in t) == 100, (a["name"], x)
+    # Pallet Town's lab: givemon PIKACHU, 5
+    pallet = next(a for a in c["DATA"] if a["name"] == "Pallet Town")
+    assert ["Pikachu", "L5", "Gift"] in next(x for x in pallet["rows"] if x["m"] == "Static")["d"]
+    # Viridian City (3.1) object 4 at 0x7412D4: item ball at 8, 5, script 0x821123: setorcopyvar 0x8000, 3 (Great Ball),
+    # setorcopyvar 0x8001, 1, callstd 1 (find item)
+    gb = tm["great-ball"]
+    assert ["Viridian City", next(i for i, a in enumerate(c["DATA"]) if a["name"] == "Viridian City"), "g", ""] in gb["loc"], gb["loc"]
+    atlas = {m["key"]: m for m in c["ATLASDATA"]["maps"]}
+    assert ["item", 8 * 16 + 8, 5 * 16 + 8, "great-ball", [], "g", ""] in atlas["3.1"]["pins"]
+    # Pallet Town 3.66 (40 x 40) connects north to 3.67 at offset 0; Route 1 (60 x 80) north to Viridian 3.1 at offset 32
+    p, r1m, v = atlas["3.66"], atlas["3.67"], atlas["3.1"]
+    assert p["region"] == r1m["region"] == v["region"] == "Kanto" and (p["w"], r1m["h"]) == (40 * 16, 80 * 16)
+    assert r1m["world"] == [p["world"][0], p["world"][1] - 80 * 16] and v["world"] == [r1m["world"][0] + 32 * 16, r1m["world"][1] - 40 * 16]
+    keys = {i["k"] for i in c["ITEMS"]}
+    assert all(p[3] in keys for m in atlas.values() for p in m["pins"] if p[0] == "item")
+    assert len(c["ATLASIMGS"]) == len(atlas) and all(i in range(len(c["ATLASDATA"]["trainers"])) for m in atlas.values()
+                                                       for p in m["pins"] if p[0] == "trainer" for i in [p[6]])
+    print("  Ash Gray checks passed")
+
+
+def check_vanilla(c):
+    """The same reader on vanilla FireRed 1.1 gives FireRed's values, and every wild table it shows is pret's."""
+    dx = {e["k"]: e for e in c["DX"]}
+    assert len(c["DX"]) == 386 and len(c["maps"]) == 425 and not c["split"]
+    assert dx["bulbasaur"]["s"] == [45, 49, 49, 65, 65, 45] and dx["pikachu"]["g"] == {"f": 50} and dx["deoxys"]["no"] == 386
+    assert dx["bulbasaur"]["cat"] == "Seed" and dx["bulbasaur"]["lv"][:2] == [[1, "m33"], [4, "m45"]]
+    items = {i["k"]: i for i in c["ITEMS"]}
+    assert items["tm01"]["n"] == "TM01 Focus Punch" and items["tm05"]["n"] == "TM05 Roar" and items["potion"]["pr"] == 300
+    assert [c["MV"][m]["k"] for m in ("m33", "m55", "m45")] == ["p", "s", "o"]
+    assert (2, 0, (3, 19)) in c["maps"][(3, 0)]["conns"]  # Pallet Town north to Route 1
+    assert ["Viridian Forest", next(i for i, a in enumerate(c["DATA"]) if a["name"] == "Viridian Forest"), "g", ""] in items["poke-ball"]["loc"]
+    r1 = next(a for a in c["DATA"] if a["name"] == "Route 1")
+    assert next(x for x in r1["rows"] if x["m"] == "Walk")["d"] == [["Pidgey", 50, "L2-5"], ["Rattata", 50, "L2-4"]]
+    wfile = os.path.join(PRET, "src", "data", "wild_encounters.json")
+    if os.path.isfile(wfile):
+        groups = json.load(open(os.path.join(PRET, "data", "maps", "map_groups.json")))
+        at = {json.load(open(os.path.join(PRET, "data", "maps", m, "map.json")))["id"]: (g, n)
+              for g, gname in enumerate(groups["group_order"]) for n, m in enumerate(groups[gname])}
+        by_name = {key_of(e["n"]).replace("-", ""): e["n"] for e in c["DX"]}  # pret's SPECIES_MR_MIME is "Mr. Mime"
+        compared = 0
+        for e in json.load(open(wfile))["wild_encounter_groups"][0]["encounters"]:
+            if not e["base_label"].endswith("_FireRed") or at.get(e["map"]) not in c["rows"]:
+                continue
+            for field, method, rates in (("land_mons", "Walk", LAND_RATES), ("water_mons", "Surf", WATER_RATES)):
+                row = next((x for x in c["rows"][at[e["map"]]] if x["m"] == method), None)
+                if field in e and row:
+                    want = table([(by_name[s["species"][8:].lower().replace("_", "")], rate, s["min_level"], s["max_level"])
+                                  for s, rate in zip(e[field]["mons"], rates)])
+                    assert row["d"] == want, (e["map"], method, row["d"], want)
+                    compared += 1
+        assert compared > 50, compared
+        print(f"  vanilla checks passed ({compared} wild tables equal to pret's)")
+    else:
+        print("  vanilla checks passed (no pret clone: wild tables not compared)")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
