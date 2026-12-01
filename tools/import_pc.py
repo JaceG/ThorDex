@@ -165,11 +165,12 @@ def value(expr):
 # ---------- pictures ----------
 
 def png_shades(rel):
-    """(width, height, rows) of a grayscale PNG, each pixel a shade 0 (black) - 3 (white)."""
+    """(width, height, rows) of a grayscale PNG, each pixel a shade 0 (black) - 3 (white). An indexed PNG of 4 colours
+    (pokecrystal's pictures, tools/import_cl.py) gives 3 - its colour index: rgbgfx keeps the PNG's colour order."""
     data = open(os.path.join(SRC, rel), "rb").read()
     chunks = import_romdocs.png_chunks(data)
     w, h, depth, ctype, _, _, inter = struct.unpack(">IIBBBBB", dict(chunks)[b"IHDR"])
-    assert ctype == 0 and inter == 0 and depth in (1, 2, 4, 8), rel
+    assert ctype in (0, 3) and inter == 0 and depth in (1, 2, 4, 8), rel
     raw = zlib.decompress(b"".join(d for k, d in chunks if k == b"IDAT"))
     stride, prev, rows, i = (w * depth + 7) // 8, bytearray((w * depth + 7) // 8), [], 0
     for _ in range(h):
@@ -189,7 +190,9 @@ def png_shades(rel):
                 line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
         prev = line
         top = (1 << depth) - 1
-        rows.append([((line[x * depth // 8] >> (8 - depth - x * depth % 8)) & top) * 3 // top for x in range(w)])
+        px = [(line[x * depth // 8] >> (8 - depth - x * depth % 8)) & top for x in range(w)]
+        assert ctype == 0 or max(px) <= 3, rel
+        rows.append([3 - v if ctype == 3 else v * 3 // top for v in px])
     return w, h, rows
 
 
