@@ -7,7 +7,7 @@ is, and a map of every area with its doors, items and trainers. ThorDex has guid
 download as you need them, and PokeMMO built in.
 
 **[⬇ Download the latest APK](https://github.com/JaceG/ThorDex/releases/latest/download/ThorDex.apk)** ·
-**[🌐 thordex.vercel.app](https://thordex.vercel.app)**
+**[🌐 thordex-app.vercel.app](https://thordex-app.vercel.app)**
 
 ![The Atlas: Azalea Town's map with its doors and items, and the Pokémon in its trees](docs/screenshots-dex/atlas-map.jpg)
 
