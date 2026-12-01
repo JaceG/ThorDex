@@ -4,6 +4,7 @@
   git clone -q --depth 1 https://github.com/pret/pokefirered.git data-src/pokefirered   # once: room labels, checks
   python3 tools/import_frrom.py ashgray        # reads data-src/roms/ashgray.gba, writes data-src/packs/ash-gray/
   python3 tools/import_frrom.py rocketedition  # data-src/roms/rocketedition.gba -> data-src/packs/rocket-edition/
+  python3 tools/import_frrom.py ultraviolet    # data-src/roms/ultraviolet.gba -> data-src/packs/ultra-violet/
   python3 -I tools/make_pack.py data-src/packs/ash-gray data-src/packs-out
 
 A FireRed-layout hack keeps FireRed's engine and data formats (the pret decompilation, github.com/pret/pokefirered,
@@ -47,6 +48,10 @@ HACKS = {
                       "credit": "Pokédex, encounters, items, maps and sprites read from the Fire Red Rocket Edition ROM (by colonelsalt), "
                                 "using the pret FireRed decompilation for its formats.",
                       "date": "2020-08-29", "rev": 0, "connected_first": True},  # v1.02's own date unconfirmed: the hack's source release on GitHub
+    "ultraviolet": {"slug": "ultra-violet", "name": "Ultra Violet", "sha1": "3b6c51d8fb6b513bdd01b7bda3ed8965bc985d58",
+                    "credit": "Pokédex, encounters, items, maps and sprites read from the Ultra Violet ROM (by LocksmithArmy), "
+                              "using the pret FireRed decompilation for its formats.",
+                    "date": "2018-06-10", "rev": 0, "connected_first": True, "ferry": True},  # v1.22's listed update; the ROM shows no version
     "firered": {"sha1": "dd5945db9b930750cb39d00c84da8571feebf417"},  # vanilla FireRed (USA 1.1): the check only
 }
 # Where the game's code holds each table's address: literal pool offsets in FireRed (USA) 1.0, 1.1 (and the function
@@ -82,6 +87,7 @@ SITES = {
     "trainer_class_names": (0x0D80A0, 0x0D80B4),  # gTrainerClassNames
     "trainer_pics": (0x03473C, 0x034750),  # gTrainerFrontPicTable
     "trainer_pals": (0x03474C, 0x034760),  # gTrainerFrontPicPaletteTable
+    "ferry": (0x1471B0, 0x147228),  # sWarpDestinations (seagallop.c): where the Seagallop ferry docks
     "new_game_warp": (0x054A04, 0x054A18),  # WarpToPlayersRoom's code itself (not a pointer): mov r0, #group / r1, #num
 }
 NUM_SPECIES, NUM_TMHM, NUM_TUTOR = 412, 58, 15  # FireRed's sizes; moves and abilities are counted (count_names())
@@ -122,7 +128,8 @@ assert len(CHARS) == 0xF7 and CHARS[0xA1] == "0" and CHARS[0xBB] == "A" and CHAR
 class Rom:
     def __init__(self, path, rev=None):
         self.d = open(path, "rb").read()
-        assert self.d[0xAC:0xB0] == b"BPRE", f"{path}: not a FireRed (USA) ROM"
+        # Game Freak's header (rom_header_gf.c) names the game, whatever game code a hack gives itself (Ultra Violet: PUVV)
+        assert self.d[0x108:0x11C] == b"pokemon red version\0", f"{path}: not built on FireRed"
         self.rev = self.d[0xBC] if rev is None else rev
         assert self.rev in (0, 1), self.rev
         self.at = {}
@@ -350,6 +357,8 @@ def script_facts(r, start):
             marts.append(lst)
         elif op == 0x5C:
             trainers.append(r.u16(a + 1))
+        elif op == 0x25 and r.u16(a) == 0x17B:  # special DoSeagallopFerryScene: a ferry ride (reachable() decides where)
+            warps.append("ferry")
         elif 0x39 <= op <= 0x3D or op == 0xD1:  # warp, warpsilent, warpdoor, warphole, warpteleport, warpspinenter
             warps.append((r.d[a], r.d[a + 1]))
     return items, mons, marts, trainers, warps
@@ -423,8 +432,10 @@ def map_scripts(r, m):
     return out
 
 
-def reachable(r, maps):
-    """The maps a new game reaches from its first map by warps, connections and the warps its scripts make."""
+def reachable(r, maps, ferry=False):
+    """The maps a new game reaches from its first map by warps, connections and the warps its scripts make. ferry: a
+    script starting the Seagallop ferry reaches its docks too (Vermilion, One to Seven Island, Cinnabar; not Navel Rock
+    or Birth Island, which take event tickets): Ultra Violet's 4-Points Isle is a ride from One Island's harbor."""
     site = SITES["new_game_warp"][r.rev]
     assert r.d[site + 1] == 0x20 and r.d[site + 3] == 0x21, "WarpToPlayersRoom: not mov r0, #group; mov r1, #num"
     start = (r.d[site], r.d[site + 2])
@@ -435,6 +446,8 @@ def reachable(r, maps):
         for s in [o["script"] for o in m["objects"]] + [c["script"] for c in m["coords"]] \
                 + [b["script"] for b in m["bgs"] if b["kind"] < 5] + map_scripts(r, m):
             to += script_facts(r, s)[4]
+        if ferry and "ferry" in to:
+            to += [tuple(r.d[r.at["ferry"] + 4 * i:r.at["ferry"] + 4 * i + 2]) for i in range(9)]
         for t in to:
             if t in maps and t not in seen:
                 seen.add(t)
@@ -478,7 +491,7 @@ def pret_labels(maps, names):
 
 # ---------- the guide ----------
 
-def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connected_first=False):
+def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connected_first=False, ferry=False):
     """Every constant import_guide reads, as a dict. Without atlas / sprites, the quick read the vanilla check uses.
     sevii: what the hack calls the region of the map sections after Kanto's; names: {dex number: name} for a hack's
     own forms that share a species' name, named by hand."""
@@ -604,7 +617,12 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
             shiny = r.colors(r.ptr(r.at["shiny_palettes"] + 8 * sp), compressed=True)
             SPR[k] = [len(IM), len(IM) + 1, len(PL)]
             for t in ("front_pics", "back_pics"):
-                IM.append(base64.b64encode(png(64, 64, tiled(r.lz77(r.ptr(r.at[t] + 8 * sp)), 8, 8), pal)).decode())
+                pic = r.ptr(r.at[t] + 8 * sp)
+                if r.d[pic] != 0x10:  # no picture of its own (Ultra Violet's White Hand has no back): an empty one
+                    print(f"  {n}: {t[:-5]} picture at {pic + 0x08000000:#x} isn't LZ77, left empty")
+                    IM.append(base64.b64encode(png(64, 64, [0] * 4096, pal)).decode())
+                    continue
+                IM.append(base64.b64encode(png(64, 64, tiled(r.lz77(pic), 8, 8), pal)).decode())
             PL.append(b"".join(pal).hex() + "|" + b"".join(shiny).hex())
     DX.sort(key=lambda e: (e["no"] == 0, e["no"]))
 
@@ -625,7 +643,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
 
     # ---------- maps: what a new game reaches ----------
     maps = read_maps(r)
-    start, reach = reachable(r, maps)
+    start, reach = reachable(r, maps, ferry)
     labels = pret_labels(maps, place)
     print(f"  {len(maps)} maps, {len(reach)} reachable from {start}")
     region = lambda m: "Kanto" if m["mapsec"] < SEVII_MAPSEC else sevii
@@ -973,11 +991,12 @@ def main(args):
     if sha != hack["sha1"]:
         print(f"warning: {path} is not the ROM this was checked against (SHA-1 {sha})")
     r = Rom(path)
-    print(f"{path}: FireRed (USA) 1.{r.rev} layout")
+    print(f"{path}: {r.d[0xA0:0xAC].decode('ascii', 'replace').strip(chr(0))} ({r.d[0xAC:0xB0].decode('ascii', 'replace')}), FireRed (USA) 1.{r.rev} layout")
     if "slug" not in hack:
         check_vanilla(build(r, atlas=False, sprites=False))
         return
-    c = build(r, sevii=hack.get("sevii", "Sevii Islands"), names=hack.get("names"), connected_first=hack.get("connected_first", False))
+    c = build(r, sevii=hack.get("sevii", "Sevii Islands"), names=hack.get("names"), connected_first=hack.get("connected_first", False),
+              ferry=hack.get("ferry", False))
     globals()["check_" + args[0]](c)
     vanilla = os.path.join(ROMS, "firered.gba")
     if os.path.isfile(vanilla):  # the same reader on the vanilla ROM must give vanilla values
@@ -1080,6 +1099,47 @@ def check_rocketedition(c):
     assert all(p[3] in keys for m in atlas.values() for p in m["pins"] if p[0] == "item")
     assert len(c["ATLASIMGS"]) == len(atlas)
     print("  Rocket Edition checks passed")
+
+
+def check_ultraviolet(c):
+    """Ultra Violet: facts read by hand from the ROM with xxd."""
+    dx = {e["k"]: e for e in c["DX"]}
+    # species 252 (an unused FireRed slot): name at 0x2469B4 "WHITE HAND", dex number 0x183 = 387 at 0x2521E4, base data
+    # 0x256314: 32 96 32 96 96 32 00 00 03: the placeholder's 50/150/50/150/150/50, Normal, catch rate 3, no ability
+    wh = dx["white-hand"]
+    assert wh["no"] == 387 and wh["s"] == [50, 150, 50, 150, 50, 150] and wh["t"] == ["normal"] and wh["ca"] == 3 and wh["ab"] == []
+    # Pikachu's base data differs from FireRed's only in its common held item: ca 00 = 202, LIGHT BALL (0x3DD2E0)
+    assert dx["pikachu"]["s"] == [35, 55, 30, 50, 40, 90] and dx["pikachu"]["hi"] == [["Light Ball", 50, ""]]
+    assert not c["split"] and len(c["MV"]) == 354
+    items = {i["k"]: i for i in c["ITEMS"]}
+    assert items["white-ball"]["pr"] == 200 and "premier-ball" not in items  # item 12 at 0x3DB238: "WHITE BALL"
+    assert items["tm01"]["n"] == "TM01 Focus Punch"
+    # Route 1 (3.19): the header moved (0x73408C) but its land slots are still FireRed's at 0x3C8E60
+    r1 = next(a for a in c["DATA"] if a["name"] == "Route 1")
+    assert next(x for x in r1["rows"] if x["m"] == "Walk")["d"] == [["Pidgey", 50, "L2-5"], ["Rattata", 50, "L2-4"]]
+    for a in c["DATA"]:
+        for x in a["rows"]:
+            for t in tables_of(x) if x["m"] != "Static" else []:
+                assert sum(e[1] for e in t) == 100, (a["name"], x)
+    # 4-Points Isle: One Island's harbor (32.4) runs, on resume (map script table 0x71A738: 05, 0x750500), compare
+    # 0x8004, 10 / call_if 0x750550, which warps to 43.0 (39 2b 00 ff 08 00 05 00): reached by the ferry
+    assert {(32, 4), (43, 0), (43, 1), (43, 4)} <= c["reach"]
+    # Haunted Forest (43.4) object 0 at 0x71B610: item ball at 36, 37, script 0x7516C5: setorcopyvar 0x8000, 0xB3
+    # (BRIGHTPOWDER), setorcopyvar 0x8001, 1, callstd 1
+    hf = next(i for i, a in enumerate(c["DATA"]) if a["name"] == "Haunted Forest")
+    assert ["Haunted Forest", hf, "g", ""] in items["brightpowder"]["loc"], items["brightpowder"]["loc"]
+    atlas = {m["key"]: m for m in c["ATLASDATA"]["maps"]}
+    assert ["item", 36 * 16 + 8, 37 * 16 + 8, "brightpowder", [], "g", ""] in atlas["43.4"]["pins"]
+    # Pallet Town 3.0 north to Route 1 3.19 at 0, Route 1 (24 x 40) north to Viridian at -12; 4-Points Isle 43.1 north
+    # to 43.2 (54 x 50) at 9
+    p, r1m, v, f1, f2 = atlas["3.0"], atlas["3.19"], atlas["3.1"], atlas["43.1"], atlas["43.2"]
+    assert p["region"] == r1m["region"] == v["region"] == "Kanto" and f1["region"] == f2["region"]
+    assert r1m["world"] == [p["world"][0], p["world"][1] - 40 * 16] and v["world"] == [r1m["world"][0] - 12 * 16, r1m["world"][1] - 40 * 16]
+    assert f2["world"] == [f1["world"][0] + 9 * 16, f1["world"][1] - 50 * 16]
+    keys = {i["k"] for i in c["ITEMS"]}
+    assert all(p[3] in keys for m in atlas.values() for p in m["pins"] if p[0] == "item")
+    assert len(c["ATLASIMGS"]) == len(atlas)
+    print("  Ultra Violet checks passed")
 
 
 def check_vanilla(c):
