@@ -289,10 +289,12 @@ def versions(html, slug=""):
     return [["" if i == 0 else v, label] for i, (v, label) in enumerate(found)]
 
 
-def import_guide(slug, names, ver=""):
-    """ver: a game version's folder ("f"): only its dex.db and sprites are built there, beside the default version's."""
-    html = open(os.path.join(SRC, slug, "index.html"), encoding="utf-8").read()
-    const = versioned(consts(html), ver, slug)
+def import_guide(slug, names, ver="", page=None):
+    """ver: a game version's folder ("f"): only its dex.db and sprites are built there, beside the default version's.
+    page: (html, const) for a guide that isn't a ROMDocs page (tools/import_pc.py): const(name) gives the same data a
+    ROMDocs page holds, plus CREDIT and PACKDATE ("YYYY-MM-DD", the pack version's date)."""
+    html, raw = page or (open(os.path.join(SRC, slug, "index.html"), encoding="utf-8").read(), None)
+    const = versioned(raw or consts(html), ver, slug)
     shared_sprites = ver and GUIDE.get(slug, {}).get("modes")  # a mode changes encounters only: sprites stay at the root
     DATA, DX, SPR, IM, PL = const("DATA"), const("DX"), const("SPR"), const("IM"), const("PL")
     NAMEKEY, TYPES = const("NAMEKEY") or {}, const("DEX") or {}  # DEX: types of every species in the encounters
@@ -369,7 +371,7 @@ def import_guide(slug, names, ver=""):
             os.makedirs(os.path.join(dest, "items"))
         icons = const("ITIMG") or []
         m = re.search(r"\bconst\s+KINDL\s*=\s*\{([^}]*)\}", html)  # how an item is had: a JS object, not JSON
-        how = dict(re.findall(r"(\w+):'([^']*)'", m.group(1))) if m else {}
+        how = raw("KINDL") if raw else dict(re.findall(r"(\w+):'([^']*)'", m.group(1))) if m else {}
         for c, cname in enumerate(const("ITCATS") or []):
             db.execute("INSERT INTO item_category VALUES (?,?)", (c, cname))
         for n, it in enumerate(items, 1):
@@ -436,12 +438,17 @@ def import_guide(slug, names, ver=""):
         print(f"{slug}: version {ver}: {len(DX)} Pokémon, {rows} encounter rows")
         return True
 
-    updates = json.load(open(os.path.join(SRC, "updates.json")))
-    dates = [e["date"] for e in updates.get("entries", []) if slug in e.get("hacks", [])]
+    if const("PACKDATE"):
+        dates = [const("PACKDATE")]
+    else:
+        updates = json.load(open(os.path.join(SRC, "updates.json")))
+        dates = [e["date"] for e in updates.get("entries", []) if slug in e.get("hacks", [])]
     # shortcut: two ROMDocs updates on the same day give the same version; bump FORMAT to force a new one
     version = int(max(dates, default="2026-01-01").replace("-", "")) * 100 + FORMAT
     guide = {**DEFAULT, **GUIDE.get(slug, {})}
     info = const("INFO") or info_doc.build(html, dest)  # Info as data (Gen 3 Evolved) or as a written page (RiverTeal)
+    if isinstance(info, list):  # Info as data sections (Lazarus): drawn like a written page
+        info = info_doc.from_sections(info)
     if isinstance(info, dict) and "TUT" in info:
         # a tutor's place links to its area in Wild Encounters: the guide gives the area's index, the app goes by name
         info["TUT"] = [[loc, DATA[i]["name"] if 0 <= i < len(DATA) else None, ms] for loc, i, ms in info.get("TUT", [])]
@@ -452,7 +459,7 @@ def import_guide(slug, names, ver=""):
         + (["atlas"] if atlas else []) + ["filters"]
     present = {r["m"] for a in DATA for r in a["rows"]}
     m = re.search(r"\bconst\s+METHODS\s*=\s*\[([^\]]*)\]", html)  # a JS array in single quotes, not JSON
-    order = re.findall(r"'([^']*)'", m.group(1)) if m else []
+    order = raw("METHODS") if raw else re.findall(r"'([^']*)'", m.group(1)) if m else []
     methods = [x for x in order if x in present] + sorted(present - set(order))
     alt = const("ALT") or {}
     types = [t for t in TYPE_ORDER if any(t in (e.get("t") or []) for e in DX + list(alt.get("DX", {}).values()))]  # either version's
@@ -460,7 +467,7 @@ def import_guide(slug, names, ver=""):
     parts = {p for a in DATA for r in a["rows"] for p in (
         [l for labels, _ in r["g"] for l in labels] if "g" in r else ["Day", "Night"] if r.get("n", "same") != "same" else [])}
     times = [p for p in PARTS if p in parts]
-    json.dump({"id": slug, "name": name, "platform": "", "version": version, "credit": CREDIT, "tabs": tabs,
+    json.dump({"id": slug, "name": name, "platform": "", "version": version, "credit": const("CREDIT") or CREDIT, "tabs": tabs,
                "filters": [f for f in guide["filters"] if f != "time" or times], "methods": methods,
                "types": [t.capitalize() for t in types], "times": times, "region": const("REGION") or "",
                "versions": versions(html, slug) if alt or guide.get("modes") else [],

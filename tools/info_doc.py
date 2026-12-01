@@ -175,6 +175,22 @@ class Doc(HTMLParser):
             self.need_card()["blocks"].append(pic)
 
 
+def from_sections(info):
+    """A guide's Info given as data sections (Lazarus: [{"k", "t", "b": [{"p"} / {"h"} / {"ul"} / {"tb": rows}]}])
+    -> the same {"doc": [...]} a written page gives, one untitled card per section; a table's first row is its head."""
+    doc = []
+    for s in info:
+        blocks = []
+        for b in s.get("b") or []:
+            if "tb" in b:
+                rows = b["tb"] or [[]]
+                blocks.append({"table": rows[1:], "head": rows[0]})
+            elif any(k in b for k in ("p", "h", "ul")):
+                blocks.append(b)
+        doc.append({"title": s.get("t", ""), "spoiler": False, "cards": [{"title": "", "sub": "", "blocks": blocks}]})
+    return {"doc": doc}
+
+
 def build(html, dest):
     """Writes info/*.png into dest and returns {"doc": [...]}, or None when the page has no written Info section."""
     div = info_div(html)
@@ -226,4 +242,7 @@ if __name__ == "__main__":  # self-check on a small page
     assert d[0]["cards"][0] == {"title": "About", "sub": "", "blocks": [{"p": "One & two."}, {"ul": ["A", "B"]}]}, d[0]
     assert d[1]["spoiler"] and d[1]["cards"][0]["title"] == "Shop" and d[1]["cards"][0]["sub"] == "City", d[1]
     assert d[1]["cards"][0]["blocks"][0] == {"table": [[{"t": "Body Slam", "move": "m30"}, "Fields"]], "head": ["Move", "Area"]}
+    s = from_sections([{"k": "a", "t": "Tips", "b": [{"p": "Hi"}, {"tb": [["A", "B"], ["1", "2"]]}, {"ul": ["x"]}]}])["doc"]
+    assert s == [{"title": "Tips", "spoiler": False, "cards": [{"title": "", "sub": "", "blocks": [
+        {"p": "Hi"}, {"table": [["1", "2"]], "head": ["A", "B"]}, {"ul": ["x"]}]}]}], s
     print("info_doc ok")
