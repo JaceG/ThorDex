@@ -11,7 +11,9 @@ the same constants a ROMDocs guide page holds (DX, DATA, MV, EDGES, ITEMS, SPR..
 import_romdocs.import_guide, so the pack is laid out exactly like the ROMDocs ones. Read as the standard build
 (no FAITHFUL, MONOCHROME, DEBUG...): see BUILD.
 """
-import base64, functools, os, re, struct, zlib
+import base64, functools, os, re, struct, sys, zlib
+
+import pc_atlas
 
 import import_romdocs
 
@@ -22,6 +24,7 @@ BUILD = set()  # -D flags of the build the guide describes: none is the standard
 CREDIT = ("Pokédex, encounters, items and sprites read from Polished Crystal's source code "
           "(github.com/Rangi42/polishedcrystal, development build f027515) by Rangi42 and contributors.")
 PACKDATE = "2026-12-01"
+PACKREV = 1  # +1 whenever this script's output changes (1: the Atlas), so installed copies update
 REGION_WORD = {"alolan": "Alola", "galarian": "Galar", "hisuian": "Hisui", "paldean": "Paldea",
                "paldean_fire": "Paldea Fire", "paldean_water": "Paldea Water"}
 NAME_FIX = {"Dudunsparc": "Dudunsparce"}  # the game's name field holds 10 letters
@@ -76,7 +79,7 @@ def enum(rel, first, stop=None):
     for line in lines(rel):
         c = code(line)
         if not on and c.startswith("const_def"):
-            n = int(c.split()[1]) if len(c.split()) > 1 else 0
+            n = value(c.split()[1]) if len(c.split()) > 1 else 0
         on = on or c == "const " + first
         if not on:
             if c.startswith("const ") or c.startswith("const_skip"):
@@ -784,10 +787,28 @@ def build():
                 ["Day", f"{span(hours['DAY_HOUR'], hours['EVE_HOUR'])}, plus {eve}% of {evening}"],
                 ["Night", f"{span(hours['NITE_HOUR'], hours['MORN_HOUR'])}, plus {100 - int(eve)}% of {evening}"]]
 
-    return {"DX": DX, "DATA": DATA, "MV": MV, "EDGES": EDGES, "SPR": SPR, "IM": IM, "PL": PL,
+    ATLASDATA, ATLASIMGS = pc_atlas.build(sys.modules[__name__], {
+        "maps": maps, "landmark": landmark, "rows": rows, "sub_of": sub_of, "level": level, "mon": mon, "species": species,
+        "item_of": lambda c: ikey.get(c) or ikey.get("KEY:" + c) or ikey.get("APRICORN:" + c), "lm_index": lm_c,
+        "kanto_from": landmark_start("KANTO_LANDMARK"), "orange_from": landmark_start("SHAMOUTI_LANDMARK")})
+    return {"DX": DX, "DATA": DATA, "ATLASDATA": ATLASDATA, "ATLASIMGS": ATLASIMGS, "MV": MV, "EDGES": EDGES, "SPR": SPR, "IM": IM, "PL": PL,
             "NAMEKEY": {e["n"]: e["k"] for e in DX}, "DEX": {e["n"]: {"t": e["t"], "e": []} for e in DX},
             "ITEMS": ITEMS, "ITCATS": ITCATS, "ITIMG": ITIMG, "DAYPARTS": DAYPARTS, "HACKNAME": "Polished Crystal", "REGION": "",
-            "KINDL": KINDL, "METHODS": METHODS, "CREDIT": CREDIT, "PACKDATE": PACKDATE}
+            "KINDL": KINDL, "METHODS": METHODS, "CREDIT": CREDIT, "PACKDATE": PACKDATE, "PACKREV": PACKREV}
+
+
+def landmark_start(name):
+    """The first landmark of a region: `DEF KANTO_LANDMARK EQU const_value` sits before its first const."""
+    n = -1
+    for l in lines("constants/landmark_constants.asm"):
+        c = code(l)
+        if c.startswith("const_def"):
+            n = 0
+        elif c.startswith("const ") and n >= 0:
+            n += 1
+        elif c.startswith("DEF " + name + " "):
+            return n
+    raise KeyError(name)
 
 
 def value_of(name):
@@ -842,6 +863,15 @@ def check(c):
             for t in ([t for _, t in r["g"]] if "g" in r else [r["d"]] if isinstance(r["d"], list) else [x for _, x in r["d"]["fish"]]):
                 if r["m"] != "Static":
                     assert abs(sum(e[1] for e in t) - 100) < 0.6, (a["name"], r, t)
+    atlas = {(m["name"], m.get("roomLabel")): m for m in c["ATLASDATA"]["maps"]}
+    nbt, r29 = atlas[("New Bark Town", None)], atlas[("Route 29", None)]
+    assert nbt["region"] == "Johto" and (nbt["w"], nbt["h"]) == (12 * 32, 9 * 32)  # NEW_BARK_TOWN is 12 x 9 blocks
+    assert r29["world"][0] + r29["w"] == nbt["world"][0] and r29["world"][1] == nbt["world"][1]  # connection west, offset 0
+    assert ["item", 48 * 16 + 8, 2 * 16 + 8, "potion", [], "g", ""] in r29["pins"]  # itemball_event 48, 2, POTION
+    keys = {i["k"] for i in c["ITEMS"]}
+    assert all(p[3] in keys for m in atlas.values() for p in m["pins"] if p[0] == "item")
+    assert all(any(a["name"] == m["name"] for a in c["DATA"]) for m in atlas.values() if m["wl"])
+    assert len(c["ATLASIMGS"]) == len(atlas)
     potion = next(i for i in c["ITEMS"] if i["k"] == "potion")
     assert potion["pr"] == 200 and any(l[2] == "s" for l in potion["loc"]), potion
 

@@ -145,10 +145,10 @@ def script_json(html, tag_id):
     return json.loads(m.group(1)) if m else None
 
 
-def import_atlas(html, dest, DATA, ITEMS):
+def import_atlas(html, dest, DATA, ITEMS, const=None):
     """The guide's Atlas: its maps and pins as the page shows them, with each map's wild tables and items worked out
     here the way the page works them out (wildFor, itemPins, renderItems in its script), so the app only draws."""
-    ad, imgs = script_json(html, "atlasdata"), script_json(html, "atlasimgs")
+    ad, imgs = (const("ATLASDATA"), const("ATLASIMGS")) if const else (script_json(html, "atlasdata"), script_json(html, "atlasimgs"))
     if not ad or not imgs:
         return False
     os.makedirs(os.path.join(dest, "atlas"))
@@ -243,8 +243,8 @@ def import_atlas(html, dest, DATA, ITEMS):
         keep.update({"wild": wild, "pins": pins, "items": items, "inWild": area is not None})
         out.append(keep)
     json.dump({"maps": out, "trainers": ad.get("trainers") or [], "other": ad.get("other") or [],
-               "regions": [r for r in ("Kanto", "Sevii", "Hoenn") if any(m.get("region") == r for m in out)]
-               + sorted({m["region"] for m in out if m.get("region") and m["region"] not in ("Kanto", "Sevii", "Hoenn")})},
+               "regions": [r for r in ("Johto", "Kanto", "Sevii", "Hoenn") if any(m.get("region") == r for m in out)]
+               + sorted({m["region"] for m in out if m.get("region") and m["region"] not in ("Johto", "Kanto", "Sevii", "Hoenn")})},
               open(os.path.join(dest, "atlas", "atlas.json"), "w"), ensure_ascii=False)
     return True
 
@@ -444,7 +444,8 @@ def import_guide(slug, names, ver="", page=None):
         updates = json.load(open(os.path.join(SRC, "updates.json")))
         dates = [e["date"] for e in updates.get("entries", []) if slug in e.get("hacks", [])]
     # shortcut: two ROMDocs updates on the same day give the same version; bump FORMAT to force a new one
-    version = int(max(dates, default="2026-01-01").replace("-", "")) * 100 + FORMAT
+    # PACKREV: a guide from elsewhere (import_pc.py) bumps it when its own output changes
+    version = int(max(dates, default="2026-01-01").replace("-", "")) * 100 + FORMAT + (const("PACKREV") or 0)
     guide = {**DEFAULT, **GUIDE.get(slug, {})}
     info = const("INFO") or info_doc.build(html, dest)  # Info as data (Gen 3 Evolved) or as a written page (RiverTeal)
     if isinstance(info, list):  # Info as data sections (Lazarus): drawn like a written page
@@ -454,7 +455,7 @@ def import_guide(slug, names, ver="", page=None):
         info["TUT"] = [[loc, DATA[i]["name"] if 0 <= i < len(DATA) else None, ms] for loc, i, ms in info.get("TUT", [])]
     if isinstance(info, dict):
         json.dump(info, open(os.path.join(dest, "info.json"), "w"), ensure_ascii=False)
-    atlas = import_atlas(html, dest, DATA, items)
+    atlas = import_atlas(html, dest, DATA, items, raw)
     tabs = ["dex"] + (["wild"] if rows else []) + (["items"] if items else []) + (["info"] if isinstance(info, dict) else []) \
         + (["atlas"] if atlas else []) + ["filters"]
     present = {r["m"] for a in DATA for r in a["rows"]}
