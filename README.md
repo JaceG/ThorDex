@@ -1,87 +1,110 @@
-# ThorPokeMMODex
+# ThorDex
 
-**A story checklist, Pokédex and region maps for PokeMMO, made for the AYN Thor's two screens.**
+**Guides for Pokémon fan games and ROM hacks, made for the AYN Thor's two screens.**
 
-A companion app for playing [PokeMMO](https://pokemmo.com) on a two-screen Android handheld like the AYN Thor. Keep the
-game on one screen and, on the other, tick off the story step by step, look up where any Pokémon lives, and see what
-you can catch on the route you're standing on.
+Play your game on one screen and keep its guide on the other: the Pokédex, what you can catch where, where every item
+is, and a map of every area with its doors, items and trainers. ThorDex has guides for 27 fan games and ROM hacks you
+download as you need them, and PokeMMO built in.
 
-[![Watch the 2½-minute tour](docs/tour-preview.gif)](https://github.com/JaceG/ThorPokeMMODex/releases/download/v1.2.0/ThorPokeMMODex-tour.mp4)
+**[⬇ Download the latest APK](https://github.com/JaceG/ThorDex/releases/latest/download/ThorDex.apk)** ·
+**[🌐 thordex.vercel.app](https://thordex.vercel.app)**
 
-**[🌐 thorpokemmodex.vercel.app](https://thorpokemmodex.vercel.app)** · **[▶ Watch the full tour (2 min 36 s)](https://github.com/JaceG/ThorPokeMMODex/releases/download/v1.2.0/ThorPokeMMODex-tour.mp4)**
-· **[⬇ Download the latest APK](https://github.com/JaceG/ThorPokeMMODex/releases/latest/download/ThorPokeMMODex.apk)**
+![The Atlas: Azalea Town's map with its doors and items, and the Pokémon in its trees](docs/screenshots-dex/atlas-map.jpg)
 
-![The app on the AYN Thor's top screen, with PokeMMO below](docs/thor.jpg)
+## What's in a guide
 
-## What it does
-
-### Story checklist
-The whole storyline for Kanto, Johto, Hoenn, Sinnoh and Unova (2,867 steps), split under place headings. Tick a step
-and it's saved per character. **Next step** jumps to where you are, and tapping a heading opens that place on the map.
-
-| | |
-|---|---|
-| ![Checklist](docs/screenshots/checklist.jpg) | ![A heading opens the map](docs/screenshots/heading-map.jpg) |
+Each guide shows the tabs its game's data supports.
 
 ### Pokédex
-720 Pokémon with sprites, types and every regional dex number. Browse as a list or swipe through a carousel. Each entry
-shows where it's found (method, levels, season, and the chance by morning, day and night) and its catch odds with
-every ball.
-
-| | | |
-|---|---|---|
-| ![Pokédex list](docs/screenshots/dex-list.jpg) | ![Where it lives](docs/screenshots/entry-locations.jpg) | ![Catch odds](docs/screenshots/entry-catch.jpg) |
-
-### Region maps
-Every region with its caves and islands. Tap a route to list what lives there with its odds, or use **Show on map** in
-an entry to light up everywhere a Pokémon is found.
-
-![Map](docs/screenshots/show-on-map.jpg)
-
-### Filters that show *and* hide
-One set of filters for the Pokédex and the map: name, type, rarity, encounter method, time of day and season. Tap a
-chip once to show only that, twice to hide it. **Now** sets the game's current time of day and season.
-
-![Filters](docs/screenshots/filters.jpg)
-
-### Both screens
-Four layouts for the big screen, each two panes side by side. **Swap screens** trades the game and the app between
-the screens in one tap.
+Every Pokémon in the game, with its sprites (and shiny sprites where the game has them), types, base stats, abilities,
+moves, evolutions and Pokédex entry, as that game has them, not as the original games do.
 
 | | |
 |---|---|
-| ![Hunt: map and the Pokémon at a place](docs/screenshots/hunt.jpg) **Hunt:** the map and what lives where you tap | ![Story](docs/screenshots/story.jpg) **Story:** the checklist and the Pokémon at your next step |
-| ![Browse](docs/screenshots/browse.jpg) **Browse:** the Pokédex list and an entry | ![Compare](docs/screenshots/compare.jpg) **Compare:** catch rates beside locations |
+| ![A Pokédex entry](docs/screenshots-dex/entry.jpg) | ![The same entry, shiny](docs/screenshots-dex/entry-shiny.jpg) |
 
-On the top screen the Thor's buttons work too: L2 and R2 pick a pane, the d-pad scrolls or pans, L1 and R1 zoom the
-map or step through Pokémon, A shows the open Pokémon on the map and B goes back.
+### Wild Encounters
+What lives in each area, how you meet it (walking, surfing, each rod, headbutt trees, Rock Smash and more), its levels,
+and its chance in each part of the day where the game has a clock.
+
+![Wild Encounters by time of day](docs/screenshots-dex/wild-times.jpg)
+
+### Items, Info and Atlas
+- **Items:** every item with its price and where you get it: on the ground, hidden, in shops, or from people.
+- **Info:** the guide's own notes, where it has them: rewards, tutors, side quests, tips.
+- **Atlas:** every map in the game, drawn from the game itself, joined into region overviews, with pins for doors (tap
+  through to where they lead), items, hidden items, trainers and their teams, and gift Pokémon. Pick a map to see what
+  lives there.
+
+![Info](docs/screenshots-dex/info.jpg)
+
+### Filters and both screens
+Filter the Pokédex and encounters by type, how you meet a Pokémon, time of day and EV yield. On the Thor, **Swap
+screens** trades the game and ThorDex between the screens in one tap; tell it which emulator you play in under
+Options → Swap screens with.
+
+## The guides
+
+**Built in:** PokeMMO, with its story checklist, region maps and Pokédex.
+
+**Download from Options → Add a guide:**
+
+| Game Boy Advance | Game Boy and Game Boy Color |
+|---|---|
+| Aesthetic Red · Ash Gray · Bill's Secret Garden DX · Brisk Emerald · Ceruleum · Classic · Crestfall · Elysium · Emerald Adventure · Fire Red Rocket Edition · Generation 3 Evolved · Lazarus · Perfect Fire Red · Perfect Leaf Green · Perfect Water Blue · Phoenix Red · RiverTeal · R.O.W.E. · Ultra Violet | Crystal Inheritance · Crystal Legacy · Lavender (demo) · Mystic Crystal · Polished Crystal · Silver Mirror · Yellow Legacy · Yellow Rediscovered |
+
+Each guide is made for one version of its game; the guide's credit (Options, at the bottom) says which.
+
+### PokeMMO
+
+The built-in PokeMMO guide adds a story checklist (2,867 steps across five regions), catch odds with every ball,
+seasons, and region maps with every route.
+
+[![Watch the PokeMMO tour](docs/tour-preview.gif)](https://github.com/JaceG/ThorPokeMMODex/releases/download/v1.2.0/ThorPokeMMODex-tour.mp4)
+
+| | |
+|---|---|
+| ![Story checklist](docs/screenshots/checklist.jpg) | ![Region map](docs/screenshots/show-on-map.jpg) |
+| ![Pokédex list](docs/screenshots/dex-list.jpg) | ![Where a Pokémon lives](docs/screenshots/entry-locations.jpg) |
 
 ## Install
 
-1. On your Android device, open the
-   [latest release](https://github.com/JaceG/ThorPokeMMODex/releases/latest) and download
-   `ThorPokeMMODex.apk`.
+1. On your Thor, open the [latest release](https://github.com/JaceG/ThorDex/releases/latest) and download
+   `ThorDex.apk`.
 2. Open it. Android asks once whether your browser may install apps; allow it, then tap **Install**.
+3. Open ThorDex and tick the guides you want. You can add more, or remove ones you're done with, from Options.
 
-Needs Android 8.0 or newer. It's built for the AYN Thor's two screens; on a one-screen device everything works
-except the top-screen layouts. It has only been tested on the Thor.
+Needs Android 8.0 or newer. It's built for the AYN Thor's two screens; on a one-screen device everything works except
+the top-screen layouts. It has only been tested on the Thor.
 
 ## Updates
 
-The app checks for a new release when you open it (at most every six hours), or when you tap **Check for updates** on
-its start screen. If there is one it shows what's new and offers to update; the first time, Android asks you to allow
-installs from ThorPokeMMODex. Your characters and ticked steps are kept.
+ThorDex checks for a new version of itself, and of your guides, when you open it (at most every six hours). It shows
+what's new and offers to update; the first time, Android asks you to allow installs from ThorDex. After an update,
+**What's new** shows what changed, and it's always under Options → What's new. Your settings are kept.
 
 ## Credits
 
-- **Story steps:** MightyBoxer's PokeMMO storyline guide, via BirdKeeperSneg's Story Progress Tracker.
-- **Pokédex data, encounter tables and sprites:** [PokeMMO Hub](https://pokemmohub.com).
-- **Region maps, place shapes and markers:** [Team Synergy](https://synergymmo.com/region-maps/).
+- **ROMDocs guides** (Aesthetic Red, Bill's Secret Garden DX, Brisk Emerald, Ceruleum, Classic, Crestfall, Crystal
+  Inheritance, Elysium, Emerald Adventure, Generation 3 Evolved, Lazarus, Mystic Crystal, Phoenix Red, RiverTeal,
+  R.O.W.E., Silver Mirror): encounters, Pokédex data, sprites and maps from [ROMDocs](https://veturian.github.io/pokemon/)
+  by veturian, used as published there.
+- **Polished Crystal, Crystal Legacy, Yellow Legacy and Lavender:** read from each game's published source code
+  ([Polished Crystal](https://github.com/Rangi42/polishedcrystal) by Rangi42 and contributors,
+  [Crystal Legacy](https://github.com/cRz-Shadows/Pokemon_Crystal_Legacy) and
+  [Yellow Legacy](https://github.com/cRz-Shadows/Pokemon_Yellow_Legacy) by TheSmithPlays and contributors,
+  [Lavender](https://github.com/just-late/pokelavender) by just-late and contributors).
+- **Ash Gray** (metapod23), **Fire Red Rocket Edition** (colonelsalt), **Ultra Violet** (LocksmithArmy), **Perfect Fire
+  Red / Leaf Green / Water Blue** (DarthBR and CreamELDudJafar) and **Yellow Rediscovered** (Dragostino): read from the
+  games themselves, using the [pret](https://github.com/pret) FireRed and Yellow disassemblies for their formats.
+- **PokeMMO guide:** story steps from MightyBoxer's PokeMMO storyline guide via BirdKeeperSneg's Story Progress Tracker;
+  Pokédex data, encounter tables and sprites from [PokeMMO Hub](https://pokemmohub.com); region maps from
+  [Team Synergy](https://synergymmo.com/region-maps/). Used with their permission.
 
-All used with their permission. Thank you!
+Every game belongs to its makers. Thank you all!
 
-This is a fan project, not affiliated with PokeMMO, Nintendo, Game Freak, Creatures or The Pokémon Company. Pokémon
-names, sprites and related art belong to their owners.
+This is a fan project, not affiliated with any of the games' makers, PokeMMO, Nintendo, Game Freak, Creatures or The
+Pokémon Company. Pokémon names, sprites and related art belong to their owners. ThorDex includes no games or ROMs.
 
 ## Building it yourself
 
@@ -90,9 +113,13 @@ Android Studio's bundled Java, runs a self-check, and signs the APK. Signing nee
 with its password in `signing/password`. An APK signed with a different key can't update copies installed from these
 releases.
 
-`tools/import_data.py` rebuilds the bundled Pokédex and map data from the sites above.
+- `tools/release.sh 1.1.0 "notes"` publishes a new version (notes one change per line; they become What's new).
+- `tools/publish_packs.sh` rebuilds every guide and publishes them with `packs.json`. The importers in `tools/` read
+  [ROMDocs](https://github.com/veturian/pokemon), each game's source code, or a game's own files; none of those sources
+  are in this repository.
+- `tools/site_guides.py` refreshes the guide table on the website (`site/`).
 
 ## License
 
-The app's code is under the [MIT License](LICENSE). The bundled data, sprites and maps listed under Credits are **not**
-covered by it: they belong to their owners and are included with their permission for this app only.
+The app's code is under the [MIT License](LICENSE). The guide data, sprites and maps are **not** covered by it: they
+belong to the games' makers and the sources listed under Credits.
