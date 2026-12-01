@@ -1,1 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0e0d14"/><circle cx="16" cy="16" r="7" fill="#b39ddb"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>ThorDex app icon</title>
+  <desc>A charcoal dual-screen clamshell handheld inside a navy disc, with a red upper rim and white lower rim.</desc>
+  <!-- Two semicircles form an 82-unit rim, eight percent of the diameter. -->
+  <path fill="#E3350D" d="M0 512a512 512 0 0 1 1024 0H0Z"/>
+  <path fill="#F4F4F4" d="M0 512h1024a512 512 0 0 1-1024 0Z"/>
+  <path fill="#1B2440" d="M942 512a430 430 0 1 1-860 0 430 430 0 1 1 860 0Z"/>
+  <!-- Front-on lid: simple casing, inset bezel, one quiet screen colour. -->
+  <path fill="#505663" d="M250 210h524q40 0 40 40v260q0 40-40 40H250q-40 0-40-40V250q0-40 40-40Z"/>
+  <path fill="#2A2D34" d="M250 217h524q33 0 33 33v260q0 33-33 33H250q-33 0-33-33V250q0-33 33-33Z"/>
+  <path fill="#141C29" d="M253 235h518q15 0 15 15v260q0 15-15 15H253q-15 0-15-15V250q0-15 15-15Z"/>
+  <path fill="#8BD0CF" d="M261 247h502q11 0 11 11v244q0 11-11 11H261q-11 0-11-11V258q0-11 11-11Z"/>
+  <!-- Lower housing and a distinct, unadorned hinge. -->
+  <path fill="#505663" d="M250 569h524q40 0 40 40v165q0 40-40 40H250q-40 0-40-40V609q0-40 40-40Z"/>
+  <path fill="#2A2D34" d="M250 576h524q33 0 33 33v165q0 33-33 33H250q-33 0-33-33V609q0-33 33-33Z"/>
+  <path fill="#424854" d="M258 546h508q16 0 16 16t-16 16H258q-16 0-16-16t16-16Z"/>
+  <path fill="#5C6370" d="M268 550h488q4 0 4 4t-4 4H268q-4 0-4-4t4-4Z"/>
+  <!-- Smaller central screen. -->
+  <path fill="#141C29" d="M410 600h204q16 0 16 16v160q0 16-16 16H410q-16 0-16-16V616q0-16 16-16Z"/>
+  <path fill="#79BEC9" d="M414 612h196q8 0 8 8v152q0 8-8 8H414q-8 0-8-8V620q0-8 8-8Z"/>
+  <!-- Left D-pad; four separate right face buttons. -->
+  <path fill="#A5AEBC" d="M294 605h24v25h25v24h-25v25h-24v-25h-25v-24h25Z"/>
+  <path fill="#A5AEBC" d="M732 614a14 14 0 1 1-28 0 14 14 0 1 1 28 0Zm-28 28a14 14 0 1 1-28 0 14 14 0 1 1 28 0Zm56 0a14 14 0 1 1-28 0 14 14 0 1 1 28 0Zm-28 28a14 14 0 1 1-28 0 14 14 0 1 1 28 0Z"/>
+  <!-- Two analog sticks, with light collars for small-size legibility. -->
+  <path fill="#8694A7" d="M341 742a35 35 0 1 1-70 0 35 35 0 1 1 70 0Zm412 0a35 35 0 1 1-70 0 35 35 0 1 1 70 0Z"/>
+  <path fill="#343B49" d="M330 742a24 24 0 1 1-48 0 24 24 0 1 1 48 0Zm412 0a24 24 0 1 1-48 0 24 24 0 1 1 48 0Z"/>
+</svg>

@@ -3,17 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ThorPokeMMODex: your second screen for PokeMMO</title>
-<meta name="description" content="A free story checklist, Pokédex and region maps for PokeMMO, made for the AYN Thor's two screens. Download it from GitHub.">
+<title>ThorDex: game guides for the AYN Thor's second screen</title>
+<meta name="description" content="Free guides for Pokémon fan games, ROM hacks and PokeMMO, made for the AYN Thor's two screens: Pokédex, wild encounters, items and maps beside your game.">
 <meta name="theme-color" content="#0e0d14">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<!-- The site's address isn't settled yet: change these three URLs when it is. -->
+<link rel="canonical" href="https://thordex.vercel.app/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="ThorPokeMMODex: your second screen for PokeMMO">
-<meta property="og:description" content="Story checklist, Pokédex and region maps, made for the AYN Thor's two screens. Free and open source.">
-<meta property="og:url" content="https://thorpokemmodex.vercel.app/">
-<meta property="og:image" content="https://thorpokemmodex.vercel.app/og.png">
+<meta property="og:title" content="ThorDex: game guides for the AYN Thor's second screen">
+<meta property="og:description" content="Pokédex, wild encounters, items and maps for 28 games, beside your emulator on the Thor's other screen. Free and open source.">
+<meta property="og:url" content="https://thordex.vercel.app/">
+<meta property="og:image" content="https://thordex.vercel.app/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The ThorDex icon, a two-screen handheld, beside the words ThorDex and game guides for the Thor's second screen.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -25,13 +30,15 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="nav wrap">
-  <a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>ThorPokeMMODex</a>
+  <a class="brand" href="#top"><img class="mark" src="favicon.svg" width="30" height="30" alt="">ThorDex</a>
   <nav aria-label="Sections">
+    <a href="#guides">Guides</a>
     <a href="#features">Features</a>
-    <a href="#tour">Tour</a>
+    <a href="#screens">Two screens</a>
     <a href="#install">Install</a>
+    <a href="#credits">Credits</a>
   </nav>
-  <a class="btn btn-ghost btn-sm" href="https://github.com/JaceG/ThorPokeMMODex">GitHub <span aria-hidden="true">↗</span></a>
+  <a class="btn btn-ghost btn-sm" href="https://github.com/JaceG/ThorDex">GitHub <span aria-hidden="true">↗</span></a>
 </header>
 
 <main id="main">
@@ -39,105 +46,261 @@
     <canvas class="hero-shader" aria-hidden="true"></canvas>
     <div class="hero-inner wrap">
       <div class="hero-copy">
-        <span class="chip">Free · Open source · Android</span>
-        <h1>Your second screen for PokeMMO.</h1>
-        <p class="lede">A story checklist, a full Pokédex and every region map, built for the AYN Thor's two screens. Keep playing on one and look things up on the other.</p>
+        <span class="chip">Free and open source</span>
+        <h1>Play on one screen. Keep the guide on the other.</h1>
+        <p class="lede">ThorDex puts a full guide to your Pokémon fan game or ROM hack on one of the AYN Thor's screens while your emulator runs on the other. 27 guides to download, and PokeMMO built in.</p>
         <div class="ctas">
-          <a class="btn btn-primary" href="https://github.com/JaceG/ThorPokeMMODex/releases/latest">Download on GitHub</a>
-          <a class="btn btn-ghost" href="#tour"><span aria-hidden="true">▶</span> Watch the tour</a>
+          <a class="btn btn-primary" href="https://github.com/JaceG/ThorDex/releases/latest/download/ThorDex.apk">Download ThorDex.apk</a>
+          <a class="btn btn-ghost" href="#guides">See all 28 guides</a>
         </div>
-        <p class="meta">v1.2.0 · Android 8.0+ · 44 MB · Updates itself</p>
+        <p class="meta">For Android 8.0 or newer. It keeps itself and your guides up to date.</p>
       </div>
-      <img class="hero-art" src="thor.jpg" width="1280" height="720" alt="The AYN Thor with ThorPokeMMODex's map on the top screen and PokeMMO on the bottom screen.">
+      <figure class="hero-fig">
+        <!-- PLACEHOLDER (new recording): a hero photo of a fan-game guide on the Thor, e.g. the Atlas on the top
+             screen and the emulator on the bottom. Until then this is the PokeMMO guide, captioned as such. -->
+        <img class="hero-art" src="thor.jpg" width="1280" height="720" alt="An AYN Thor with ThorDex's PokeMMO guide on the top screen, showing the Kanto map beside Route 9's Pokémon, and PokeMMO running on the bottom screen.">
+        <figcaption>The PokeMMO guide on the top screen, the game below.</figcaption>
+      </figure>
     </div>
   </section>
 
   <section class="stats wrap" aria-label="In numbers">
-    <div><strong>2,867</strong><span>story steps, 5 regions</span></div>
-    <div><strong>720</strong><span>Pokémon with sprites</span></div>
-    <div><strong>33k</strong><span>encounter rows</span></div>
-    <div><strong>2</strong><span>screens, one tap to swap</span></div>
+    <div><strong>28</strong><span>guides, PokeMMO included</span></div>
+    <div><strong>15</strong><span>with an Atlas of every map</span></div>
+    <div><strong>1 tap</strong><span>to swap screens with your emulator</span></div>
+    <div><strong>0</strong><span>ads, accounts or tracking</span></div>
   </section>
 
-  <section class="section wrap center" id="tour">
-    <span class="chip">Tour</span>
-    <h2>See it in two and a half minutes.</h2>
-    <p class="sub">Every feature on the Thor, then up close.</p>
-    <div class="player">
-      <video src="media/tour.mp4" poster="thor.jpg" preload="none" playsinline aria-label="ThorPokeMMODex tour, 2 minutes 36 seconds, no sound"></video>
-      <button class="play" type="button" aria-label="Play the tour"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a.6.6 0 0 0 .9.5l10.4-6.5a.6.6 0 0 0 0-1L8.9 5a.6.6 0 0 0-.9.5Z"/></svg></button>
+  <section class="section wrap" id="guides">
+    <div class="center">
+      <span class="chip">Guides</span>
+      <h2>Download only the games you play.</h2>
+      <p class="sub">Pick guides when you first open ThorDex, and add or remove them any time after. Each guide has the tabs its game's data supports, and every one has Filters.</p>
     </div>
+
+    <div class="builtin">
+      <div>
+        <p class="builtin-tag">Built in</p>
+        <h3>PokeMMO</h3>
+      </div>
+      <p>A story checklist for Kanto, Johto, Hoenn, Sinnoh and Unova, every region map, a Pokédex of 720 Pokémon with where to find them by season and time of day, and catch odds for every ball.</p>
+    </div>
+
+    <div class="table-wrap">
+      <table class="guides">
+        <caption class="sr-only">The 27 downloadable guides, the tabs each one has, its times of day and its download size</caption>
+        <thead>
+          <tr><th scope="col">Guide</th><th scope="col">Pokédex</th><th scope="col">Wild</th><th scope="col">Items</th><th scope="col">Info</th><th scope="col">Atlas</th><th scope="col">Times of day</th><th scope="col" class="size">Size</th></tr>
+        </thead>
+<!-- guides:start (tools/site_guides.py writes this part) -->
+<tbody>
+<tr class="group"><th colspan="8" scope="rowgroup">Game Boy Advance <span>19 guides</span></th></tr>
+<tr><th scope="row">Aesthetic Red<small>Normal and Faithful versions</small></th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t on" data-label="Atlas"><span class="yes" role="img" aria-label="Yes"></span></td><td class="time" data-label="Times of day"><span class="none">–</span></td><td class="size">4.6 MB</td></tr>
+<tr><th scope="row">Ash Gray</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t on" data-label="Atlas"><span class="yes" role="img" aria-label="Yes"></span></td><td class="time" data-label="Times of day"><span class="none">–</span></td><td class="size">4.0 MB</td></tr>
+<tr><th scope="row">Bill&#x27;s Secret Garden DX</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t" data-label="Atlas"><span class="no" role="img" aria-label="No"></span></td><td class="time" data-label="Times of day"><span class="none">–</span></td><td class="size">2.4 MB</td></tr>
+<tr><th scope="row">Brisk Emerald</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t" data-label="Atlas"><span class="no" role="img" aria-label="No"></span></td><td class="time" data-label="Times of day"><span class="none">–</span></td><td class="size">5.3 MB</td></tr>
+<tr><th scope="row">Ceruleum</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t" data-label="Atlas"><span class="no" role="img" aria-label="No"></span></td><td class="time" data-label="Times of day"><span class="none">–</span></td><td class="size">1.6 MB</td></tr>
+<tr><th scope="row">Classic</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t" data-label="Atlas"><span class="no" role="img" aria-label="No"></span></td><td class="time" data-label="Times of day">Day, Night</td><td class="size">1.7 MB</td></tr>
+<tr><th scope="row">Crestfall</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t" data-label="Atlas"><span class="no" role="img" aria-label="No"></span></td><td class="time" data-label="Times of day"><span class="none">–</span></td><td class="size">5.2 MB</td></tr>
+<tr><th scope="row">Elysium</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Items"><span class="no" role="img" aria-label="No"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t" data-label="Atlas"><span class="no" role="img" aria-label="No"></span></td><td class="time" data-label="Times of day"><span class="none">–</span></td><td class="size">1.7 MB</td></tr>
+<tr><th scope="row">Emerald Adventure</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t" data-label="Atlas"><span class="no" role="img" aria-label="No"></span></td><td class="time" data-label="Times of day">Day, Night</td><td class="size">5.2 MB</td></tr>
+<tr><th scope="row">Fire Red Rocket Edition</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t on" data-label="Atlas"><span class="yes" role="img" aria-label="Yes"></span></td><td class="time" data-label="Times of day"><span class="none">–</span></td><td class="size">3.3 MB</td></tr>
+<tr><th scope="row">Generation 3 Evolved</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Info"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Atlas"><span class="yes" role="img" aria-label="Yes"></span></td><td class="time" data-label="Times of day"><span class="none">–</span></td><td class="size">11.2 MB</td></tr>
+<tr><th scope="row">Lazarus</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Info"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Atlas"><span class="yes" role="img" aria-label="Yes"></span></td><td class="time" data-label="Times of day">Day, Night</td><td class="size">3.3 MB</td></tr>
+<tr><th scope="row">Perfect Fire Red</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t on" data-label="Atlas"><span class="yes" role="img" aria-label="Yes"></span></td><td class="time" data-label="Times of day"><span class="none">–</span></td><td class="size">3.8 MB</td></tr>
+<tr><th scope="row">Perfect Leaf Green</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t on" data-label="Atlas"><span class="yes" role="img" aria-label="Yes"></span></td><td class="time" data-label="Times of day"><span class="none">–</span></td><td class="size">3.8 MB</td></tr>
+<tr><th scope="row">Perfect Water Blue</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t on" data-label="Atlas"><span class="yes" role="img" aria-label="Yes"></span></td><td class="time" data-label="Times of day"><span class="none">–</span></td><td class="size">3.8 MB</td></tr>
+<tr><th scope="row">Phoenix Red</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t" data-label="Atlas"><span class="no" role="img" aria-label="No"></span></td><td class="time" data-label="Times of day"><span class="none">–</span></td><td class="size">1.7 MB</td></tr>
+<tr><th scope="row">R.O.W.E.</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t" data-label="Atlas"><span class="no" role="img" aria-label="No"></span></td><td class="time" data-label="Times of day">Day, Night</td><td class="size">5.8 MB</td></tr>
+<tr><th scope="row">RiverTeal</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Info"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Atlas"><span class="no" role="img" aria-label="No"></span></td><td class="time" data-label="Times of day"><span class="none">–</span></td><td class="size">3.8 MB</td></tr>
+<tr><th scope="row">Ultra Violet</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t on" data-label="Atlas"><span class="yes" role="img" aria-label="Yes"></span></td><td class="time" data-label="Times of day"><span class="none">–</span></td><td class="size">4.1 MB</td></tr>
+</tbody>
+<tbody>
+<tr class="group"><th colspan="8" scope="rowgroup">Game Boy and Game Boy Color <span>8 guides</span></th></tr>
+<tr><th scope="row">Crystal Inheritance</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t" data-label="Atlas"><span class="no" role="img" aria-label="No"></span></td><td class="time" data-label="Times of day">Morning, Day, Night</td><td class="size">1.1 MB</td></tr>
+<tr><th scope="row">Crystal Legacy</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t on" data-label="Atlas"><span class="yes" role="img" aria-label="Yes"></span></td><td class="time" data-label="Times of day">Morning, Day, Night</td><td class="size">1.8 MB</td></tr>
+<tr><th scope="row">Lavender</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t on" data-label="Atlas"><span class="yes" role="img" aria-label="Yes"></span></td><td class="time" data-label="Times of day">Morning, Day, Night</td><td class="size">1.1 MB</td></tr>
+<tr><th scope="row">Mystic Crystal</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t on" data-label="Atlas"><span class="yes" role="img" aria-label="Yes"></span></td><td class="time" data-label="Times of day">Morning, Day, Night</td><td class="size">1.9 MB</td></tr>
+<tr><th scope="row">Polished Crystal</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t on" data-label="Atlas"><span class="yes" role="img" aria-label="Yes"></span></td><td class="time" data-label="Times of day">Morning, Day, Night</td><td class="size">3.3 MB</td></tr>
+<tr><th scope="row">Silver Mirror<small>Classic and Alternate Gen 2 modes</small></th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t" data-label="Atlas"><span class="no" role="img" aria-label="No"></span></td><td class="time" data-label="Times of day">Morning, Day, Evening, Night</td><td class="size">1.1 MB</td></tr>
+<tr><th scope="row">Yellow Legacy</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t on" data-label="Atlas"><span class="yes" role="img" aria-label="Yes"></span></td><td class="time" data-label="Times of day"><span class="none">–</span></td><td class="size">0.7 MB</td></tr>
+<tr><th scope="row">Yellow Rediscovered</th><td class="t on" data-label="Pokédex"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Wild"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t on" data-label="Items"><span class="yes" role="img" aria-label="Yes"></span></td><td class="t" data-label="Info"><span class="no" role="img" aria-label="No"></span></td><td class="t on" data-label="Atlas"><span class="yes" role="img" aria-label="Yes"></span></td><td class="time" data-label="Times of day"><span class="none">–</span></td><td class="size">0.7 MB</td></tr>
+</tbody>
+<!-- guides:end -->
+      </table>
+    </div>
+    <p class="table-note">A dash under Times of day means the game has no day and night for wild Pokémon.</p>
   </section>
 
   <section class="section wrap" id="features">
     <div class="center">
-      <span class="chip">Features</span>
-      <h2>Everything you'd tab out for.</h2>
-      <p class="sub">No more alt-tabbing to wikis and maps mid-route.</p>
+      <span class="chip">Inside a guide</span>
+      <h2>Everything you'd stop to look up.</h2>
+      <p class="sub">Each guide lays its data out the way the game's own guide or source does. These samples are real rows from the guides.</p>
     </div>
 
+    <div class="tabs" data-tabs>
+      <div class="rail" role="tablist" aria-label="Guide tabs" aria-orientation="vertical">
+        <button role="tab" id="t-dex" aria-controls="p-dex" aria-selected="true">Pokédex</button>
+        <button role="tab" id="t-wild" aria-controls="p-wild" aria-selected="false" tabindex="-1">Wild Encounters</button>
+        <button role="tab" id="t-items" aria-controls="p-items" aria-selected="false" tabindex="-1">Items</button>
+        <button role="tab" id="t-info" aria-controls="p-info" aria-selected="false" tabindex="-1">Info</button>
+        <button role="tab" id="t-atlas" aria-controls="p-atlas" aria-selected="false" tabindex="-1">Atlas</button>
+        <button role="tab" id="t-filters" aria-controls="p-filters" aria-selected="false" tabindex="-1">Filters</button>
+      </div>
+
+      <article class="panel" role="tabpanel" id="p-dex" aria-labelledby="t-dex">
+        <div class="panel-copy">
+          <h3>Stats, abilities, moves and evolutions.</h3>
+          <p>Every Pokémon with its sprite and shiny sprite, base stats, EV yield, abilities, evolution chain, the moves it learns and how, and where it's found.</p>
+          <ul><li>NEW marks a move it doesn't learn in the original game</li><li>Each game's own dex numbers</li></ul>
+        </div>
+        <!-- PLACEHOLDER (new recording): a fan-game guide's Pokédex entry on the Thor. -->
+        <figure class="sample">
+          <figcaption>Numel, in the Lazarus guide</figcaption>
+          <p class="sample-head"><strong>Numel</strong><span>Fire · Ground</span></p>
+          <dl class="statbars">
+            <div><dt>HP</dt><dd style="--v:60">60</dd></div>
+            <div><dt>Attack</dt><dd style="--v:60">60</dd></div>
+            <div><dt>Defense</dt><dd style="--v:40">40</dd></div>
+            <div><dt>Sp. Atk</dt><dd style="--v:65">65</dd></div>
+            <div><dt>Sp. Def</dt><dd style="--v:45">45</dd></div>
+            <div><dt>Speed</dt><dd style="--v:35">35</dd></div>
+          </dl>
+          <p class="sample-row"><span>Abilities</span>Oblivious, Simple, Own Tempo</p>
+          <p class="sample-row"><span>Evolves</span>into Camerupt at Lv. 33</p>
+        </figure>
+      </article>
+
+      <article class="panel" role="tabpanel" id="p-wild" aria-labelledby="t-wild">
+        <div class="panel-copy">
+          <h3>What's out there, and when.</h3>
+          <p>Area by area in the game's order: each spot and method, with the rod or move it needs, every Pokémon's level, its chance by time of day where the game has one, and its EV yield.</p>
+          <ul><li>Static and gift Pokémon with their notes</li><li>Tap a Pokémon to open its entry</li></ul>
+        </div>
+        <!-- PLACEHOLDER (new recording): Wild Encounters, or the Area layout, in a fan-game guide. -->
+        <figure class="sample">
+          <figcaption>Route 29, walking, in the Crystal Legacy guide</figcaption>
+          <table class="mini">
+            <thead><tr><th scope="col">Pokémon</th><th scope="col">Level</th><th scope="col">Morning</th><th scope="col">Day</th><th scope="col">Night</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Pidgey</th><td>2–3</td><td>50%</td><td>50%</td><td class="dim">–</td></tr>
+              <tr><th scope="row">Sentret</th><td>2–3</td><td>40%</td><td>40%</td><td class="dim">–</td></tr>
+              <tr><th scope="row">Rattata</th><td>2</td><td>5%</td><td>5%</td><td class="dim">–</td></tr>
+              <tr><th scope="row">Hoppip</th><td>3</td><td>5%</td><td>5%</td><td class="dim">–</td></tr>
+              <tr><th scope="row">Hoothoot</th><td>2–3</td><td class="dim">–</td><td class="dim">–</td><td>55%</td></tr>
+              <tr><th scope="row">Rattata</th><td>2–3</td><td class="dim">–</td><td class="dim">–</td><td>45%</td></tr>
+            </tbody>
+          </table>
+        </figure>
+      </article>
+
+      <article class="panel" role="tabpanel" id="p-items" aria-labelledby="t-items">
+        <div class="panel-copy">
+          <h3>Every item, and every place it turns up.</h3>
+          <p>Items in the game's own categories, each with its icon and what it does. Tap one for every place it's found: on the ground, hidden, in a shop with its price, or as a gift.</p>
+          <ul><li>Search names, descriptions and places</li><li>Places open their wild Pokémon</li></ul>
+        </div>
+        <!-- PLACEHOLDER (new recording): the Items tab in a fan-game guide. -->
+        <figure class="sample">
+          <figcaption>Max Repel, in the Crystal Legacy guide</figcaption>
+          <p class="sample-head"><strong>Max Repel</strong><span>Repels weak Pokémon for 250 steps.</span></p>
+          <ul class="places">
+            <li><span>Route 44</span>Ground item</li>
+            <li><span>Mt. Mortar</span>Hidden item</li>
+            <li><span>Blackthorn City</span>Shop, ¥200</li>
+            <li><span>Indigo Plateau</span>Shop, ¥200</li>
+          </ul>
+        </figure>
+      </article>
+
+      <article class="panel" role="tabpanel" id="p-info" aria-labelledby="t-info">
+        <div class="panel-copy">
+          <h3>What this game changed.</h3>
+          <p>For games whose guide has one: move tutors by place, and the changes to moves, abilities and items, with a search over all of it. Moves open what they do; places open their wild Pokémon.</p>
+          <ul><li>In Generation 3 Evolved, Lazarus and RiverTeal</li></ul>
+        </div>
+        <!-- PLACEHOLDER (new recording): the Info tab in Generation 3 Evolved or Lazarus. -->
+        <figure class="sample">
+          <figcaption>Ability changes, in the Generation 3 Evolved guide</figcaption>
+          <dl class="changes">
+            <div><dt>Blaze</dt><dd><s>1.5x damage with Fire moves below 33% HP</s>1.5x damage with Fire moves below 50% HP</dd></div>
+            <div><dt>Swarm</dt><dd><s>1.5x damage with Bug moves below 33% HP</s>1.5x damage with Bug moves below 50% HP</dd></div>
+          </dl>
+        </figure>
+      </article>
+
+      <article class="panel" role="tabpanel" id="p-atlas" aria-labelledby="t-atlas">
+        <div class="panel-copy">
+          <h3>The whole region, every door and every trainer.</h3>
+          <p>Every area at its place in the world, down to each building's inside. Pick a map for its wild Pokémon, items, connections and markers. Drag, pinch to zoom and tap a pin.</p>
+          <ul><li>Search maps, items and trainers</li><li>Turn each layer of pins on or off</li></ul>
+        </div>
+        <!-- PLACEHOLDER (new recording): the Atlas in a fan-game guide, panning and tapping pins. -->
+        <figure class="sample">
+          <figcaption>The Crystal Legacy guide's Atlas, Johto and Kanto</figcaption>
+          <dl class="counts">
+            <div><dt>Maps</dt><dd>388</dd></div>
+            <div><dt><span aria-hidden="true">↗</span> Entrances</dt><dd>946</dd></div>
+            <div><dt><span aria-hidden="true">●</span> Items</dt><dd>316</dd></div>
+            <div><dt><span aria-hidden="true">T</span> TMs and HMs</dt><dd>49</dd></div>
+            <div><dt><span aria-hidden="true">♟</span> Trainers</dt><dd>367</dd></div>
+            <div><dt><span aria-hidden="true">✦</span> Pokémon</dt><dd>27</dd></div>
+          </dl>
+        </figure>
+      </article>
+
+      <article class="panel" role="tabpanel" id="p-filters" aria-labelledby="t-filters">
+        <div class="panel-copy">
+          <h3>Show only what you want. Hide what you don't.</h3>
+          <p>One set of filters for the Pokédex and wild encounters: method, type, time of day and EV yield, as the game has them. Tap a chip once to show only that, twice to hide it.</p>
+          <ul><li>Each guide keeps its own filters</li><li>The search box narrows the same list</li></ul>
+        </div>
+        <!-- PLACEHOLDER (new recording): a fan-game guide's Filters tab. This shot is the PokeMMO guide's. -->
+        <figure class="shot-fig">
+          <img class="shot" src="shots/filters.jpg" width="1280" height="646" loading="lazy" alt="The PokeMMO guide's Filters tab, with Morning shown only and three seasons hidden.">
+          <figcaption>Filters in the PokeMMO guide, which adds rarity and season.</figcaption>
+        </figure>
+      </article>
+    </div>
+  </section>
+
+  <section class="section wrap" id="screens">
     <article class="feature">
       <div class="feature-copy">
-        <p class="eyebrow">01 · Story checklist</p>
-        <h3>Never lose your place in the story.</h3>
-        <p>The whole storyline for Kanto, Johto, Hoenn, Sinnoh and Unova, split under place headings. Tick steps as you go; each character keeps its own progress.</p>
-        <ul><li>Next step jumps to where you are</li><li>Tap a heading to open it on the map</li></ul>
+        <span class="chip">Two screens</span>
+        <h2>Your game stays in view.</h2>
+        <p>Open a layout on the big screen and the game moves to the small one. Swap screens trades them in one tap: pick your emulator once for each guide, and ThorDex brings the running game across.</p>
+        <ul><li>Area and Browse layouts in every guide</li><li>PokeMMO adds Hunt, Story and Compare</li><li>Fill the screen with one pane when you need room</li></ul>
       </div>
-      <img class="shot" src="shots/checklist.jpg" width="1280" height="646" loading="lazy" alt="The story checklist with ticked steps under Route 9.">
-    </article>
-
-    <article class="feature flip">
-      <div class="feature-copy">
-        <p class="eyebrow">02 · Pokédex</p>
-        <h3>Where it lives, and how to catch it.</h3>
-        <p>720 Pokémon with sprites, types and every regional dex number. Each entry lists where it's found, at what level, in which season, and its odds by morning, day and night.</p>
-        <ul><li>Catch odds for every ball</li><li>List or swipe-through carousel</li></ul>
-      </div>
-      <div class="stack">
-        <img class="shot" src="shots/entry-locations.jpg" width="1280" height="646" loading="lazy" alt="Squirtle's entry listing where it is found.">
-        <img class="shot" src="shots/entry-catch.jpg" width="1280" height="646" loading="lazy" alt="Squirtle's catch odds for every ball.">
-      </div>
-    </article>
-
-    <article class="feature">
-      <div class="feature-copy">
-        <p class="eyebrow">03 · Region maps</p>
-        <h3>Tap a route. See what lives there.</h3>
-        <p>Every region with its caves and islands. Tap any place for its encounters and odds, or light up everywhere one Pokémon can be found.</p>
-        <ul><li>Show on map from any entry</li><li>City and landmark markers</li></ul>
-      </div>
-      <img class="shot" src="shots/show-on-map.jpg" width="1280" height="646" loading="lazy" alt="The Kanto map with Route 12's Pokémon and their odds listed beside it.">
-    </article>
-
-    <article class="feature flip">
-      <div class="feature-copy">
-        <p class="eyebrow">04 · Filters</p>
-        <h3>Show only what you want. Hide what you don't.</h3>
-        <p>One set of filters for the Pokédex and the map: type, rarity, method, time of day and season. Tap a chip once to show only that, twice to hide it.</p>
-        <ul><li>Now sets the game's time and season</li><li>Shared by the list and the map</li></ul>
-      </div>
-      <img class="shot" src="shots/filters.jpg" width="1280" height="646" loading="lazy" alt="The filters screen, with Morning shown only and three seasons hidden.">
-    </article>
-
-    <article class="feature">
-      <div class="feature-copy">
-        <p class="eyebrow">05 · Both screens</p>
-        <h3>Built for the Thor's two screens.</h3>
-        <p>Open a layout on the big screen and the game moves to the small one. Four layouts: Hunt, Story, Browse and Compare. Swap screens trades them in one tap.</p>
-        <ul><li>The Thor's buttons drive the panes</li><li>Your progress follows you across screens</li></ul>
-      </div>
-      <div class="grid4">
-        <img class="shot" src="shots/hunt.jpg" width="1280" height="720" loading="lazy" alt="Hunt: the map beside a route's Pokémon.">
-        <img class="shot" src="shots/story.jpg" width="1280" height="720" loading="lazy" alt="Story: the checklist beside the Pokémon at your next step.">
-        <img class="shot" src="shots/browse.jpg" width="1280" height="720" loading="lazy" alt="Browse: the Pokédex list beside an entry.">
-        <img class="shot" src="shots/compare.jpg" width="1280" height="720" loading="lazy" alt="Compare: catch rates beside locations.">
-      </div>
+      <!-- PLACEHOLDER (new recording): a fan-game guide in the Area layout, then Swap screens with the emulator. -->
+      <figure class="shot-fig">
+        <div class="grid4">
+          <img class="shot" src="shots/hunt.jpg" width="1280" height="720" loading="lazy" alt="Hunt: the map beside a route's Pokémon.">
+          <img class="shot" src="shots/story.jpg" width="1280" height="720" loading="lazy" alt="Story: the checklist beside the Pokémon at your next step.">
+          <img class="shot" src="shots/browse.jpg" width="1280" height="720" loading="lazy" alt="Browse: the Pokédex list beside an entry.">
+          <img class="shot" src="shots/compare.jpg" width="1280" height="720" loading="lazy" alt="Compare: catch rates beside locations.">
+        </div>
+        <figcaption>Top-screen layouts in the PokeMMO guide.</figcaption>
+      </figure>
     </article>
   </section>
 
+  <section class="section wrap center" id="tour">
+    <span class="chip">PokeMMO tour</span>
+    <h2>The PokeMMO guide in two and a half minutes.</h2>
+    <p class="sub">Every PokeMMO screen on the Thor, then up close.</p>
+    <!-- PLACEHOLDER (new recording): a tour of a fan-game guide (pick a guide, Pokédex, Wild, Items, Atlas, Swap screens),
+         to sit before or replace this one. -->
+    <div class="player">
+      <video src="media/tour.mp4" poster="thor.jpg" preload="none" playsinline aria-label="Tour of ThorDex's PokeMMO guide, 2 minutes 36 seconds, no sound"></video>
+      <button class="play" type="button" aria-label="Play the PokeMMO guide tour"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a.6.6 0 0 0 .9.5l10.4-6.5a.6.6 0 0 0 0-1L8.9 5a.6.6 0 0 0-.9.5Z"/></svg></button>
+    </div>
+  </section>
+
   <section class="section center" id="gallery">
-    <span class="chip">A closer look</span>
-    <h2>Every screen, full size.</h2>
+    <h2 class="wrap">The PokeMMO guide, screen by screen.</h2>
+    <!-- PLACEHOLDER (new recordings): fan-game guide screens can join this carousel; add them to `scenes` in main.js. -->
     <div class="gallery"></div>
   </section>
 
@@ -145,40 +308,70 @@
     <span class="chip">Install</span>
     <h2>Three steps, then it keeps itself up to date.</h2>
     <ol class="steps">
-      <li><span class="num">1</span><h3>Download the APK</h3><p>Open the latest release on GitHub from your Thor or Android device and download ThorPokeMMODex.apk.</p></li>
-      <li><span class="num">2</span><h3>Open it to install</h3><p>Android asks once whether your browser may install apps. Allow it and tap Install.</p></li>
-      <li><span class="num">3</span><h3>Updates come to you</h3><p>When a new version is out, the app offers it with what's new. Your characters and ticks are kept.</p></li>
+      <li><span class="num">1</span><h3>Download the APK</h3><p>On your Thor or Android device, download ThorDex.apk from the button on this page or from GitHub.</p></li>
+      <li><span class="num">2</span><h3>Allow this source</h3><p>Android asks once whether your browser may install apps. Allow it, then tap Install.</p></li>
+      <li><span class="num">3</span><h3>Pick your guides</h3><p>Open ThorDex and tick the games you play. PokeMMO is already there.</p></li>
     </ol>
+    <dl class="after">
+      <div><dt>Add a guide</dt><dd>Options, then Add a guide, lists every guide you don't have yet.</dd></div>
+      <div><dt>Remove a guide</dt><dd>Deletes its files and settings. You can download it again later.</dd></div>
+      <div><dt>Updates</dt><dd>New versions of the app and your guides are offered when you open it. Your progress and settings are kept.</dd></div>
+      <div><dt>What's new</dt><dd>Options, then What's new, lists the changes in each version.</dd></div>
+    </dl>
   </section>
 
   <section class="section wrap center" id="download">
     <div class="download-card bgl-card">
       <span class="bgl-lamp" aria-hidden="true"><span class="bgl-wash"></span><span class="bgl-bloom"><i class="bgl-bloom-ring"></i></span><span class="bgl-rim"></span></span>
       <div class="download-inner">
-        <span class="chip">Free · No ads · Open source</span>
-        <h2>Get ThorPokeMMODex</h2>
-        <p class="sub">Download it from GitHub, where every version and the source code live.</p>
+        <img src="favicon.svg" width="88" height="88" alt="">
+        <h2>Get ThorDex</h2>
+        <p class="sub">Free, with no ads and no account. Every version and the source code are on GitHub.</p>
         <div class="ctas center-row">
-          <a class="btn btn-primary" href="https://github.com/JaceG/ThorPokeMMODex/releases/latest">Download v1.2.0 on GitHub</a>
-          <a class="btn btn-ghost" href="https://github.com/JaceG/ThorPokeMMODex">View the source</a>
+          <a class="btn btn-primary" href="https://github.com/JaceG/ThorDex/releases/latest/download/ThorDex.apk">Download ThorDex.apk</a>
+          <a class="btn btn-ghost" href="https://github.com/JaceG/ThorDex">View the source</a>
         </div>
-        <p class="meta">Android 8.0 or newer · made for the AYN Thor · tested on the Thor only</p>
+        <p class="meta">Android 8.0 or newer. Made for the AYN Thor and tested on it.</p>
       </div>
+    </div>
+  </section>
+
+  <section class="section wrap" id="credits">
+    <span class="chip">Credits</span>
+    <h2>Where the guides come from.</h2>
+    <div class="credits">
+      <div>
+        <p>Sixteen guides use the data veturian publishes in <a href="https://veturian.github.io/pokemon/">ROMDocs</a>, as it's published there. The others are read from each game's published source code or from the game files themselves. Every game belongs to its authors; ThorDex is only a guide to it.</p>
+        <h3>From ROMDocs by veturian</h3>
+        <p class="names">Aesthetic Red, Bill's Secret Garden DX, Brisk Emerald, Ceruleum, Classic, Crestfall, Crystal Inheritance, Elysium, Emerald Adventure, Generation 3 Evolved, Lazarus, Mystic Crystal, Phoenix Red, R.O.W.E., RiverTeal and Silver Mirror.</p>
+        <h3>PokeMMO</h3>
+        <p class="names">Story steps from MightyBoxer's PokeMMO storyline guide, via BirdKeeperSneg's Story Progress Tracker. Pokédex data and sprites from <a href="https://pokemmohub.com">PokeMMO Hub</a>. Region maps from <a href="https://synergymmo.com/region-maps/">Team Synergy</a>. Used with their permission.</p>
+      </div>
+      <dl class="credit-list">
+        <div><dt>Ash Gray</dt><dd>Read from the Ash Gray ROM (by metapod23), using the pret FireRed decompilation for its formats.</dd></div>
+        <div><dt>Crystal Legacy</dt><dd>Read from Crystal Legacy's source code (<a href="https://github.com/cRz-Shadows/Pokemon_Crystal_Legacy">cRz-Shadows/Pokemon_Crystal_Legacy</a>, V1.3.1) by TheSmithPlays and contributors.</dd></div>
+        <div><dt>Fire Red Rocket Edition</dt><dd>Read from the Fire Red Rocket Edition ROM (by colonelsalt), using the pret FireRed decompilation for its formats.</dd></div>
+        <div><dt>Lavender</dt><dd>Read from Lavender's source code (<a href="https://github.com/just-late/pokelavender">just-late/pokelavender</a>, demo build 6ffb4f3) by just-late and contributors.</dd></div>
+        <div><dt>Perfect Fire Red, Leaf Green and Water Blue</dt><dd>Read from each game's ROM (by DarthBR and CreamELDudJafar), using the pret FireRed decompilation for its formats.</dd></div>
+        <div><dt>Polished Crystal</dt><dd>Read from Polished Crystal's source code (<a href="https://github.com/Rangi42/polishedcrystal">Rangi42/polishedcrystal</a>, development build f027515) by Rangi42 and contributors.</dd></div>
+        <div><dt>Ultra Violet</dt><dd>Read from the Ultra Violet ROM (by LocksmithArmy), using the pret FireRed decompilation for its formats.</dd></div>
+        <div><dt>Yellow Legacy</dt><dd>Read from Yellow Legacy's source code (<a href="https://github.com/cRz-Shadows/Pokemon_Yellow_Legacy">cRz-Shadows/Pokemon_Yellow_Legacy</a>, V1.0.10) by TheSmithPlays, cRz Shadows and contributors.</dd></div>
+        <div><dt>Yellow Rediscovered</dt><dd>Read from the Yellow Rediscovered ROM (by Dragostino), using the pret Yellow disassembly for its formats.</dd></div>
+      </dl>
     </div>
   </section>
 </main>
 
 <footer class="footer wrap">
   <div class="footer-top">
-    <span class="brand"><span class="mark" aria-hidden="true"></span>ThorPokeMMODex</span>
+    <span class="brand"><img class="mark" src="favicon.svg" width="26" height="26" alt="">ThorDex</span>
     <nav aria-label="Project">
-      <a href="https://github.com/JaceG/ThorPokeMMODex">GitHub</a>
-      <a href="https://github.com/JaceG/ThorPokeMMODex/releases">Releases</a>
-      <a href="https://github.com/JaceG/ThorPokeMMODex/blob/main/LICENSE">MIT License</a>
+      <a href="https://github.com/JaceG/ThorDex">GitHub</a>
+      <a href="https://github.com/JaceG/ThorDex/releases">Releases</a>
+      <a href="https://github.com/JaceG/ThorDex/blob/main/LICENSE">MIT License</a>
     </nav>
   </div>
-  <p>Story steps from MightyBoxer's PokeMMO storyline guide, via BirdKeeperSneg's Story Progress Tracker. Pokédex data and sprites from <a href="https://pokemmohub.com">PokeMMO Hub</a>. Region maps from <a href="https://synergymmo.com/region-maps/">Team Synergy</a>. Used with their permission.</p>
-  <p>A fan project, not affiliated with PokeMMO, Nintendo, Game Freak, Creatures or The Pokémon Company. Pokémon names and art belong to their owners.</p>
+  <p>ThorDex is a fan project. It doesn't include or link to any games or ROMs. It isn't affiliated with Nintendo, Game Freak, Creatures, The Pokémon Company, PokeMMO, AYN or the authors of the games it covers. Pokémon names and art belong to their owners.</p>
 </footer>
 </body>
 </html>
