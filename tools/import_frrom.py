@@ -5,6 +5,7 @@
   python3 tools/import_frrom.py ashgray        # reads data-src/roms/ashgray.gba, writes data-src/packs/ash-gray/
   python3 tools/import_frrom.py rocketedition  # data-src/roms/rocketedition.gba -> data-src/packs/rocket-edition/
   python3 tools/import_frrom.py ultraviolet    # data-src/roms/ultraviolet.gba -> data-src/packs/ultra-violet/
+  python3 tools/import_frrom.py dnsperfectfirered   # also dnsperfectleafgreen, dnsperfectwaterblue: perfect-*/
   python3 -I tools/make_pack.py data-src/packs/ash-gray data-src/packs-out
 
 A FireRed-layout hack keeps FireRed's engine and data formats (the pret decompilation, github.com/pret/pokefirered,
@@ -52,6 +53,19 @@ HACKS = {
                     "credit": "Pokédex, encounters, items, maps and sprites read from the Ultra Violet ROM (by LocksmithArmy), "
                               "using the pret FireRed decompilation for its formats.",
                     "date": "2018-06-10", "rev": 0, "connected_first": True, "ferry": True},  # v1.22's listed update; the ROM shows no version
+    "dnsperfectfirered": {"slug": "perfect-fire-red", "name": "Perfect Fire Red", "sha1": "927ab759f9d6c412ceea604c2941780c69de2eaf",
+                          "credit": "Pokédex, encounters, items, maps and sprites read from the Perfect Fire Red ROM (by DarthBR and "
+                                    "CreamELDudJafar), using the pret FireRed decompilation for its formats.",
+                          "date": "2025-01-22", "rev": 0, "connected_first": True, "ferry": True},  # v5.5's listed update
+    # game code BPGE, but FireRed inside: Game Freak's header says "pokemon red version" and every table is at FireRed 1.0's
+    "dnsperfectleafgreen": {"slug": "perfect-leaf-green", "name": "Perfect Leaf Green", "sha1": "9ba88bb87bedf9248307ddbee526fcb4e8ff94cc",
+                            "credit": "Pokédex, encounters, items, maps and sprites read from the Perfect Leaf Green ROM (by DarthBR and "
+                                      "CreamELDudJafar), using the pret FireRed decompilation for its formats.",
+                            "date": "2025-01-22", "rev": 0, "connected_first": True, "ferry": True},
+    "dnsperfectwaterblue": {"slug": "perfect-water-blue", "name": "Perfect Water Blue", "sha1": "26bae0353f4a3a79d45ff5339257a1a07ee7dd6d",
+                            "credit": "Pokédex, encounters, items, maps and sprites read from the Perfect Water Blue ROM (by DarthBR and "
+                                      "CreamELDudJafar), using the pret FireRed decompilation for its formats.",
+                            "date": "2025-01-22", "rev": 0, "connected_first": True, "ferry": True},
     "firered": {"sha1": "dd5945db9b930750cb39d00c84da8571feebf417"},  # vanilla FireRed (USA 1.1): the check only
 }
 # Where the game's code holds each table's address: literal pool offsets in FireRed (USA) 1.0, 1.1 (and the function
@@ -247,7 +261,7 @@ def tidy(s):
     def word(w):
         if w.lower() in CAMEL:
             return CAMEL[w.lower()]
-        if re.fullmatch(r"(?:TM|HM)\d+|HP|PP|EXP\.?|SS|S\.S\.|TV|PC|[IVX]+|\d\w*", w) or not re.search(r"[A-Z]{2}", w):
+        if re.fullmatch(r"(?:TM|HM)\d+|HP|PP|EXP\.?|SS|S\.S\.|TV|PC|GB|[IVX]+|\d\w*", w) or not re.search(r"[A-Z]{2}", w):
             return w
         return w[0] + w[1:].lower()
     return re.sub(r"[^\s\-]+", lambda m: word(m.group(0)), s)
@@ -1140,6 +1154,48 @@ def check_ultraviolet(c):
     assert all(p[3] in keys for m in atlas.values() for p in m["pins"] if p[0] == "item")
     assert len(c["ATLASIMGS"]) == len(atlas)
     print("  Ultra Violet checks passed")
+
+
+def check_dnsperfectfirered(c):
+    """The Perfect series (Fire Red, Leaf Green, Water Blue v5.5, Day & Night + PSS builds): facts read by hand with
+    xxd from Perfect Fire Red; the other two hold the same bytes there (the three ROMs differ only in 14-25 runs of
+    title, credits and palette data)."""
+    dx = {e["k"]: e for e in c["DX"]}
+    # gSpeciesInfo at FireRed's 0x254784: Geodude (0x254F9C) 28 50 64 14 1e 1e 05 04 ff 56 ...: FireRed's stats, with a
+    # rare held item 0xC3 = 195 EVERSTONE; Pikachu's rare item 0xCA LIGHT BALL; Clefairy's items 8a 00 5e 00: LEPPA BERRY, and Moon Stone as in FireRed
+    assert dx["geodude"]["s"] == [40, 80, 100, 30, 30, 20] and dx["geodude"]["hi"] == [["Everstone", 5, ""]]
+    assert dx["pikachu"]["hi"] == [["Light Ball", 5, ""]] and dx["clefairy"]["hi"] == [["Leppa Berry", 50, ""], ["Moon Stone", 5, ""]]
+    assert len(c["DX"]) == 386 and len(c["MV"]) == 354
+    assert c["split"] and [c["MV"][m]["k"] for m in ("m33", "m55", "m45")] == ["p", "s", "o"]  # PSS: the spare byte
+    items = {i["k"]: i for i in c["ITEMS"]}
+    assert items["tm01"]["n"] == "TM01 Focus Punch" and items["gb-sounds"]["n"] == "GB Sounds"  # item 272 (the Acro Bike)
+    # Route 1 (3.19) land slots at 0x3C8E60: 3 Pidgey, 3 Rattata, 3 Pidgey, 3 Rattata, 2 Pidgey, 2 Rattata, 5 Oddish,
+    # 4 Oddish, 4 Bellsprout, 4 Bellsprout, 5 Oddish, 4 Oddish
+    r1 = next(a for a in c["DATA"] if a["name"] == "Route 1")
+    assert next(x for x in r1["rows"] if x["m"] == "Walk")["d"] == [["Pidgey", 40, "L2-3"], ["Rattata", 40, "L2-3"],
+                                                                   ["Oddish", 12, "L4-5"], ["Bellsprout", 8, "L4"]]
+    for a in c["DATA"]:
+        for x in a["rows"]:
+            for t in tables_of(x) if x["m"] != "Static" else []:
+                assert sum(e[1] for e in t) == 100, (a["name"], x)
+    # Viridian Forest (1.0) object 5 at 0x328538: item ball at 5, 41, script 0x1BE5A8: setorcopyvar 0x8000, 4 (Poké Ball)
+    vf = next(i for i, a in enumerate(c["DATA"]) if a["name"] == "Viridian Forest")
+    assert ["Viridian Forest", vf, "g", ""] in items["poke-ball"]["loc"]
+    atlas = {m["key"]: m for m in c["ATLASDATA"]["maps"]}
+    assert ["item", 5 * 16 + 8, 41 * 16 + 8, "poke-ball", [], "g", ""] in atlas["1.0"]["pins"]
+    # map section 0x9D (Sevii Isle 8 in FireRed) is "ROCKET TUNNEL"; the Seagallop ferry reaches the Sevii Islands
+    assert any(m["name"] == "Rocket Tunnel" for m in atlas.values()) and "32.4" in atlas  # One Island's harbor
+    # Pallet Town 3.0 north to Route 1 3.19 at 0, Route 1 (24 x 40) north to Viridian 3.1 at -12
+    p, r1m, v = atlas["3.0"], atlas["3.19"], atlas["3.1"]
+    assert p["region"] == r1m["region"] == v["region"] == "Kanto"
+    assert r1m["world"] == [p["world"][0], p["world"][1] - 40 * 16] and v["world"] == [r1m["world"][0] - 12 * 16, r1m["world"][1] - 40 * 16]
+    keys = {i["k"] for i in c["ITEMS"]}
+    assert all(p[3] in keys for m in atlas.values() for p in m["pins"] if p[0] == "item")
+    assert len(c["ATLASIMGS"]) == len(atlas)
+    print("  Perfect series checks passed")
+
+
+check_dnsperfectleafgreen = check_dnsperfectwaterblue = check_dnsperfectfirered
 
 
 def check_vanilla(c):
