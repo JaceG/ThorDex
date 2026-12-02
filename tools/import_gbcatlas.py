@@ -1,0 +1,866 @@
+#!/usr/bin/env python3
+"""Draws the Atlas for a Game Boy Color ROMDocs guide whose page has none, from the game's own ROM.
+
+  python3 tools/import_gbcatlas.py silver-mirror         # data-src/roms/romdocs/silvermirror.gbc -> data-src/romatlas/silver-mirror.json
+  python3 tools/import_gbcatlas.py crystal-inheritance   # data-src/roms/romdocs/ci.gbc
+  python3 tools/import_gbcatlas.py --all
+
+It writes what tools/import_romatlas.py writes for the Game Boy Advance guides (import_romdocs.import_atlas takes the
+file when the page has no atlas): ATLASDATA in import_frrom.build_atlas's shape, and the map pictures. Maps are drawn
+at 1x (8-px tiles, 32-px blocks) by day, pins sit on 16-px steps, as tools/pc_atlas.py draws Polished Crystal from its
+source. Here everything is read from the ROM, which the hacks rebuilt from the disassemblies, so their tables moved:
+
+- Data tables are found by their shape (the map group table, tilesets, landmarks, wild tables, trainer parties) and by
+  names in them (item and Pokémon names); the palette tables by the code that reads them (LoadMapPals,
+  LoadSpecialMapPalette, LoadMapGroupRoof), matched with its operands left open.
+- Two engines: Crystal's (pret pokecrystal, data-src/pokecrystal: git clone --depth 1 https://github.com/pret/pokecrystal,
+  then make there with RGBDS: its build names the rooms a hack kept and checks the LZ reader) and Polished Crystal's
+  (data-src/polishedcrystal: its charmap and script commands), whose maps, tilesets, palettes and text differ (ENGINES).
+- A map is named by its landmark, matched to the guide's areas. Where several of the guide's areas share a landmark
+  ("Seafoam Islands 1F", "Cerulean Cave B1F") or an area splits its tables by floor ("1F", "B1F"), the map's own wild
+  Pokémon pick the area and floor that list the same species.
+"""
+import base64, json, os, re, struct, subprocess, sys, tempfile
+
+import import_frrom as F
+import import_romdocs as R
+
+ROOT = F.ROOT
+ROMS = os.path.join(ROOT, "data-src", "roms", "romdocs")
+OUT = os.path.join(ROOT, "data-src", "romatlas")
+BLOCK, STEP = 32, 16
+GAMES = {
+    "silver-mirror": {"rom": "silvermirror.gbc", "engine": "crystal"},
+    "crystal-inheritance": {"rom": "ci.gbc", "engine": "polished"},
+}
+DIRS = [(8, "North"), (4, "South"), (2, "West"), (1, "East")]  # connection flags, in the order the connections follow
+
+
+def charmap(path):
+    """{byte: text} from a disassembly's constants/charmap.asm (its first meaning of each byte)."""
+    out = {}
+    for m in re.finditer(r'^\s*charmap\s+"([^"]*)",\s*\$([0-9a-fA-F]{2})', open(path, encoding="utf-8").read(), re.M):
+        out.setdefault(int(m.group(2), 16), m.group(1))
+    return out
+
+
+class Gbc:
+    def __init__(self, path, chars):
+        self.d = open(path, "rb").read()
+        self.chars = chars
+        self.enc = {}
+        for b, t in chars.items():
+            self.enc.setdefault(t, b)
+        self.end = self.enc["@"]
+        self.end_b = bytes([self.end])
+        self.ngrams = {}  # Polished Crystal's: bytes that stand for common letter groups (find_ngrams())
+
+    def at(self, bank, addr):
+        return addr if addr < 0x4000 else bank * 0x4000 + addr - 0x4000
+
+    def u16(self, o):
+        return struct.unpack_from("<H", self.d, o)[0]
+
+    def text(self, o, limit=40):
+        """Game text up to its "@" (Crystal's $50, Polished Crystal's $53), with control codes read as spaces."""
+        out = []
+        for b in self.d[o:o + limit]:
+            if b == self.end:
+                break
+            if b in self.ngrams:
+                out.append(self.ngrams[b])
+                continue
+            t = self.chars.get(b, "")
+            out.append(" " if t.startswith("<") and t not in ("<PK>", "<MN>", "<PKMN>") or b < 0x60 and not t else
+                       {"<PK>": "PK", "<MN>": "MN", "<PKMN>": "PKMN"}.get(t, t))
+        return re.sub(r"\s+", " ", "".join(out)).strip()
+
+    def encode(self, s):
+        return bytes(self.enc[c] for c in s)
+
+    def lz(self, o):
+        """pret's LZ (home/decompress.asm): literal, repeated byte, alternating bytes, zeros, and copies of earlier
+        output forwards, bit-reversed or backwards, from an offset back (bit 7 set) or from the start."""
+        out, i = bytearray(), o
+        while self.d[i] != 0xFF:
+            b = self.d[i]
+            i += 1
+            cmd, n = b >> 5, (b & 0x1F) + 1
+            if cmd == 7:
+                cmd, n = (b >> 2) & 7, ((b & 3) << 8 | self.d[i]) + 1
+                i += 1
+            if cmd == 0:
+                out += self.d[i:i + n]
+                i += n
+            elif cmd == 1:
+                out += bytes([self.d[i]]) * n
+                i += 1
+            elif cmd == 2:
+                out += bytes(self.d[i + k % 2] for k in range(n))
+                i += 2
+            elif cmd == 3:
+                out += bytes(n)
+            else:
+                if self.d[i] & 0x80:
+                    src = len(out) - (self.d[i] & 0x7F) - 1
+                    i += 1
+                else:
+                    src = self.d[i] << 8 | self.d[i + 1]
+                    i += 2
+                for k in range(n):
+                    if cmd == 4:
+                        out.append(out[src + k])
+                    elif cmd == 5:
+                        out.append(int(f"{out[src + k]:08b}"[::-1], 2))
+                    else:
+                        out.append(out[src - k])
+        return bytes(out)
+
+    def colours(self, o, n=4):
+        """n RGB555 colours at o as (r, g, b) bytes."""
+        return [bytes(((v >> s) & 31) * 255 // 31 for s in (0, 5, 10)) for v in struct.unpack_from(f"<{n}H", self.d, o)]
+
+
+def find_ngrams(r):
+    """Polished Crystal's text n-grams: a list of short strings ("e ", " t", "ou"...), each ended by "@", standing for
+    the bytes from some code on. The code is where "Falkner" ("Falk" + "ne" + "r") puts "ne"."""
+    m = re.search(rb"(?:[\x7f-\xb9\xe0-\xff]{1,7}" + re.escape(r.end_b) + rb"){30,}", r.d)
+    if not m:
+        return {}
+    grams, o = [], m.start()
+    while o < m.end():
+        e = r.d.find(r.end_b, o)
+        grams.append("".join(r.chars.get(b, "") for b in r.d[o:e]))
+        o = e + 1
+    f = re.search(re.escape(r.encode("Falk")) + rb"(.)" + re.escape(r.encode("r@")), r.d, re.S)
+    if not f or "ne" not in grams:
+        return {}
+    start = f.group(1)[0] - grams.index("ne")
+    return {start + i: g for i, g in enumerate(grams)}
+
+
+def code_site(r, pattern):
+    """Where a function's code is (its operands left open in the pattern): (bank, match)."""
+    m = re.search(pattern, r.d, re.S)
+    assert m, f"no code like {pattern[:40]!r}"
+    return m.start() // 0x4000, m
+
+
+# ---------- the tables, found by their shape ----------
+
+def find_map_groups(r, entry_ok):
+    """MapGroupPointers: the longest list of in-bank pointers to lists of map entries."""
+    best = (0, None)
+    for bank in range(1, len(r.d) // 0x4000):
+        for o in range(bank * 0x4000, bank * 0x4000 + 0x3F00, 2):
+            k = 0
+            while 0x4000 <= r.u16(o + 2 * k) < 0x8000 and entry_ok(r.at(bank, r.u16(o + 2 * k))):
+                k += 1
+            if k >= 20:
+                best = max(best, (k, o))
+                break
+    assert best[1], "no map groups"
+    return best[1] // 0x4000, best[1], best[0]
+
+
+def find_names(r, first, second, fixed=None, index=1):
+    """A names table from two names in a row: (start of the second name's entry... ) as an offset list, index 1 = first.
+    fixed: names padded to that size (PokemonNames); else one after another, each ended by "@"."""
+    for first, second in ((first, second), (first.title(), second.title())):  # Polished Crystal: "Master Ball"
+        f = names_from(r, first, second, fixed, index)
+        if f:
+            return f
+    return None
+
+
+def names_from(r, first, second, fixed, index):
+    a, b = r.encode(first + "@"), r.encode(second + "@")
+    for m in re.finditer(re.escape(a), r.d):
+        o = m.start()
+        if fixed and r.d[o + fixed:o + fixed + len(b)] == b or not fixed and r.d[o + len(a):o + len(a) + len(b)] == b:
+            if fixed:
+                if index is None:  # back to the table's start, entry 0 ("?????"), where ids aren't known names
+                    index, q = 0, r.enc.get("?")
+                    while 0x80 <= r.d[o - fixed * (index + 1)] <= 0xB9 or r.d[o - fixed * (index + 1)] == q:
+                        index += 1
+                return lambda i, o=o, index=index: r.text(o + fixed * (i - index), fixed) if i >= 1 else ""
+            starts = [o]
+            while len(starts) < 600:
+                e = r.d.find(r.end_b, starts[-1], starts[-1] + 40)
+                if e < 0:
+                    break
+                starts.append(e + 1)
+            return lambda i: r.text(starts[i - index]) if 0 <= i - index < len(starts) else ""
+    return None
+
+
+def find_wild(r, maps):
+    """{map: species ids} from the grass and water tables: records of a map's group and number, encounter rates and
+    slots (a level and a species, and in Polished Crystal a form byte), each table ended by 0xFF. Crystal's grass
+    records are 47 bytes (3 rates, 3 times x 7 slots), its water ones 9 (a rate, 3 slots); hacks change them (Silver
+    Mirror: 45, 2 x 10 slots; Crystal Inheritance: 68 and 12, 3-byte slots), so each shape is tried and the one
+    naming most maps is taken, for grass and for water."""
+    def run(o, size, rates, step):
+        k = 0
+        while o + size * (k + 1) < len(r.d):
+            e = o + size * k
+            body = r.d[e + 2 + rates:e + size]
+            if (r.d[e], r.d[e + 1]) not in maps or not all(1 <= body[j] <= 100 and body[j + 1] for j in range(0, len(body), step)):
+                break
+            k += 1
+        return k
+
+    def scan(size, rates, step):
+        found, o = {}, 0
+        while o < len(r.d) - size:
+            k = run(o, size, rates, step) if 0 < r.d[o] < 0x40 else 0
+            if k >= 8 and r.d[o + size * k] == 0xFF:
+                for j in range(k):
+                    e = o + size * j
+                    found.setdefault((r.d[e], r.d[e + 1]), set()).update(r.d[e + 2 + rates + 1:e + size:step])
+                o += size * k
+            else:
+                o += 1
+        return found
+    out = {}
+    for shapes in ([(47, 3, 2), (45, 3, 2), (62, 4, 2), (68, 3, 3)], [(9, 1, 2), (11, 1, 2), (12, 1, 3)]):
+        best = max((scan(*sh) for sh in shapes), key=len)
+        for c, sp in best.items():
+            out.setdefault(c, set()).update(sp)
+    return out
+
+
+# ---------- the engines ----------
+
+def crystal(r, ctx):
+    """Crystal's maps: map entries of 9 bytes, attributes, events, Tilesets (15 bytes: GFX, Meta, Coll, Anim, -,
+    PalMap) and LoadMapPals' environment colours, special tileset palettes and per-group roof tiles and colours."""
+    entry_ok = lambda e: 1 <= r.d[e] < 0x80 and 0 < r.d[e + 1] < 0x40 and 1 <= r.d[e + 2] <= 7 and 0x4000 <= r.u16(e + 3) < 0x8000
+    bank, base, ngroups = find_map_groups(r, entry_ok)
+    maps = {}
+    for g in range(ngroups):
+        lst = r.at(bank, r.u16(base + 2 * g))
+        nxt = sorted(r.at(bank, r.u16(base + 2 * j)) for j in range(ngroups))
+        end = next((x for x in nxt if x > lst), lst + 9 * 128)
+        for n in range((end - lst) // 9):
+            e = lst + 9 * n
+            if not entry_ok(e):
+                break
+            a = r.at(r.d[e], r.u16(e + 3))
+            h, w = r.d[a + 1], r.d[a + 2]
+            sb = r.d[a + 6]
+            m = {"tileset": r.d[e + 1], "env": r.d[e + 2], "lm": r.d[e + 5], "tod": {2: 2, 3: 0, 4: 3}.get(r.d[e + 7] & 15, 1),
+                 "w": w, "h": h, "blocks": r.at(r.d[a + 3], r.u16(a + 4)), "conns": []}
+            flags, c = r.d[a + 11], a + 12
+            for bit, d in DIRS:
+                if flags & bit:
+                    y, x = struct.unpack_from("<bb", r.d, c + 8)  # the window's start: -2 x the offset in blocks
+                    m["conns"].append((d, (r.d[c], r.d[c + 1]), -(x // 2) if d in ("North", "South") else -(y // 2)))
+                    c += 12
+            ev = r.at(sb, r.u16(a + 9)) + 2
+            m["warps"] = [(r.d[ev + 1 + 5 * i + 1], r.d[ev + 1 + 5 * i], r.d[ev + 1 + 5 * i + 2], (r.d[ev + 1 + 5 * i + 3], r.d[ev + 1 + 5 * i + 4]))
+                          for i in range(r.d[ev])]
+            ev += 1 + 5 * r.d[ev]
+            ev += 1 + 8 * r.d[ev]
+            m["bgs"] = [(r.d[ev + 1 + 5 * i + 1], r.d[ev + 1 + 5 * i], r.d[ev + 1 + 5 * i + 2], r.at(sb, r.u16(ev + 1 + 5 * i + 3)))
+                        for i in range(r.d[ev])]
+            ev += 1 + 5 * r.d[ev]
+            m["objects"] = [(r.d[o + 2] - 4, r.d[o + 1] - 4, r.d[o + 7] & 15, r.at(sb, r.u16(o + 9)))
+                            for o in (ev + 1 + 13 * i for i in range(r.d[ev]))]
+            m["script_bank"] = sb
+            maps[(g + 1, n + 1)] = m
+    # Tilesets: GFX, Meta and Coll as bank + pointer, Anim, a NULL word, PalMap (in the table's bank)
+    ts_ok = lambda o: all(0 < r.d[o + k] < 0x80 and 0x4000 <= r.u16(o + k + 1) < 0x8000 for k in (0, 3, 6)) and r.u16(o + 11) == 0 \
+        and 0x4000 <= r.u16(o + 13) < 0x8000
+    tsbase = None
+    for o in range(0x4000, len(r.d) - 15 * 30):
+        if all(ts_ok(o + 15 * k) for k in range(20)):
+            tsbase = o
+            break
+    assert tsbase, "no tilesets"
+    ts_bank = tsbase // 0x4000
+
+    def tileset(t):
+        o = tsbase + 15 * t
+        gfx = r.lz(r.at(r.d[o], r.u16(o + 1)))
+        tiles = [gfx[16 * i:16 * i + 16] for i in range(len(gfx) // 16)]
+        return {"tiles": tiles, "meta": r.at(r.d[o + 3], r.u16(o + 4)), "palmap": r.at(ts_bank, r.u16(o + 13))}
+    # palettes: LoadMapPals (environment colours, TilesetBGPalette, RoofPals) and LoadSpecialMapPalette's tilesets
+    pb, m1 = code_site(r, rb"\xfa..\xe6\x07\x5f\x16\x00\x21(..)\x19\x19\x2a\x66\x6f\xfa..\xe6\x03\x87\x87\x87\x5f\x16\x00\x19\x5d\x54")
+    env_ptrs = r.at(pb, r.u16(m1.start(1)))
+    m2 = re.compile(rb"\x6f\x26\x00\x29\x29\x29\x11(..)\x19\x5d\x54\xe1\x0e\x08", re.S).search(r.d, m1.end())
+    bg_pal = r.at(pb, r.u16(m2.start(1)))
+    m3 = re.compile(rb"\x87\x87\x5f\x16\x00\x21(..)\x19\x19\x19\xfa..\xe6\x03\xfe\x02", re.S).search(r.d, m2.end(), m2.end() + 0x80)
+    m3v = re.compile(rb"\x29\x29\x29\x11(..)\x19\xfa..\xe6\x03\xfe\x02\x38\x04", re.S).search(r.d, m2.end(), m2.end() + 0x80)
+    roof_pals = (r.at(pb, r.u16(m3.start(1))), 12) if m3 else (r.at(pb, r.u16(m3v.start(1))), 8)  # a hack's 3 times of day, or 2
+    sb_, m4 = code_site(r, rb"\xfa..((?:\xfe.\x28.){5,12})\x18.")
+    special = {}
+    for k in range(0, len(m4.group(1)), 4):
+        t, j = m4.group(1)[k + 1], m4.start(1) + k + 4 + struct.unpack("<b", m4.group(1)[k + 3:k + 4])[0]
+        call = r.d.find(b"\xcd", j, j + 16)
+        fn = r.at(sb_, r.u16(call + 1))
+        mm = re.compile(rb"\x21(..)\x01\x40\x00", re.S).search(r.d, fn, fn + 12)  # ld hl, palettes; ld bc, 8 palettes
+        if mm:
+            special.setdefault(t, r.at(sb_, r.u16(mm.start(1))))
+    rb_, m5 = code_site(r, rb"\xfa..\x5f\x16\x00\x21(..)\x19\x7e\xfe\xff\xc8\x21(..)\x01\x90\x00\xcd..\x11\xa0\x90")
+    group_roof, roofs = r.at(rb_, r.u16(m5.start(1))), r.at(rb_, r.u16(m5.start(2)))
+
+    def palettes(m, group):
+        if m["tileset"] in special:
+            pals = [r.colours(special[m["tileset"]] + 8 * i) for i in range(8)]
+        else:
+            row = r.at(pb, r.u16(env_ptrs + 2 * (m["env"] & 7))) + 8 * m["tod"]
+            pals = [r.colours(bg_pal + 8 * r.d[row + i]) for i in range(8)]
+        if m["env"] in (1, 2):  # TOWN, ROUTE: the map group's roof colours (by day)
+            o = roof_pals[0] + roof_pals[1] * group
+            pals[6] = [pals[6][0]] + r.colours(o, 2) + [pals[6][3]]
+        return pals
+
+    def roof(group, t):
+        """The 9 roof tiles a map group puts at $0a in the Johto tilesets (LoadMapGroupRoof), or None."""
+        g = r.d[group_roof + group] if t in ctx.get("roof_tilesets", (1, 2, 4)) else 0xFF
+        return None if g == 0xFF else [r.d[roofs + 0x90 * g + 16 * i:roofs + 0x90 * g + 16 * i + 16] for i in range(9)]
+
+    def draw(c):
+        """RGB bytes of a map: a block is 4x4 tiles; a tile's palette (and VRAM bank: tiles $60+ of the tileset)
+        comes from the tileset's PalMap nibble for its id (_LoadOverworldAttrmapPals)."""
+        m = maps[c]
+        ts = tileset(m["tileset"])
+        pals, rf = palettes(m, c[0] - 1), roof(c[0] - 1, m["tileset"])
+        cache = {}
+
+        def tile(t):
+            if t not in cache:
+                a = r.d[ts["palmap"] + t // 2] >> (4 * (t & 1)) & 15
+                i = (t & 0x7F) + (0x60 if a & 8 else 0)
+                src = rf[t - 0x0A] if rf and not a & 8 and 0x0A <= t < 0x13 else ts["tiles"][i] if i < len(ts["tiles"]) and (a & 8 or t & 0x7F < 0x60) else bytes(16)
+                p = pals[a & 7]
+                cache[t] = [b"".join(p[(src[2 * y] >> (7 - x) & 1) | (src[2 * y + 1] >> (7 - x) & 1) << 1] for x in range(8)) for y in range(8)]
+            return cache[t]
+        out = []
+        for by in range(m["h"]):
+            rows = [b""] * BLOCK
+            for bx in range(m["w"]):
+                blk = r.d[m["blocks"] + by * m["w"] + bx]
+                for ty in range(4):
+                    for y in range(8):
+                        rows[ty * 8 + y] += b"".join(tile(r.d[ts["meta"] + 16 * blk + 4 * ty + tx])[y] for tx in range(4))
+            out += rows
+        return b"".join(out)
+    info = {"outdoor": (1, 2), "trainer_types": (2,), "gifts": True,
+            "hidden": lambda kind, s: r.d[s + 2] if kind == 7 else None}  # BGEVENT_ITEM: hiddenitem's flag, then the item
+    return maps, draw, info
+
+
+def polished(r, ctx):
+    """Polished Crystal's maps, as the version Crystal Inheritance is built on has them: Crystal's 9-byte map entries;
+    attributes of border, height, width, the blocks and the script header as bank + pointer, connections; the events
+    after the scene scripts (2 bytes) and callbacks (3); objects of 13 bytes, an item ball holding its item and
+    quantity itself; hidden items as bg events of type 9 + the item. Tilesets of 20 bytes: GFX0, GFX1, GFX2, Meta,
+    Coll and Attr as bank + pointer (all LZ, as the block data is), then Anim; a block's 16 tiles each have their own attribute byte
+    (palette, VRAM bank, flips). Roofs: compressed per map group (LoadMapGroupRoof), on tilesets 1, 2 and 4.
+    shortcut: no special map palettes (LoadSpecialMapPalette's table), so a few rooms take their environment's colours;
+    read that table if they look wrong."""
+    d = r.d
+    r.ngrams = find_ngrams(r)
+    entry_ok = lambda e: 1 <= d[e] < 0x80 and 0 < d[e + 1] < 0x80 and 1 <= d[e + 2] <= 7 and 0x4000 <= r.u16(e + 3) < 0x8000
+    bank, base, ngroups = find_map_groups(r, entry_ok)
+    starts = sorted(r.at(bank, r.u16(base + 2 * j)) for j in range(ngroups))
+    maps = {}
+    for g in range(ngroups):
+        lst = r.at(bank, r.u16(base + 2 * g))
+        end = next((x for x in starts if x > lst), lst + 9 * 128)
+        for n in range((end - lst) // 9):
+            e = lst + 9 * n
+            if not entry_ok(e):
+                break
+            a = r.at(d[e], r.u16(e + 3))
+            sb = d[a + 6]
+            m = {"tileset": d[e + 1], "env": d[e + 2], "lm": d[e + 5], "tod": {2: 2, 3: 0, 4: 3}.get(d[e + 7] & 15, 1),
+                 "w": d[a + 2], "h": d[a + 1], "blocks": r.at(d[a + 3], r.u16(a + 4)), "conns": [], "script_bank": sb}
+            flags, c = d[a + 9], a + 10
+            for bit, dn in DIRS:
+                if flags & bit:
+                    y, x = struct.unpack_from("<bb", d, c + 8)
+                    m["conns"].append((dn, (d[c], d[c + 1]), -(x // 2) if dn in ("North", "South") else -(y // 2)))
+                    c += 12
+            ev = r.at(sb, r.u16(a + 7))
+            ev += 1 + 2 * d[ev]
+            ev += 1 + 3 * d[ev]
+            m["warps"] = [(d[ev + 2 + 5 * i], d[ev + 1 + 5 * i], d[ev + 3 + 5 * i], (d[ev + 4 + 5 * i], d[ev + 5 + 5 * i])) for i in range(d[ev])]
+            ev += 1 + 5 * d[ev]
+            ev += 1 + 5 * d[ev]
+            m["bgs"] = [(d[ev + 2 + 5 * i], d[ev + 1 + 5 * i], d[ev + 3 + 5 * i], ev + 4 + 5 * i) for i in range(d[ev])]
+            ev += 1 + 5 * d[ev]
+            m["objects"] = [(d[o + 2] - 4, d[o + 1] - 4, d[o + 7] & 15, o + 9 if d[o + 7] & 15 == 1 else r.at(sb, r.u16(o + 9)))
+                            for o in (ev + 1 + 13 * i for i in range(d[ev]))]
+            maps[(g + 1, n + 1)] = m
+    # Tilesets: six bank + pointer fields and Anim
+    dba = lambda o: 0 < d[o] < 0x80 and 0x4000 <= r.u16(o + 1) < 0x8000
+    # the run starts at tileset 1: tileset 0 (TILESET_NONE) holds no pointers
+    tsbase = next(o for o in range(0x4000, len(d) - 20 * 30) if all(dba(o + 20 * k + 3 * j) for k in range(30) for j in (0, 1, 3, 4, 5))) - 20
+    cache = {}
+
+    def tileset(t):
+        if t not in cache:
+            o = tsbase + 20 * t
+            f = [r.lz(r.at(d[o + 3 * j], r.u16(o + 3 * j + 1))) for j in range(6)]
+            cache[t] = {"gfx": [[g[16 * i:16 * i + 16] for i in range(len(g) // 16)] for g in f[:3]], "meta": f[3], "attr": f[5]}
+        return cache[t]
+    pb, m1 = code_site(r, rb"\xfa..\xe6\x07\x5f\x16\x00\x21(..)\x19\x19\x2a\x66\x6f\xfa..\xe6\x03\x87\x87\x87\x5f\x16\x00\x19\x5d\x54")
+    env_ptrs = r.at(pb, r.u16(m1.start(1)))
+    m2 = re.compile(rb"\x6f\x26\x00\x29\x29\x29\x11(..)\x19\x5d\x54", re.S).search(d, m1.end())
+    bg_pal = r.at(pb, r.u16(m2.start(1)))
+    m3 = re.compile(rb"\x21(..)\x87\x87\x5f\x16\x00\x19\x19\x19", re.S).search(d, m2.end(), m2.end() + 0xC0)
+    roof_pals = r.at(pb, r.u16(m3.start(1)))
+    rb_, m4 = code_site(r, rb"\xfa..\x5f\x16\x00\x21(..)\x19\x7e\xfe\xff\xc8\x6f\x26\x00\x29\x01(..)\x09\x2a\x66\x6f\x11\xa0\x90\x01\x09(.)")
+    group_roof, roof_gfx, roof_bank = r.at(rb_, r.u16(m4.start(1))), r.at(rb_, r.u16(m4.start(2))), d[m4.start(3)]
+
+    def draw(c):
+        m = maps[c]
+        ts = tileset(m["tileset"])
+        row = r.at(pb, r.u16(env_ptrs + 2 * (m["env"] & 7))) + 8 * m["tod"]
+        pals = [r.colours(bg_pal + 8 * d[row + i]) for i in range(8)]
+        if m["env"] in (1, 2, 5):  # TOWN, ROUTE, ISOLATED: the group's roof colours by day (12 bytes a group)
+            pals[6] = [pals[6][0]] + r.colours(roof_pals + 12 * (c[0] - 1), 2) + [pals[6][3]]
+        g = d[group_roof + c[0] - 1] if m["tileset"] in (1, 2, 4) else 0xFF
+        rf = None
+        if g != 0xFF:
+            t = r.lz(r.at(roof_bank, r.u16(roof_gfx + 2 * g)))
+            rf = [t[16 * i:16 * i + 16] for i in range(9)]
+        tc = {}
+
+        def tile(t, a):
+            if (t, a) not in tc:
+                bank_ = a >> 3 & 1
+                if not bank_ and rf and 0x0A <= t < 0x13:
+                    src = rf[t - 0x0A]
+                else:
+                    gl = ts["gfx"][0] if not bank_ and t < 0x80 else ts["gfx"][1] if t < 0x80 else ts["gfx"][2] if bank_ else []
+                    src = gl[t & 0x7F] if (t & 0x7F) < len(gl) else bytes(16)
+                p = pals[a & 7]
+                rows = [[p[(src[2 * y] >> (7 - x) & 1) | (src[2 * y + 1] >> (7 - x) & 1) << 1] for x in range(8)] for y in range(8)]
+                rows = [row_[::-1] if a & 0x20 else row_ for row_ in rows]
+                tc[(t, a)] = [b"".join(x) for x in (rows[::-1] if a & 0x40 else rows)]
+            return tc[(t, a)]
+        out, blocks = [], r.lz(m["blocks"])  # block data is LZ here too
+        for by in range(m["h"]):
+            rows = [b""] * BLOCK
+            for bx in range(m["w"]):
+                blk = blocks[by * m["w"] + bx]
+                for ty in range(4):
+                    for y in range(8):
+                        rows[ty * 8 + y] += b"".join(tile(ts["meta"][16 * blk + 4 * ty + tx], ts["attr"][16 * blk + 4 * ty + tx])[y]
+                                                     if 16 * blk + 15 < len(ts["meta"]) else b"\0" * 24 for tx in range(4))
+            out += rows
+        return b"".join(out)
+    # TOWN, ROUTE, ISOLATED outside; TRAINER and GENERICTRAINER; hidden items as type 9 + the item. Its script
+    # commands and party format differ from the source we have (a later version): no gifts, trainers without teams.
+    info = {"outdoor": (1, 2, 5), "trainer_types": (2, 3), "gifts": False, "teams": False,
+            "hidden": lambda kind, s: kind - 9 if kind >= 9 else None}
+    return maps, draw, info
+
+
+ENGINES = {"crystal": crystal, "polished": polished}
+
+
+# ---------- scripts: what a person gives ----------
+
+def script_commands(path):
+    """{opcode: (name, length)} from a disassembly's macros/scripts/events.asm: each command's bytes after its
+    `db name_command` (db, dw, dba, dn lines), leaving out what an `if` inside it adds (givepoke's nickname)."""
+    out, name, n, depth, on = {}, None, 0, 0, False
+    sizes = {"db": 1, "dw": 2, "dba": 3, "dn": 0.5}
+    for l in open(path, encoding="utf-8"):
+        l = l.split(";")[0].strip()
+        m = re.match(r"const (\w+)_command", l)
+        if m:
+            name, op = m.group(1), len(out)
+            continue
+        if name and re.match(rf"db {name}_command\b", l):
+            on, n, depth = True, 1, 0
+            continue
+        if not on:
+            continue
+        if re.match(r"if\b", l):
+            depth += 1
+        elif l in ("endc", "else") or l.startswith("elif"):
+            if depth == 0:
+                out[op], on = (name, int(n)), False
+            elif l == "endc":
+                depth -= 1
+        elif l == "ENDM":
+            out[op], on = (name, int(n)), False
+        elif depth == 0:
+            m = re.match(r"(db|dw|dba|dn)\s+(.*)", l)
+            if m:
+                n += sizes[m.group(1)] * (m.group(2).count(",") + 1)
+    return out
+
+
+def script_gifts(r, cmds, bank, start):
+    """Items ((item, qty)) and Pokémon ((species, level, note)) a script hands over, following its jumps and calls
+    within its bank; it stops at a command it doesn't know (a hack's own)."""
+    by = {v[0]: k for k, v in cmds.items()}
+    branch = {by[x]: off for x, off in (("scall", 1), ("sjump", 1), ("ifequal", 2), ("ifnotequal", 2), ("iffalse", 1), ("iftrue", 1),
+                                        ("ifgreater", 2), ("ifless", 2)) if x in by}
+    stop = {by[x] for x in ("end", "sjump", "jumptext", "jumptextfaceplayer", "jumpstd", "endcallback", "return", "farsjump") if x in by}
+    items, mons, seen, todo = [], [], set(), [start]
+    while todo and len(seen) < 400:
+        o = todo.pop()
+        while o not in seen and 0 <= o < len(r.d) and r.d[o] in cmds and len(seen) < 400:
+            seen.add(o)
+            op = r.d[o]
+            name, n = cmds[op]
+            if op in branch:
+                todo.append(r.at(bank, r.u16(o + branch[op])))
+            if name in ("giveitem", "verbosegiveitem"):
+                items.append((r.d[o + 1], r.d[o + 2]))
+            elif name == "givepoke":
+                mons.append((r.d[o + 1], r.d[o + 2], "Gift"))
+                n += 4 if r.d[o + 4] else 0
+            elif name == "loadwildmon":
+                mons.append((r.d[o + 1], r.d[o + 2], "One-time battle"))
+            if op in stop:
+                break
+            o += n
+    return items, mons
+
+
+# ---------- the guide ----------
+
+def find_landmarks(r):
+    """Landmarks: the longest run of 4-byte entries (x + 8, y + 16, a name pointer in the bank): {index: name}."""
+    best = (0, None)
+    for bank in range(1, len(r.d) // 0x4000):
+        for o in range(bank * 0x4000, bank * 0x4000 + 0x3F00):
+            k = 0
+            while True:
+                e = o + 4 * k
+                p = r.u16(e + 2)
+                if not (r.d[e] < 0xB0 and r.d[e + 1] < 0xB0 and 0x4000 <= p < 0x8000):
+                    break
+                t = r.at(bank, p)
+                if not (r.end in r.d[t:t + 20] and 0x80 <= r.d[t] <= 0x99):
+                    break
+                k += 1
+            if k > best[0]:
+                best = (k, o)
+            if k >= 40:
+                break
+    k, o = best
+    assert k >= 40, "no landmarks"
+    bank = o // 0x4000
+    while 0x4000 <= r.u16(o - 2) < 0x8000 and r.end in r.d[r.at(bank, r.u16(o - 2)):r.at(bank, r.u16(o - 2)) + 20]:
+        o, k = o - 4, k + 1  # landmark 0 (Polished Crystal's "Special" map name) needn't start with a capital
+    return {i: F.tidy(r.text(r.at(bank, r.u16(o + 4 * i + 2)))) for i in range(k)}
+
+
+def find_parties(r):
+    """TrainerGroups: the longest run of pointers to parties (a name, "@", a type, then Pokémon): (offset of entry
+    0, its size, its bank or None). Crystal's are in-bank words; a hack's may be bank + word (Silver Mirror)."""
+    def party(bank, p):
+        if not 0x4000 <= p < 0x8000 or not 0 < bank < len(r.d) // 0x4000:
+            return False
+        t = r.at(bank, p)
+        e = r.d.find(r.end_b, t, t + 12)
+        return e > t and r.d[e + 1] < 0x80 and 0 < r.d[e + 3]  # a hack adds flags to the type (Silver Mirror: $08)
+    best = (0, None)
+    for size in (2, 3):
+        for bank in range(1, len(r.d) // 0x4000):
+            for o in range(bank * 0x4000, bank * 0x4000 + 0x3F00):
+                k = 0
+                while party(bank, r.u16(o + 2 * k)) if size == 2 else party(r.d[o + 3 * k], r.u16(o + 3 * k + 1)):
+                    k += 1
+                if k >= 40:
+                    ptrs = [(bank, r.u16(o + 2 * j)) if size == 2 else (r.d[o + 3 * j], r.u16(o + 3 * j + 1)) for j in range(k)]
+                    named = sum(0x80 <= r.d[r.at(b_, p_)] <= 0x99 for b_, p_ in ptrs)  # names in capitals, as trainers have
+                    if named > k * 0.6:
+                        best = max(best, (k, (o, size, bank if size == 2 else None)))
+                    break
+    return best[1]
+
+
+def vanilla_labels(r, engine, maps, landmark):
+    """{map: room label} from the original game's map names, for a map the hack kept as the original has it (the same
+    blocks): "VIOLET_POKECENTER_1F" in Violet City is "Pokémon Center 1F". Crystal's maps are read
+    from pret's build of it (data-src/pokecrystal: make), named by constants/map_constants.asm."""
+    src = os.path.join(ROOT, "data-src", "pokecrystal")
+    rom = os.path.join(src, "pokecrystal.gbc")
+    if engine != "crystal" or not os.path.isfile(rom):
+        return {}
+    v = Gbc(rom, charmap(os.path.join(src, "constants", "charmap.asm")))
+    vmaps = crystal(v, {})[0]
+    vland = find_landmarks(v)
+    consts, g, n = {}, 0, 0
+    for l in open(os.path.join(src, "constants", "map_constants.asm")):
+        if re.match(r"\s*newgroup\b", l):
+            g, n = g + 1, 0
+        m = re.match(r"\s*map_const\s+(\w+)", l)
+        if m:
+            n += 1
+            consts[(g, n)] = m.group(1)
+    nice = {"POKECENTER": "Pokémon Center", "MART": "Mart", "GYM": "Gym", "HOUSE": "House", "GATE": "Gate", "LAB": "Lab"}
+    by = {}
+    for c, m in vmaps.items():
+        if c in consts:
+            by.setdefault((key(vland.get(m["lm"], "")), v.d[m["blocks"]:m["blocks"] + m["w"] * m["h"]]), set()).add(consts[c])
+    out = {}
+    for c, m in maps.items():
+        cs = by.get((key(landmark.get(m["lm"], "")), r.d[m["blocks"]:m["blocks"] + m["w"] * m["h"]]), set())
+        words = [w.split("_") for w in cs]
+        place = key(landmark.get(m["lm"], "")).split("-")
+        labels = set()
+        for ws in words:
+            k = 0
+            while k < len(ws) and k < len(place) and ws[k].lower() == place[k]:
+                k += 1
+            labels.add(" ".join(nice.get(w, w.capitalize() if not re.fullmatch(r"B?\d+F", w) else w) for w in ws[k:]))
+        if len(labels) == 1 and "" not in labels:
+            out[c] = labels.pop()
+    return out
+
+
+def key(name):
+    """A place's key for matching landmarks to the guide's areas: "MT.MOON" is "Mount Moon"."""
+    return re.sub(r"^mt-", "mount-", F.key_of(re.sub(r"\s*\(.*\)$", "", name).replace(".", ". ")))
+
+
+def read(slug, game):
+    html = open(os.path.join(R.SRC, slug, "index.html"), encoding="utf-8").read()
+    const = R.consts(html)
+    DATA, ITEMS = const("DATA"), const("ITEMS") or []
+    src = os.path.join(ROOT, "data-src", "pokecrystal" if game["engine"] == "crystal" else "polishedcrystal")
+    r = Gbc(os.path.join(ROMS, game["rom"]), charmap(os.path.join(src, "constants", "charmap.asm")))
+    cmds = script_commands(os.path.join(src, "macros", "scripts", "events.asm"))
+    maps, draw, info = ENGINES[game["engine"]](r, {})
+    landmark = find_landmarks(r)
+    wild = find_wild(r, maps)
+    species = find_names(r, "BULBASAUR", "IVYSAUR", 10) or find_names(r, "PIKACHU", "RAICHU", 10, None)  # Crystal Inheritance: its own order
+    item_name = find_names(r, "MASTER BALL", "ULTRA BALL") or find_names(r, "PARK BALL", "POKé BALL", index=0)  # Polished: item 0 is Park Ball
+    class_name = find_names(r, "LEADER", "LEADER")
+    groups = find_parties(r)
+    print(f"{slug}: {len(maps)} maps, {len(landmark)} landmarks, wild tables for {len(wild)} maps, "
+          f"trainer parties {'found' if groups else 'not found'}")
+
+    # names: the map's landmark as the guide's area, the area by its wild Pokémon where several share a landmark
+    name_of = {i: F.tidy(species(i)) for i in range(1, 256) if species(i)}
+    def area_species(rows):
+        out = set()
+        def walk(x):
+            if isinstance(x, list):
+                if x and isinstance(x[0], str):
+                    out.add(x[0])
+                for y in x:
+                    walk(y)
+            elif isinstance(x, dict):
+                for y in x.values():
+                    walk(y)
+        for row in rows:
+            walk(row.get("d"))
+            walk(row.get("g"))
+        return out
+    areas = {a["name"]: a for a in DATA}
+    kanto_from = next((i for i, n in landmark.items() if key(n) == "pallet-town"), 1 << 8)
+
+    def overlap(c, rows):
+        return len({name_of.get(s) for s in wild.get(c, ())} & area_species(rows))
+
+    names, subs = {}, {}
+    for c, m in maps.items():
+        lm = key(landmark.get(m["lm"], ""))
+        rg = "kanto" if m["lm"] >= kanto_from else "johto"
+        cands = [a for a in areas if key(a) == lm or key(a).startswith(lm + "-")] if lm else []
+        # by its wild Pokémon, then the area named for its region ("Route 27 (Kanto)"), then the plainest name
+        rank = lambda a: (-overlap(c, areas[a]["rows"]), rg not in F.key_of(a), len(a))
+        cands.sort(key=rank)
+        if c in wild and (not cands or not overlap(c, areas[cands[0]]["rows"])):
+            best = min(areas, key=rank)  # a map under another place's landmark (Lavender Town's Pokémon Tower)
+            cands = [best] if overlap(c, areas[best]["rows"]) >= 3 else cands
+        names[c] = cands[0] if cands else landmark.get(m["lm"], "?")
+        floor = [x for x in dict.fromkeys(row.get("sub", "") for row in areas[names[c]]["rows"] if row["m"] in ("Walk", "Surf")) if x] \
+            if names[c] in areas and c in wild else []
+        score = {x: overlap(c, [row for row in areas[names[c]]["rows"] if row.get("sub") == x]) for x in floor}
+        top = [x for x in score if score[x] == max(score.values(), default=0) and score[x]]
+        if len(top) == 1 and not names[c].endswith(top[0]):  # the one floor listing most of the map's species (a tie names none)
+            subs[c] = top[0]
+
+    # which maps: those of the guide's areas, and what doors and connections reach from them (a place outside the
+    # guide's areas only by a door or connection, an outdoor one only from a map of the guide's)
+    outdoor = lambda c: maps[c]["env"] in info["outdoor"]
+    seeds = [c for c in maps if names[c] in areas]
+    reach, todo = set(seeds), list(seeds)
+    while todo:
+        c = todo.pop()
+        for t in [w[3] for w in maps[c]["warps"]] + [x[1] for x in maps[c]["conns"]]:
+            if t in maps and t not in reach and (names[t] in areas or not outdoor(t) or names[c] in areas):
+                reach.add(t)
+                todo.append(t)
+    keep = sorted(reach)
+    ids = {c: i for i, c in enumerate(keep)}
+    # room labels as import_romatlas gives them (F.room_labels): the floor its wild Pokémon name, else numbered rooms
+    compat = {c: {"type": 3 if outdoor(c) else 8, "mapsec": names[c], "conns": [(0, 0, x[1]) for x in maps[c]["conns"]], "floor": 0}
+              for c in keep}
+    labels = {**vanilla_labels(r, game["engine"], {c: maps[c] for c in keep}, landmark), **subs}
+    room = F.room_labels(compat, set(keep), {names[c]: names[c] for c in keep}, {c: labels[c] for c in keep if c in labels}, True, floors=False)
+
+    def title(c):
+        return names[c] + (" · " + room[c] if room.get(c) else "")
+
+    # items, trainers, gifts
+    by = {}
+    for x in ITEMS:
+        by.setdefault(x["k"], x)
+        by.setdefault(F.key_of(x["n"]), x)
+        mt = re.match(r"^((?:TM|HM)\d+)\b", x["n"])
+        if mt:
+            by.setdefault(F.key_of(mt.group(1)), x)
+    ikey = lambda i: by.get(F.key_of(F.tidy(item_name(i)))) if item_name(i) else None
+    trainers, trainer_of = [], {}
+
+    def trainer(cls, tid):
+        if not groups or cls < 1 or (cls, tid) in trainer_of:
+            return trainer_of.get((cls, tid))
+        o, size, bank = groups
+        p = r.at(bank, r.u16(o + 2 * (cls - 1))) if size == 2 else r.at(r.d[o + 3 * (cls - 1)], r.u16(o + 3 * (cls - 1) + 1))
+        for _ in range(tid - 1):  # the trainer's party is the tid-th in its class's group
+            p = r.d.find(r.end_b, p) + 2
+            while r.d[p] != 0xFF:
+                p += 1
+            p += 1
+        e = r.d.find(r.end_b, p)
+        own, kind, p = F.tidy(r.text(p)), r.d[e + 1], e + 2
+        mons = []
+        while r.d[p] != 0xFF and len(mons) < 6:
+            mons.append([name_of.get(r.d[p + 1], "?"), r.d[p]])
+            p += 2 + (4 if kind & 1 else 0) + (1 if kind & 2 else 0)
+        # a type or level Crystal doesn't have (Silver Mirror's flags and scaled levels): the name, no team
+        trainers.append({"mons": mons if info.get("teams", True) and kind <= 3 and all(1 <= lv <= 100 for _, lv in mons) else [], "pic": None})
+        trainer_of[(cls, tid)] = ((F.tidy(class_name(cls)) if class_name else "") + " " + own).strip(), len(trainers) - 1  # class names not found: the name
+        return trainer_of[(cls, tid)]
+
+    at = lambda x, y: [x * STEP + STEP // 2, y * STEP + STEP // 2]
+    out_maps, pin_count = [], {}
+    for c in keep:
+        m, pins = maps[c], []
+        for x, y, n, dest in m["warps"]:
+            if dest not in ids:
+                continue
+            px, py = at(x, y)
+            if any(p[0] == "warp" and p[4][0] == ids[dest] and abs(p[1] - px) + abs(p[2] - py) <= 2 * STEP for p in pins):
+                continue  # a two-tile doorway is one entrance
+            tw = maps[dest]["warps"]
+            pins.append(["warp", px, py, title(dest), [ids[dest]] + (at(*tw[n - 1][:2]) if 0 < n <= len(tw) else []), "Entrance"])
+
+        def item(x, y, i, how, qty=1):
+            it = ikey(i)
+            if it:
+                pins.append(["item", *at(x, y), it["k"], [], how, f"×{qty}" if qty > 1 else ""])
+        for x, y, kind, s in m["bgs"]:
+            if info["hidden"](kind, s) is not None:
+                item(x, y, info["hidden"](kind, s), "h")
+        for x, y, kind, s in m["objects"]:
+            if kind == 1:  # OBJECTTYPE_ITEMBALL: itemball's item and quantity
+                item(x, y, r.d[s], "g", r.d[s + 1])
+            elif kind in info["trainer_types"]:  # OBJECTTYPE_TRAINER: the trainer header's flag, class, id
+                t = trainer(r.d[s + 2], r.d[s + 3])
+                if t:
+                    pins.append(["trainer", *at(x, y), t[0], [], "Trainer battle", t[1]])
+            elif kind == 0 and info["gifts"]:
+                its, mons = script_gifts(r, cmds, m["script_bank"], s)
+                if len({i for i, _ in its}) <= 8:  # more: a random draw, not a place
+                    for i, q in its:
+                        item(x, y, i, "n", q)
+                for sp, lv, note in mons:
+                    if sp in name_of:
+                        pins.append(["pokemon", *at(x, y), name_of[sp], [], f"{note} · Lv. {lv}"])
+        for p in pins:
+            pin_count[p[0]] = pin_count.get(p[0], 0) + 1
+        e = {"id": ids[c], "key": f"{c[0]}.{c[1]}", "name": names[c], "w": m["w"] * BLOCK, "h": m["h"] * BLOCK, "crop": [0, 0],
+             "part": 0, "links": [[d, title(t), [ids[t]]] for d, t, _ in m["conns"] if t in ids], "wl": 1 if names[c] in areas and (c in wild or m["env"] not in (3, 6)) else 0,  # not its houses and gates (INDOOR, GATE)
+             "pins": pins, "im": ids[c]}
+        if room.get(c):
+            e["roomLabel"] = room[c]
+        if c in subs and e["wl"]:
+            e["ws"] = [subs[c]]
+        out_maps.append(e)
+
+    # the overviews: towns and routes placed by the connections both maps make
+    region = lambda c: "Kanto" if maps[c]["lm"] >= kanto_from else "Johto"
+    back = {"North": "South", "South": "North", "West": "East", "East": "West"}
+    edges = {}
+    for c in keep:
+        if not outdoor(c):
+            continue
+        for d, t, off in maps[c]["conns"]:
+            if t in ids and outdoor(t) and any(d2 == back[d] and t2 == c for d2, t2, _ in maps[t]["conns"]):
+                dx, dy = {"North": (off, -maps[t]["h"]), "South": (off, maps[c]["h"]), "West": (-maps[t]["w"], off), "East": (maps[c]["w"], off)}[d]
+                edges.setdefault(c, []).append((t, dx, dy))
+    pos, comps = {}, []
+    for c in sorted(edges):
+        if c in pos:
+            continue
+        pos[c], comp, todo = (0, 0), [c], [c]
+        while todo:
+            a = todo.pop()
+            for t, dx, dy in edges.get(a, []):
+                if t not in pos:
+                    pos[t] = (pos[a][0] + dx, pos[a][1] + dy)
+                    comp.append(t)
+                    todo.append(t)
+        comps.append(comp)
+    comps.sort(key=len, reverse=True)
+    box = {}
+    for comp in comps:
+        rg = max({region(c) for c in comp}, key=lambda x: sum(region(c) == x for c in comp))
+        x0, y0 = min(pos[c][0] for c in comp), min(pos[c][1] for c in comp)
+        shift = (box[rg][0] - x0, box[rg][3] + 8 - y0) if rg in box else (-x0, -y0)
+        for c in comp:
+            pos[c] = (pos[c][0] + shift[0], pos[c][1] + shift[1])
+        xs = [pos[c][0] for c in comp] + [pos[c][0] + maps[c]["w"] for c in comp]
+        ys = [pos[c][1] for c in comp] + [pos[c][1] + maps[c]["h"] for c in comp]
+        old = box.get(rg, [min(xs), min(ys), max(xs), max(ys)])
+        box[rg] = [min(old[0], min(xs)), min(old[1], min(ys)), max(old[2], max(xs)), max(old[3], max(ys))]
+        for c in comp:
+            out_maps[ids[c]]["world"] = [pos[c][0] * BLOCK, pos[c][1] * BLOCK]
+            out_maps[ids[c]]["region"] = rg
+    reached = {p[4][0] for e in out_maps for p in e["pins"] if p[0] == "warp"} | {e["id"] for e in out_maps if "world" in e}
+    reached |= {l[2][0] for e in out_maps for l in e["links"]}
+
+    imgs = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for c in keep:
+            open(os.path.join(tmp, f"{ids[c]:04d}.ppm"), "wb").write(b"P6 %d %d 255\n" % (maps[c]["w"] * BLOCK, maps[c]["h"] * BLOCK) + draw(c))
+        subprocess.run(["magick", "mogrify", "-format", "webp", "-define", "webp:lossless=true", "-define", "webp:method=6",
+                        os.path.join(tmp, "*.ppm")], check=True)
+        imgs = [base64.b64encode(open(os.path.join(tmp, f"{ids[c]:04d}.webp"), "rb").read()).decode() for c in keep]
+    have = {e["name"] for e in out_maps}
+    print(f"  atlas: {len(out_maps)} maps ({sum(1 for e in out_maps if 'world' in e)} on overviews: "
+          f"{', '.join(sorted({e['region'] for e in out_maps if 'region' in e}))}), pins {pin_count}, {len(trainers)} trainers, "
+          f"{sum(len(i) * 3 // 4 for i in imgs) / 1e6:.1f} MB of pictures; areas with maps: {len(have & set(areas))} of {len(areas)}, "
+          f"missing {sorted(set(areas) - have)}")
+    return {"maps": out_maps, "trainers": trainers, "portraits": [], "other": [e["id"] for e in out_maps if e["id"] not in reached]}, imgs
+
+
+def self_check():
+    """The LZ reader against pret's build of Crystal (data-src/pokecrystal: make): its Johto tiles, decompressed,
+    are the .2bpp the build compressed."""
+    src = os.path.join(ROOT, "data-src", "pokecrystal")
+    if os.path.isfile(os.path.join(src, "pokecrystal.gbc")):
+        v = Gbc(os.path.join(src, "pokecrystal.gbc"), charmap(os.path.join(src, "constants", "charmap.asm")))
+        assert v.lz(v.at(0x06, 0x5006)) == open(os.path.join(src, "gfx", "tilesets", "johto.2bpp"), "rb").read(), "LZ reader"
+
+
+def main(args):
+    self_check()
+    slugs = sorted(GAMES) if args == ["--all"] else args
+    if not slugs or any(s not in GAMES for s in slugs):
+        sys.exit(__doc__)
+    os.makedirs(OUT, exist_ok=True)
+    for slug in slugs:
+        ad, imgs = read(slug, GAMES[slug])
+        json.dump({"ATLASDATA": ad, "ATLASIMGS": imgs}, open(os.path.join(OUT, slug + ".json"), "w"))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
