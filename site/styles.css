@@ -15,7 +15,7 @@
   color-scheme: dark;
 }
 *, *::before, *::after { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; scroll-padding-top: 40px; } /* with each section's own top padding, its label clears the sticky header */
 body { margin: 0; background: var(--bg); color: var(--text); font: 400 17px/1.55 var(--body); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
 img, video { display: block; max-width: 100%; height: auto; }
 a { color: inherit; }
@@ -23,7 +23,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; margin: 0; letter-sp
 h1, h2, h3, .sub, .lede { text-wrap: balance; }
 p { margin: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
-.skip { position: absolute; left: 16px; top: -60px; z-index: 10; padding: 10px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 600; text-decoration: none; }
+.skip { position: absolute; left: 16px; top: -60px; z-index: 30; padding: 10px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 600; text-decoration: none; }
 .skip:focus { top: 16px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -33,7 +33,7 @@ p { margin: 0; }
 h2 { font-size: clamp(30px, 3.4vw, 46px); line-height: 1.12; margin-top: 16px; }
 .sub { color: var(--muted); font-size: 18px; margin-top: 12px; max-width: 600px; }
 
-.chip { display: inline-block; padding: 7px 14px; border-radius: 999px; background: rgb(179 157 219 / 12%); border: 1px solid rgb(179 157 219 / 40%); color: var(--accent); font-size: 14px; font-weight: 600; }
+.chip { display: inline-block; color: var(--accent); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; } /* a section label, not a control */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 15px 26px; border-radius: 999px; font-weight: 600; font-size: 16px; text-decoration: none; transition: transform .2s, background-color .2s, box-shadow .2s; }
 .btn:hover { transform: translateY(-1px); }
 .btn-primary { background: var(--accent); color: var(--accent-ink); box-shadow: 0 8px 28px rgb(179 157 219 / 35%); }
@@ -43,13 +43,29 @@ h2 { font-size: clamp(30px, 3.4vw, 46px); line-height: 1.12; margin-top: 16px; }
 .btn-sm { padding: 9px 16px; font-size: 15px; }
 .meta { color: var(--muted); font-size: 14px; font-weight: 500; }
 
-/* nav */
-.nav { display: flex; align-items: center; gap: 36px; padding-top: 22px; padding-bottom: 22px; position: relative; z-index: 2; }
+/* nav: sticks to the top; glass once the page scrolls under it */
+.nav { display: flex; align-items: center; gap: 36px; padding-top: 22px; padding-bottom: 22px; position: sticky; top: 0; z-index: 20; border-bottom: 1px solid transparent; transition: background-color .3s, border-color .3s; }
+.nav.stuck { background: rgb(14 13 20 / 78%); backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2); border-bottom-color: var(--line); }
 .brand { display: inline-flex; align-items: center; gap: 10px; font: 700 21px var(--display); text-decoration: none; }
 .mark { width: 30px; height: 30px; flex: none; }
 .nav nav { margin-left: auto; display: flex; gap: 32px; }
 .nav nav a { color: var(--muted); text-decoration: none; font-weight: 500; font-size: 15px; }
 .nav nav a:hover { color: var(--text); }
+.nav-actions { display: flex; gap: 10px; }
+.nav-gh svg { display: none; width: 18px; height: 18px; flex: none; }
+.menu { display: none; flex: none; width: 41px; padding: 0; color: var(--text); cursor: pointer; }
+.menu svg { width: 20px; height: 20px; flex: none; }
+
+/* lightbox: any screenshot or photo, full size */
+.hero-art, .shot, .ga-photo { cursor: zoom-in; }
+.lightbox { --lb-pad: clamp(8px, 4vw, 56px); position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: var(--lb-pad); border: 0; background: transparent; color: var(--text); place-items: center; }
+.lightbox[open] { display: grid; }
+.lightbox::backdrop { background: rgb(14 13 20 / 90%); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.lightbox img { width: auto; height: auto; max-width: calc(100vw - 2 * var(--lb-pad)); max-height: calc(100dvh - 2 * var(--lb-pad)); border-radius: 18px; border: 1px solid rgb(244 242 250 / 12%); box-shadow: 0 24px 60px rgb(0 0 0 / 50%); }
+.lightbox-close { position: fixed; top: 16px; right: 16px; width: 48px; height: 48px; padding: 0; border-radius: 50%; border: 1.5px solid rgb(244 242 250 / 50%); background: rgb(244 242 250 / 16%); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); color: var(--text); cursor: pointer; display: grid; place-items: center; transition: background-color .2s; }
+.lightbox-close:hover { background: rgb(244 242 250 / 24%); }
+.lightbox-close svg { width: 20px; height: 20px; }
+html:has(.lightbox[open]) { overflow: hidden; }
 
 /* hero: the HorizonX shader behind, darkened on the text side so the copy reads */
 .hero { position: relative; overflow: hidden; margin-top: -78px; padding-top: 78px; }
@@ -258,8 +274,13 @@ h3 { font-size: 32px; line-height: 1.14; }
 @media (max-width: 900px) {
   body { font-size: 16px; }
   .nav { gap: 12px; padding-top: 16px; padding-bottom: 16px; }
+  /* the section links fold into a menu; GitHub and Download stay */
   .nav nav { display: none; }
-  .nav .btn { margin-left: auto; }
+  .nav nav.open { display: flex; flex-direction: column; gap: 2px; position: absolute; top: calc(100% + 8px); left: var(--pad); right: var(--pad); padding: 8px; border-radius: 20px; background: var(--surface); border: 1px solid rgb(244 242 250 / 8%); box-shadow: 0 24px 60px rgb(0 0 0 / 50%); }
+  .nav nav a { padding: 12px 16px; border-radius: 12px; font-size: 16px; }
+  .nav nav a:hover { background: rgb(244 242 250 / 5%); }
+  .nav-actions { margin-left: auto; gap: 8px; }
+  .menu { display: inline-flex; }
   .brand { font-size: 18px; }
   .hero { margin-top: -70px; padding-top: 70px; }
   .hero::after { background: linear-gradient(180deg, rgb(14 13 20 / 55%) 0%, rgb(14 13 20 / 75%) 60%, var(--bg) 100%); }
@@ -319,7 +340,16 @@ h3 { font-size: 32px; line-height: 1.14; }
   .credits { grid-template-columns: 1fr; gap: 32px; margin-top: 20px; }
   #credits { padding-bottom: 72px; }
 }
+/* phone: GitHub shrinks to its mark so the brand, GitHub, Download and the menu fit on one row */
+@media (max-width: 480px) {
+  .nav { gap: 8px; }
+  .nav-actions { gap: 4px; }
+  .nav-actions .btn-sm { padding-left: 12px; padding-right: 12px; }
+  .nav-actions .nav-gh, .nav-actions .menu { width: 41px; padding: 0; }
+  .nav-gh svg { display: block; }
+  .nav-gh-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .btn, .play, .rail [role="tab"] { transition: none; }
+  .btn, .play, .rail [role="tab"], .nav, .lightbox-close { transition: none; }
 }
