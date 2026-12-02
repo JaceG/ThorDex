@@ -46,8 +46,9 @@ Filter the Pokédex and encounters by type, how you meet a Pokémon, time of day
 ### Both screens
 Companion apps usually keep to the small screen and show one thing at a time. ThorDex is laid out for both: open a
 layout and the guide takes the Thor's big screen with two panes side by side (a map beside the Pokémon that live there,
-or the Pokédex list beside an entry) while your game keeps running on the small one. Every guide has the Area and
-Browse layouts; PokeMMO adds Hunt, Story and Compare. **Swap screens** trades the game and ThorDex between the screens
+or the Pokédex list beside an entry) while your game keeps running on the small one. Every guide has the Hunt, Browse
+and Compare layouts (Hunt puts a ROM hack's Atlas beside the Pokémon of the map you open); the downloadable guides add
+Area, and PokeMMO adds Story. **Swap screens** trades the game and ThorDex between the screens
 in one tap; tell it which emulator you play in under Options → Swap screens with.
 
 ## The guides
@@ -64,8 +65,9 @@ Each guide is made for one version of its game; the guide's credit (Options, at 
 
 ### PokeMMO
 
-The built-in PokeMMO guide adds a story checklist (2,867 steps across five regions), catch odds with every ball,
-seasons, and region maps with every route.
+The built-in PokeMMO guide adds a story checklist (2,867 steps across five regions), catch odds with PokeMMO's balls,
+seasons, and region maps with every route. The downloadable guides have catch odds too, worked out the way each game's
+own code does.
 
 [![Watch the PokeMMO tour](docs/tour-preview.gif)](https://github.com/JaceG/ThorPokeMMODex/releases/download/v1.2.0/ThorPokeMMODex-tour.mp4)
 

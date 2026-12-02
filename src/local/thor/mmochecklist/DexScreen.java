@@ -103,7 +103,7 @@ final class DexScreen {
         scopeTitle.setText(title);
         scopeTitle.setVisibility(View.VISIBLE);
         search.setVisibility(View.GONE);
-        for (View v : new View[]{listBtn, carouselBtn, grid, carouselCol}) v.setVisibility(View.GONE);
+        for (View v : new View[]{listBtn, carouselBtn, grid, carouselCol, sortBtn, sortDir}) if (v != null) v.setVisibility(View.GONE); // sorts: a guide's
         empty.setText(locKey == null ? "No wild Pokémon are listed for this place." : "No Pokémon here match your filters.");
         refresh();
     }
@@ -278,7 +278,7 @@ final class DexScreen {
         java.util.Collections.sort(shown, by);
     }
 
-    static final int CHANCE_DP = 64; // width of each Morning / Day / Night column in a scoped pane
+    static final int CHANCE_DP = 64; // width of each time-of-day column in a scoped pane
 
     /** How and at what level a row's Pokémon is met, with its season unless one season is already picked. */
     static String how(Dex.Row r, Filters f) {
@@ -292,7 +292,8 @@ final class DexScreen {
         LinearLayout head = a.hbox();
         head.setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(4));
         head.addView(new View(a), new LinearLayout.LayoutParams(0, 0, 1));
-        for (String s : new String[]{"Morning", "Day", "Night"}) {
+        String[] times = Base.game.builtIn() ? new String[]{"Morning", "Day", "Night"} : GuideEntry.columns();
+        for (String s : times) {
             TextView t = a.label(s, 13, true, 0);
             t.setAlpha(0.7f); // as the entry's table headings
             head.addView(t, new LinearLayout.LayoutParams(a.dp(CHANCE_DP), WRAP));
@@ -323,7 +324,7 @@ final class DexScreen {
                     text.addView(name);
                     text.addView(dim(a.label("", 13, false, 0)));
                     box.addView(text, new LinearLayout.LayoutParams(0, WRAP, 1));
-                    for (int k = 0; k < 3; k++) box.addView(a.label("", 15, false, 0), new LinearLayout.LayoutParams(a.dp(CHANCE_DP), WRAP));
+                    for (int k = 0; k < times.length; k++) box.addView(a.label("", 15, false, 0), new LinearLayout.LayoutParams(a.dp(CHANCE_DP), WRAP));
                 }
                 Dex.Row r = placeRows.get(i);
                 Dex.Mon m = dex.mon(r.mon);
@@ -331,8 +332,7 @@ final class DexScreen {
                 LinearLayout text = (LinearLayout) box.getChildAt(1);
                 ((TextView) text.getChildAt(0)).setText(m.name);
                 ((TextView) text.getChildAt(1)).setText(how(r, a.filters));
-                String[] chance = {r.morning, r.day, r.night};
-                for (int k = 0; k < 3; k++) ((TextView) box.getChildAt(2 + k)).setText(chance[k]);
+                for (int k = 0; k < times.length; k++) ((TextView) box.getChildAt(2 + k)).setText(r.at(times[k]));
                 return box;
             }
         };
@@ -470,14 +470,13 @@ final class DexScreen {
         a.addPaneButtons(bar, this);
         col.addView(bar);
 
-        if (dex.hasInfo()) { // laid out the way the game's guide lays it out
-            guide = new GuideEntry(a, dex, this);
+        guide = dex.hasInfo() ? new GuideEntry(a, dex, this) : null;
+        if (guide != null && !wide) { // laid out the way the game's guide lays it out
             col.addView(guide.view(m), new LinearLayout.LayoutParams(MATCH, 0, 1));
             SwipeFrame frame = new SwipeFrame(a, a.dp(80), dir -> { focusKey = null; openEntry(open + dir); });
             frame.addView(col);
             return frame;
         }
-        guide = null;
         LinearLayout head = a.hbox();
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(a.dp(12), a.dp(10), a.dp(12), a.dp(6));
@@ -507,8 +506,10 @@ final class DexScreen {
             left.addView(halfTitle("CATCH RATES"));
             left.addView(catchRates(m));
             right.addView(halfTitle("LOCATIONS"));
-            right.addView(locations(m), new LinearLayout.LayoutParams(MATCH, 0, 1));
-            both.addView(left, new LinearLayout.LayoutParams(0, MATCH, 2));
+            right.addView(guide != null ? guide.places(m) : locations(m), new LinearLayout.LayoutParams(MATCH, 0, 1));
+            android.widget.ScrollView leftScroll = new android.widget.ScrollView(a); // a guide's extra balls run past the bottom
+            leftScroll.addView(left);
+            both.addView(leftScroll, new LinearLayout.LayoutParams(0, MATCH, 2));
             both.addView(right, new LinearLayout.LayoutParams(0, MATCH, 3));
             col.addView(both, new LinearLayout.LayoutParams(MATCH, 0, 1));
         } else {
@@ -615,14 +616,22 @@ final class DexScreen {
         col.setPadding(0, a.dp(8), 0, 0);
         float[] w = {2.4f, 1.5f, 1.5f, 2f, 2f};
         col.addView(row(w, true, "Ball", "Full HP", "1 HP", "Full HP, asleep", "1 HP, asleep"));
-        for (int i = 0; i < BALLS.length; i++) {
+        if (Base.game.builtIn()) for (int i = 0; i < BALLS.length; i++) {
             // the Hub leaves out 1 HP for the Velox Ball, which only has its bonus on the first turn
             boolean oneHp = i < BALLS.length - 1;
             col.addView(row(w, false, BALLS[i],
                     chance(m, true, i, false), oneHp ? chance(m, false, i, false) : "–",
                     chance(m, true, i, true), oneHp ? chance(m, false, i, true) : "–"));
         }
-        TextView note = dim(a.label("Catch rate " + m.catchRate + ". Worked out the way PokeMMO Hub's pokedex does.", 13, false, 0));
+        int engine = Catch.engine(Base.game.id);
+        if (!Base.game.builtIn()) for (int b : Catch.balls(engine, m, dex.itemNames())) {
+            boolean oneHp = b != Catch.QUICK; // like the Velox Ball: its bonus is the first turn's, at full HP
+            col.addView(row(w, false, Catch.label(b),
+                    odds(engine, b, m, true, false), oneHp ? odds(engine, b, m, false, false) : "–",
+                    odds(engine, b, m, true, true), oneHp ? odds(engine, b, m, false, true) : "–"));
+        }
+        TextView note = dim(a.label("Catch rate " + m.catchRate + ". Worked out the way "
+                + (Base.game.builtIn() ? "PokeMMO Hub's pokedex does." : Catch.NOTE[engine]), 13, false, 0));
         note.setPadding(a.dp(12), a.dp(10), a.dp(12), 0);
         col.addView(note);
         return col;
@@ -630,6 +639,10 @@ final class DexScreen {
 
     String chance(Dex.Mon m, boolean fullHp, int ball, boolean asleep) {
         return Dex.percent(Dex.catchChance(m.catchRate, m.hp, fullHp, BALL_RATE[ball], asleep));
+    }
+
+    String odds(int engine, int ball, Dex.Mon m, boolean fullHp, boolean asleep) {
+        return Dex.percent(Catch.chance(engine, ball, m.catchRate, m.hp, fullHp, asleep));
     }
 
     // ---------- small pieces ----------

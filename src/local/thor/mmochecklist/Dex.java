@@ -91,6 +91,7 @@ public final class Dex {
     private Boolean ownNumbers, hasInfo;
     private Map<String, Move> moves;
     private List<Evo> evos;
+    private Set<String> itemNames;
 
     Dex(SQLiteDatabase db, Files assets) { this.db = db; this.assets = assets; }
 
@@ -187,6 +188,16 @@ public final class Dex {
         List<String> out = new ArrayList<>();
         try (Cursor c = db.rawQuery("SELECT name FROM item_category ORDER BY id", null)) { while (c.moveToNext()) out.add(c.getString(0)); }
         return out;
+    }
+
+    /** Every item name the guide lists (empty without an item list): which balls its game has. */
+    Set<String> itemNames() {
+        if (itemNames == null) {
+            itemNames = new HashSet<>();
+            if (hasColumn("item", "name"))
+                try (Cursor c = db.rawQuery("SELECT name FROM item", null)) { while (c.moveToNext()) itemNames.add(c.getString(0)); }
+        }
+        return itemNames;
     }
 
     List<Item> items() {
@@ -311,6 +322,14 @@ public final class Dex {
             if (m != null && f.monPasses(searchText(m), m.type1, m.type2, m.ev) && passes(f, r)) out.add(r);
         }
         return out;
+    }
+
+    /** The encounter place an Atlas map is, by name (a loc_key is "region|cleaned name"), or null. */
+    String placeKeyFor(String mapName) {
+        loadRows();
+        String tail = "|" + clean(mapName);
+        for (String k : rowsByPlace.keySet()) if (k.endsWith(tail)) return k;
+        return null;
     }
 
     /** The Pokémon at one place, each once, after the filters. */
