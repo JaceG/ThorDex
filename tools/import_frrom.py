@@ -38,6 +38,13 @@ import import_romdocs
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROMS = os.path.join(ROOT, "data-src", "roms")
 PRET = os.path.join(ROOT, "data-src", "pokefirered")
+# an expanded engine's evolution methods after FireRed's 15 (Gaia's: read from who uses each, Sylveon's 16 to
+# Froslass's 25; 254 a Mega Evolution, the form's slot its target). {p}: the parameter, {item}, {move}, {species} it
+# names, {map}: a map as group + number << 8
+EVOS_EXPANDED = {16: "Level up with high friendship, knowing a Fairy-type move", 17: "Lv. {p} in the rain",
+                 18: "Lv. {p} with a Dark-type Pokémon in the party", 19: "Lv. {p} (male)", 20: "Lv. {p} (female)",
+                 21: "Level up knowing {move}", 22: "Level up with {species} in the party", 23: "Level up in {map}",
+                 24: "Use {item} (male)", 25: "Use {item} (female)", 254: "Mega Evolution, holding {item}"}
 HACKS = {
     "ashgray": {"slug": "ash-gray", "name": "Ash Gray", "sha1": "1ee1557db1e4c2e0e94c6306efcc40506bc40cc9",
                 "credit": "Pokédex, encounters, items, maps and sprites read from the Ash Gray ROM (by metapod23), "
@@ -66,6 +73,10 @@ HACKS = {
                             "credit": "Pokédex, encounters, items, maps and sprites read from the Perfect Water Blue ROM (by DarthBR and "
                                       "CreamELDudJafar), using the pret FireRed decompilation for its formats.",
                             "date": "2025-01-22", "rev": 0, "connected_first": True, "ferry": True},
+    "gaia": {"slug": "gaia", "name": "Gaia", "sha1": "d5b1e77975fcda831e0e9a7b527906bf3f40ecd0",
+             "credit": "Pokédex, encounters, items, maps and sprites read from the Gaia ROM (by Spherical Ice), "
+                       "using the pret FireRed decompilation for its formats.",
+             "date": "2018-11-08", "rev": 0, "connected_first": True, "kanto": "Orbtus", "evos": EVOS_EXPANDED},  # v3.2's release
     "firered": {"sha1": "dd5945db9b930750cb39d00c84da8571feebf417"},  # vanilla FireRed (USA 1.1): the check only
 }
 # Where the game's code holds each table's address: literal pool offsets in FireRed (USA) 1.0, 1.1 (and the function
@@ -104,8 +115,8 @@ SITES = {
     "ferry": (0x1471B0, 0x147228),  # sWarpDestinations (seagallop.c): where the Seagallop ferry docks
     "new_game_warp": (0x054A04, 0x054A18),  # WarpToPlayersRoom's code itself (not a pointer): mov r0, #group / r1, #num
 }
-NUM_SPECIES, NUM_TMHM, NUM_TUTOR = 412, 58, 15  # FireRed's sizes; moves and abilities are counted (count_names())
-# shortcut: FireRed's species, TM and tutor counts and 375 items; a hack that adds species needs them read from its code
+NUM_SPECIES, NUM_TMHM, NUM_TUTOR = 412, 58, 15  # FireRed's sizes; species, items, moves and abilities are counted
+# (count_names()) where a hack has more. shortcut: FireRed's TM and tutor counts (Unbound's 120 TMs need its own reader)
 KANTO_MAPSEC, MAPSEC_NONE, SEVII_MAPSEC = 0x58, 0xC5, 0x8F  # region_map_sections.json: names cover KANTO..NONE
 TYPES = ["normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "???",
          "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark"]
@@ -270,13 +281,13 @@ CAMEL = {w.lower(): w for w in ("DynamicPunch ThunderPunch ThunderShock SonicBoo
                                 "DeepSeaTooth DeepSeaScale BrightPowder").split()}
 
 
-def count_names(r, base, size):
+def count_names(r, base, size, stride=None):
     """How many entries a name table has: names run until one that isn't a name (a hack's added moves and abilities
     make the table longer). A name starts with a letter or digit and holds only the game's characters, ended by 0xFF
     or filling the field (Rocket Edition's "Mega Launcher")."""
     n = 0
     while n < 2048:
-        f = r.d[base + size * n:base + size * n + size]
+        f = r.d[base + (stride or size) * n:base + (stride or size) * n + size]
         f = f[:f.index(0xFF)] if 0xFF in f else f
         if not f or f[0] == 0 or not all(b in (0, 0x53, 0x54) or b < len(CHARS) and CHARS[b] != "\0" for b in f):
             break
@@ -593,11 +604,11 @@ def map_facts(r, maps, reach):
 
 # ---------- the guide ----------
 
-def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connected_first=False, ferry=False):
+def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connected_first=False, ferry=False, kanto="Kanto", evos=None):
     """Every constant import_guide reads, as a dict. Without atlas / sprites, the quick read the vanilla check uses.
     sevii: what the hack calls the region of the map sections after Kanto's; names: {dex number: name} for a hack's
     own forms that share a species' name, named by hand."""
-    names = names or {}
+    names, evos = names or {}, evos or {}
     for k, v in r.at.items():
         print(f"  {k:20s} {v + 0x08000000:#09x}")
     place = {s: tidy(r.text(r.ptr(r.at["map_names"] + 4 * (s - KANTO_MAPSEC)))) for s in range(KANTO_MAPSEC, MAPSEC_NONE)}
@@ -625,7 +636,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
 
     # ---------- items ----------
     it0 = r.at["items"]
-    item_name = {i: r.name(it0 + 44 * i, 14) for i in range(1, 375)}  # shortcut: FireRed's 375 items
+    item_name = {i: r.name(it0 + 44 * i, 14) for i in range(1, max(375, count_names(r, it0, 14, 44)))}  # FireRed's 375, or a hack's more
     ITEMS, ITIMG, ikey, icon_of = [], [], {}, {}
     for i, n in item_name.items():
         o = it0 + 44 * i
@@ -667,20 +678,47 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
         p += 2
     DX, EDGES, SPR, IM, PL, key, name_of = [], [], {}, [], [], {}, {}
     species = []
-    for sp in range(1, NUM_SPECIES):
+    # a hack that adds species: as many as have names, up to the first slot whose base data isn't (Gaia names 1110,
+    # its base data runs out at 914: the names of form sprites it has no stats for)
+    nspecies, sane = max(NUM_SPECIES, count_names(r, r.at["species_names"], 11)), lambda b: (
+        b[19] < 6 and b[6] < 24 and b[7] < 24 and b[20] < 16 and b[21] < 16 and max(struct.unpack_from("<HH", b, 12)) < 1000)
+    nspecies = next((sp for sp in range(NUM_SPECIES, nspecies) if not sane(r.d[si + 28 * sp:si + 28 * sp + 28])), nspecies)
+    for sp in range(1, nspecies):
         no, n = r.u16(dexnum + 2 * (sp - 1)), r.name(r.at["species_names"] + 11 * sp, 11)
-        if n not in ("?", ""):  # dex number 0: a hack's own species outside the Pokédex (Rocket Edition's MissingNo.)
+        # dex number 0: a hack's own species outside the Pokédex (Rocket Edition's MissingNo.); FireRed's slots after
+        # its species ("Bad Egg", the Unown letters), which an expanded table names
+        if n not in ("?", "", "Bad Egg") and not re.fullmatch(r"Unown ?[A-Z!?]", n) \
+                and (sp < NUM_SPECIES or any(r.d[si + 28 * sp:si + 28 * sp + 6])):  # (a form with no stats of its own: Meowstic-F)
             species.append((sp, no, n))
     count = {}
     for _, _, n in species:
         count[n] = count.get(n, 0) + 1
+    # 5 evolutions a species (40 bytes), or 16 in an expanded engine (Gaia, Unbound): the size that has Bulbasaur
+    # evolving into Ivysaur at Lv. 16
+    evo = r.at["evolutions"]
+    stride = next((s for s in (40, 128) if (r.u16(evo + s), r.u16(evo + s + 2), r.u16(evo + s + 4)) == (4, 16, 2)), 40)
+    megas = {r.u16(o + 4): item_name.get(r.u16(o + 2), "") for sp, _, _ in species for o in range(evo + stride * sp, evo + stride * sp + stride, 8)
+             if r.u16(o) == 254 and 254 in evos and r.u16(o + 4) > sp}  # EVO_MEGA: the Mega form's slot (after its
+    # species; the form's own entry back to it is the battle's revert), its Mega Stone
+    first, used = {}, set()
+    # the header's dex count (FireRed's 386), or as many entries as have a category name: an expanded Pokédex that
+    # kept the header (Gaia's 721, Unbound's 800 and more)
+    ndex = max(r.u32(0x170), count_names(r, r.at["dex_entries"], 12, 0x24) - 1)
     for sp, no, n in species:
         b = r.d[si + 28 * sp:si + 28 * sp + 28]
-        d = r.at["dex_entries"] + 0x24 * no if 0 < no <= r.u32(0x170) else None  # the header's dex count: past it, no entry
+        d = r.at["dex_entries"] + 0x24 * no if 0 < no <= ndex else None  # past the Pokédex's entries, no entry
+        types, orig = "/".join(type_of(x).title() for x in dict.fromkeys(b[6:8])), n
         if no in names:
             n = names[no]
-        elif count[n] > 1 and d is None:  # a hack's own form under a species' name (Ash Gray's No. 388 Onix)
-            n = f"{n} (No. {no})"
+        elif sp in megas:  # "Mega Charizard X", by its stone
+            n = f"Mega {n}" + (megas[sp][-2:] if re.search(r" [XY]$", megas[sp]) else "")
+        elif (no, n) in first:  # a form under its species' name and number (Rotom's, Pumpkaboo's sizes): by its types
+            n = f"{n} ({types})" if f"{n} ({types})" not in used and types != first[(no, n)] else \
+                next(f"{n} (Form {j})" for j in range(2, 99) if f"{n} (Form {j})" not in used)
+        elif count[n] > 1 and d is None and any(x == n and y != no for _, y, x in species):
+            n = f"{n} (No. {no})"  # a hack's own species under another's name (Ash Gray's No. 388 Onix)
+        first.setdefault((no, orig), types)
+        used.add(n)
         k = key_of(n)
         key[sp], name_of[sp] = k, n
         ev = struct.unpack_from("<H", b, 10)[0]
@@ -730,11 +768,20 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
 
     evo_words = {1: "Level up with high friendship", 2: "Level up with high friendship (day)", 3: "Level up with high friendship (night)",
                  5: "Trade", 15: "Level up with high Beauty"}
+    def mapsec_of(prm):  # a map as group + number << 8: its place's name
+        h = r.ptr(r.at["map_groups"] + 4 * (prm & 0xFF))
+        h = r.ptr(h + 4 * (prm >> 8)) if h is not None else None
+        return place.get(r.d[h + 0x14], "?") if h is not None else "?"
     for sp in key:
-        for j in range(5):
-            o = r.at["evolutions"] + 40 * sp + 8 * j
+        for j in range(stride // 8):
+            o = evo + stride * sp + 8 * j
             how, prm, to = r.u16(o), r.u16(o + 2), r.u16(o + 4)
             if not how or to not in key:
+                continue
+            if how in evos:
+                text = evos[how].format(p=prm, item=item_name.get(prm, prm), move=MV.get(f"m{prm}", {}).get("n", prm),
+                                        species=name_of.get(prm, prm), map=mapsec_of(prm) if "{map}" in evos[how] else "")
+                EDGES.append({"a": key[sp], "b": key[to], "t": text, "mg": 0})
                 continue
             text = evo_words.get(how) or {
                 4: f"Lv. {prm}", 6: f"Trade holding {item_name.get(prm, prm)}", 7: f"Use {item_name.get(prm, prm)}",
@@ -748,7 +795,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     start, reach = reachable(r, maps, ferry)
     labels = pret_labels(maps, place)
     print(f"  {len(maps)} maps, {len(reach)} reachable from {start}")
-    region = lambda m: "Kanto" if m["mapsec"] < SEVII_MAPSEC else sevii
+    region = lambda m: kanto if m["mapsec"] < SEVII_MAPSEC else sevii  # kanto: a new region on Kanto's sections (Gaia's Orbtus)
 
     room = room_labels(maps, reach, place, labels, connected_first)
 
@@ -781,6 +828,11 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
             p = r.ptr(r.ptr(info) + 4)
             return table([(mon_name(r.u16(p + 4 * s + 2)), rate, r.d[p + 4 * s], r.d[p + 4 * s + 1]) for s, rate in enumerate(rates)])
         land, water, rock, fish = (r.ptr(o + 4 + 4 * j) for j in range(4))
+        # a table whose Pokémon list isn't in the ROM: junk on a map the hack doesn't use (Gaia's 3.18)
+        land, water, rock, fish = (x if x is not None and r.ptr(x + 4) is not None else None for x in (land, water, rock, fish))
+        # a table with empty slots (species 0): one the hack left unfinished (Gaia's Katosurf Town water)
+        land, water, rock, fish = (x if x is None or all(r.u16(r.ptr(x + 4) + 4 * s + 2) for s in range(n)) else None
+                                   for x, n in ((land, 12), (water, 5), (rock, 5), (fish, 10)))
         if land is not None and 1 in kinds:
             rows.setdefault(c, []).append({"sub": "", "m": "Walk", "hm": "None", "d": slots(o + 4, LAND_RATES), "n": "same"})
         if water is not None and 2 in kinds:
@@ -1053,7 +1105,7 @@ def main(args):
         check_vanilla(build(r, atlas=False, sprites=False))
         return
     c = build(r, sevii=hack.get("sevii", "Sevii Islands"), names=hack.get("names"), connected_first=hack.get("connected_first", False),
-              ferry=hack.get("ferry", False))
+              ferry=hack.get("ferry", False), kanto=hack.get("kanto", "Kanto"), evos=hack.get("evos"))
     globals()["check_" + args[0]](c)
     vanilla = os.path.join(ROMS, "firered.gba")
     if os.path.isfile(vanilla):  # the same reader on the vanilla ROM must give vanilla values
@@ -1239,6 +1291,33 @@ def check_dnsperfectfirered(c):
 
 
 check_dnsperfectleafgreen = check_dnsperfectwaterblue = check_dnsperfectfirered
+
+
+def check_gaia(c):
+    """Gaia v3.2: facts checked against the games it takes them from (its evolutions are Gen 6's)."""
+    common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    assert dx["bulbasaur"]["s"] == [45, 49, 49, 65, 65, 45] and dx["turtwig"]["no"] == 387 and dx["turtwig"]["cat"] == "Tiny Leaf"
+    assert {"mega-charizard-x", "mega-charizard-y", "rotom-electric-fire", "wormadam-bug-steel"} <= set(dx)
+    edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
+    assert edges[("bulbasaur", "ivysaur")] == "Lv. 16" and edges[("charizard", "mega-charizard-x")] == "Mega Evolution, holding Charizite X"
+    assert edges[("lickitung", "lickilicky")] == "Level up knowing Rollout" and edges[("mime-jr", "mr-mime")] == "Level up knowing Mimic"
+    assert edges[("mantyke", "mantine")] == "Level up with Remoraid in the party" and edges[("kirlia", "gallade")] == "Use Dawn Stone (male)"
+    assert not any(e["t"].startswith("Evolution method") for e in c["EDGES"])
+    assert len({e["k"] for e in c["DX"]}) == len(c["DX"]) and {m.get("region") for m in c["ATLASDATA"]["maps"]} == {None, "Orbtus"}
+    print("  Gaia checks passed")
+
+
+def common_checks(c):
+    """Every encounter table's chances add to 100, every item pin is an item, every map has its picture."""
+    for a in c["DATA"]:
+        for x in a["rows"]:
+            for t in tables_of(x) if x["m"] != "Static" else []:
+                assert sum(e[1] for e in t) == 100, (a["name"], x)
+    atlas = {m["key"]: m for m in c["ATLASDATA"]["maps"]}
+    keys = {i["k"] for i in c["ITEMS"]}
+    assert all(p[3] in keys for m in atlas.values() for p in m["pins"] if p[0] == "item")
+    assert len(c["ATLASIMGS"]) == len(atlas)
 
 
 def check_vanilla(c):
