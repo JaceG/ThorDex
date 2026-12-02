@@ -89,10 +89,26 @@ final class OptionsScreen {
         version.addView(check);
         body.addView(version);
         body.addView(row("What's new", "The changes in each version", null, false, () -> WhatsNew.showAll(a)));
+        body.addView(row("Report a problem", "Something wrong in the " + Base.game.name + " guide? Tell us on GitHub", null, false, this::report));
         if (!Base.game.credit.isEmpty()) {
             TextView credit = a.label(Base.game.credit, 13, false, 8);
             credit.setAlpha(0.6f);
             body.addView(credit);
+        }
+    }
+
+    /** A new GitHub issue in the browser, its title and body filled in with the open guide and both versions, so a
+     *  report says which guide and pack it's about without the user looking them up. */
+    void report() {
+        Game g = Base.game;
+        String body = "Guide: " + g.name + " (" + g.id + (g.builtIn() ? ", built in" : ", pack " + g.version) + ")\n"
+                + "App: ThorDex " + Updater.installedName(a) + "\n\nWhat's wrong (which tab, map, Pokémon or item):\n\n";
+        android.net.Uri uri = android.net.Uri.parse("https://github.com/JaceG/ThorDex/issues/new").buildUpon()
+                .appendQueryParameter("title", g.name + ": ").appendQueryParameter("body", body).build();
+        try {
+            a.startActivity(new Intent(Intent.ACTION_VIEW, uri));
+        } catch (android.content.ActivityNotFoundException e) {
+            android.widget.Toast.makeText(a, "No browser to open github.com/JaceG/ThorDex/issues", android.widget.Toast.LENGTH_LONG).show();
         }
     }
 
