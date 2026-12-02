@@ -2,12 +2,12 @@
 # Publishes a new ThorDex version: tools/release.sh 1.1.0 $'First change\nSecond change'
 # The notes are one change per line; left out, they're NEXT_NOTES (collected between releases), which is then emptied.
 # This adds them to assets/whatsnew.json (shown in the app after it updates),
-# sets VERSION, builds and checks ThorDex.apk, commits, tags v1.1.0, pushes to JaceG/ThorDex (remote "dex", its main
-# is this repo's multi-game branch) and creates a GitHub release with the APK. Installed copies see it the next time
+# sets VERSION, builds and checks ThorDex.apk, commits, tags v1.1.0, pushes main to JaceG/ThorDex (remote "origin")
+# and creates a GitHub release with the APK. Installed copies see it the next time
 # they check for updates. Guide packs are published separately: tools/publish_packs.sh.
 set -euo pipefail
 cd "${0:A:h}/.."
-REPO=JaceG/ThorDex REMOTE=dex BRANCH=multi-game
+REPO=JaceG/ThorDex REMOTE=origin BRANCH=main
 VERSION_NAME=${1:?usage: tools/release.sh 1.1.0 "notes, one change per line"}
 NOTES=${2:-$(<NEXT_NOTES)}
 [[ -n $NOTES ]] || { echo "no notes: pass them or fill NEXT_NOTES"; exit 1; }
