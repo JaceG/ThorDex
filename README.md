@@ -4,7 +4,7 @@
 
 Game Boy, Game Boy Color and GBA games only need one of the Thor's screens. ThorDex fills the other with a full guide
 to the game: the Pokédex, what you can catch where, where every item is, and a map of every area with its doors, items
-and trainers. It has guides for 27 fan games and ROM hacks you download as you need them, and PokeMMO built in.
+and trainers. It has guides for 31 fan games and ROM hacks you download as you need them, and PokeMMO built in.
 
 **[⬇ Download the latest APK](https://github.com/JaceG/ThorDex/releases/latest/download/ThorDex.apk)** ·
 **[🌐 getthordex.com](https://getthordex.com)**
@@ -59,7 +59,7 @@ in one tap; tell it which emulator you play in under Options → Swap screens wi
 
 | Game Boy Advance | Game Boy and Game Boy Color |
 |---|---|
-| Aesthetic Red · Ash Gray · Bill's Secret Garden DX · Brisk Emerald · Ceruleum · Classic · Crestfall · Elysium · Emerald Adventure · Fire Red Rocket Edition · Generation 3 Evolved · Lazarus · Perfect Fire Red · Perfect Leaf Green · Perfect Water Blue · Phoenix Red · RiverTeal · R.O.W.E. · Ultra Violet | Crystal Inheritance · Crystal Legacy · Lavender (demo) · Mystic Crystal · Polished Crystal · Silver Mirror · Yellow Legacy · Yellow Rediscovered |
+| Aesthetic Red · Ash Gray · Bill's Secret Garden DX · Brisk Emerald · Ceruleum · Classic · Crestfall · Elysium · Emerald Adventure · Fire Red Rocket Edition · Gaia · Generation 3 Evolved · Glazed · Lazarus · Light Platinum · Perfect Fire Red · Perfect Leaf Green · Perfect Water Blue · Phoenix Red · RiverTeal · R.O.W.E. · Ultra Violet · Unbound | Crystal Inheritance · Crystal Legacy · Lavender (demo) · Mystic Crystal · Polished Crystal · Silver Mirror · Yellow Legacy · Yellow Rediscovered |
 
 Each guide is made for one version of its game; the guide's credit (Options, at the bottom) says which.
 
@@ -120,8 +120,11 @@ what's new and offers to update; the first time, Android asks you to allow insta
   [Yellow Legacy](https://github.com/cRz-Shadows/Pokemon_Yellow_Legacy) by TheSmithPlays and contributors,
   [Lavender](https://github.com/just-late/pokelavender) by just-late and contributors).
 - **Ash Gray** (metapod23), **Fire Red Rocket Edition** (colonelsalt), **Ultra Violet** (LocksmithArmy), **Perfect Fire
-  Red / Leaf Green / Water Blue** (DarthBR and CreamELDudJafar) and **Yellow Rediscovered** (Dragostino): read from the
-  games themselves, using the [pret](https://github.com/pret) FireRed and Yellow disassemblies for their formats.
+  Red / Leaf Green / Water Blue** (DarthBR and CreamELDudJafar), **Gaia** (Spherical Ice), **Glazed** (Lucbui),
+  **Light Platinum** (WesleyFG; English by Ruka Prince, Ash493 and Snakebyte), **Unbound** (Skeli Games) and **Yellow
+  Rediscovered** (Dragostino): read from the games themselves, using the [pret](https://github.com/pret) FireRed,
+  Emerald, Ruby and Yellow disassemblies and [CFRU](https://github.com/Skeli789/Complete-Fire-Red-Upgrade)'s source
+  for their formats.
 - **PokeMMO guide:** story steps from MightyBoxer's PokeMMO storyline guide via BirdKeeperSneg's Story Progress Tracker;
   Pokédex data, encounter tables and sprites from [PokeMMO Hub](https://pokemmohub.com); region maps from
   [Team Synergy](https://synergymmo.com/region-maps/). Used with their permission.
