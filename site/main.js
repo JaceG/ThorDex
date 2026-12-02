@@ -6,6 +6,61 @@ import { buildGlassArcCarousel } from './vendor/glass-arc-carousel.js';
 const shader = document.querySelector('.hero-shader');
 if (shader) mountFloatingGlass(shader, { colorA: '#5d5f9e', colorB: '#d9ccf2', colorC: '#0e0d14', speed: 0.35, intensity: 0.7, contrast: 0.9, grain: 0.6 });
 
+// header: glass once the page scrolls under it; on phones the section links open from the menu button
+const header = document.querySelector('.nav');
+const menu = header?.querySelector('.menu');
+const sections = header?.querySelector('nav');
+if (menu && sections) {
+  const onScroll = () => header.classList.toggle('stuck', scrollY > 8);
+  addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+  const setMenu = (open) => {
+    menu.setAttribute('aria-expanded', open);
+    sections.classList.toggle('open', open);
+  };
+  menu.addEventListener('click', () => setMenu(menu.getAttribute('aria-expanded') !== 'true'));
+  sections.addEventListener('click', (e) => { if (e.target.closest('a')) setMenu(false); });
+  document.addEventListener('click', (e) => { if (!header.contains(e.target)) setMenu(false); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && sections.classList.contains('open')) { setMenu(false); menu.focus(); }
+  });
+}
+
+// lightbox: click any screenshot or photo (the carousel's current screen too) to see it full size.
+// A click that ends a drag or swipe doesn't count, so the carousel's own gestures stay as they are.
+const box = document.createElement('dialog');
+box.className = 'lightbox';
+box.setAttribute('aria-label', 'Enlarged image');
+box.innerHTML = `<button class="lightbox-close" type="button" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button><img alt="">`;
+document.body.append(box);
+const big = box.querySelector('img');
+const zoom = (img) => {
+  big.src = img.currentSrc || img.src;
+  big.alt = img.alt;
+  box.showModal();
+};
+box.querySelector('.lightbox-close').addEventListener('click', () => box.close());
+box.addEventListener('click', (e) => { if (e.target !== big) box.close(); }); // the backdrop and the space around the image
+let downAt = null;
+document.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; }, true);
+document.addEventListener('click', (e) => {
+  const moved = downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 8;
+  downAt = null;
+  const hit = e.target.closest('.hero-art, .shot, .ga-photo');
+  if (moved || !hit || e.target.closest('button')) return;
+  const img = hit.matches('img') ? hit : hit.querySelector('.ga-shot.is-active');
+  if (img) zoom(img);
+});
+// the photo and screenshots open from the keyboard too
+for (const img of document.querySelectorAll('.hero-art, .shot')) {
+  img.tabIndex = 0;
+  img.setAttribute('role', 'button');
+  img.setAttribute('aria-label', `Enlarge: ${img.alt}`);
+  img.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); zoom(img); }
+  });
+}
+
 // inside a guide: a tab rail like the app's. Without this script every panel simply shows in turn.
 const tabs = document.querySelector('[data-tabs]');
 if (tabs) {
