@@ -324,6 +324,14 @@ public final class Dex {
         return out;
     }
 
+    /** The encounter place an Atlas map is, by name (a loc_key is "region|cleaned name"), or null. */
+    String placeKeyFor(String mapName) {
+        loadRows();
+        String tail = "|" + clean(mapName);
+        for (String k : rowsByPlace.keySet()) if (k.endsWith(tail)) return k;
+        return null;
+    }
+
     /** The Pokémon at one place, each once, after the filters. */
     List<Mon> monsAt(String locKey, Filters f) {
         List<Mon> out = new ArrayList<>();

@@ -27,7 +27,8 @@ public class TopActivity extends Base {
 
     String layout;
     boolean twoPanes;
-    MapScreen map;             // Hunt
+    MapScreen map;             // Hunt, in a game with a map
+    AtlasScreen atlas;         // Hunt, in a guide with an Atlas instead
     WildScreen wild;           // Area
     ChecklistScreen checklist; // Story
     DexScreen dexLeft, dexRight;
@@ -83,6 +84,7 @@ public class TopActivity extends Base {
         layout = name;
         prefs.edit().putString("layout", name).apply();
         map = null;
+        atlas = null;
         wild = null;
         checklist = null;
         dexLeft = dexRight = null;
@@ -114,8 +116,13 @@ public class TopActivity extends Base {
         } else { // Hunt
             dexRight = new DexScreen(this, dex(), 2); // before the map, which asks placePicked() as it is built
             placePicked(null);
-            map = new MapScreen(this, dex());
-            leftView = map.root; leftScreen = map;
+            if (hasTab("map")) {
+                map = new MapScreen(this, dex());
+                leftView = map.root; leftScreen = map;
+            } else {
+                atlas = new AtlasScreen(this, dex());
+                leftView = atlas.root; leftScreen = atlas;
+            }
         }
         rightView = dexRight == null ? null : dexRight.root;
         rightScreen = dexRight;
@@ -173,15 +180,21 @@ public class TopActivity extends Base {
 
     /** Hunt: the right pane lists the Pokémon at the place tapped on the map. */
     @Override
-    boolean placePicked(Dex.Shape place) {
+    boolean placePicked(Dex.Shape place) { return place == null ? showPlace(null, null) : showPlace(place.name, place.locKey); }
+
+    /** Hunt on a guide's Atlas: the right pane lists the Pokémon of the map that is open. */
+    @Override
+    void atlasPicked(String mapName) { showPlace(mapName, mapName == null ? null : dex().placeKeyFor(mapName)); }
+
+    boolean showPlace(String name, String locKey) {
         if (!layout.equals("Hunt") || dexRight == null) return false;
-        if (place == null && dexRight.open >= 0) return true; // Show on map clears the place: keep the entry it was asked from
+        if (name == null && dexRight.open >= 0) return true; // Show on map clears the place: keep the entry it was asked from
         dexRight.back();
-        if (place == null) {
-            dexRight.setScope("TAP A PLACE ON THE MAP", null);
+        if (name == null) {
+            dexRight.setScope(hasTab("map") ? "TAP A PLACE ON THE MAP" : "PICK A MAP ON THE ATLAS", null);
             dexRight.empty.setText("Its Pokémon are listed here. Tap one to open it.");
         } else {
-            dexRight.setScope(place.name.toUpperCase(java.util.Locale.US), place.locKey);
+            dexRight.setScope(name.toUpperCase(java.util.Locale.US), locKey);
         }
         return true;
     }
@@ -211,13 +224,14 @@ public class TopActivity extends Base {
 
     @Override
     void openOnMap(Dex.Place place) {
-        if (place == null) return;
+        if (place == null || !hasTab("map")) return;
         if (map == null) build("Hunt"); // the layout with a map
         map.showPlace(place);
     }
 
     @Override
     void showMonOnMap(Dex.Mon m) {
+        if (!hasTab("map")) return; // an Atlas has no places to light up
         if (map == null) build("Hunt");
         map.showMon(m);
     }

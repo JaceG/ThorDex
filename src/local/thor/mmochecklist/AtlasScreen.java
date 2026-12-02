@@ -279,6 +279,7 @@ final class AtlasScreen {
         map.show(ps, null, null, false);
         renderPanel();
         syncBar();
+        a.atlasPicked(null);
     }
 
     /** One map: on its region's world, or (indoors) alone or with the rest of its scene. */
@@ -301,6 +302,7 @@ final class AtlasScreen {
         map.show(ps, m, point, indoors);
         renderPanel();
         syncBar();
+        a.atlasPicked(m.name);
     }
 
     /** An entrance or gate: its destination map, at the spot it leads to. */

@@ -93,11 +93,11 @@ abstract class Base extends Activity {
     /** Does the open game have this tab ("checklist", "map", "dex", "wild", "items", "filters")? */
     boolean hasTab(String key) { return game.tabs.contains(key) && (!key.equals("map") || dex().hasMaps()); }
 
-    /** The top-screen layouts this game has the data for: Hunt needs maps, Story needs the checklist. */
+    /** The top-screen layouts this game has the data for: Hunt needs a map or an Atlas, Story needs the checklist. */
     List<String[]> layouts() {
         List<String[]> out = new ArrayList<>();
         for (String[] l : MainActivity.LAYOUTS)
-            if (!(l[0].equals("Hunt") && !hasTab("map")) && !(l[0].equals("Story") && !hasTab("checklist"))
+            if (!(l[0].equals("Hunt") && !hasTab("map") && !hasTab("atlas")) && !(l[0].equals("Story") && !hasTab("checklist"))
                     && !(l[0].equals("Area") && !hasTab("wild"))) out.add(l);
         return out;
     }
@@ -169,6 +169,9 @@ abstract class Base extends Activity {
      * place's Pokémon, so the map doesn't need its own side panel.
      */
     boolean placePicked(Dex.Shape place) { return false; }
+
+    /** The Atlas tells this which map is open (null for a whole region), so another pane can list its Pokémon. */
+    void atlasPicked(String mapName) { }
 
     /** A screen calls this for each top bar it builds, so the top window can add its pane button. */
     void addPaneButtons(LinearLayout bar, Object screen) { }

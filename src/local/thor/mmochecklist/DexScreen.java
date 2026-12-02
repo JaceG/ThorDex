@@ -278,7 +278,7 @@ final class DexScreen {
         java.util.Collections.sort(shown, by);
     }
 
-    static final int CHANCE_DP = 64; // width of each Morning / Day / Night column in a scoped pane
+    static final int CHANCE_DP = 64; // width of each time-of-day column in a scoped pane
 
     /** How and at what level a row's Pokémon is met, with its season unless one season is already picked. */
     static String how(Dex.Row r, Filters f) {
@@ -292,7 +292,8 @@ final class DexScreen {
         LinearLayout head = a.hbox();
         head.setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(4));
         head.addView(new View(a), new LinearLayout.LayoutParams(0, 0, 1));
-        for (String s : new String[]{"Morning", "Day", "Night"}) {
+        String[] times = Base.game.builtIn() ? new String[]{"Morning", "Day", "Night"} : GuideEntry.columns();
+        for (String s : times) {
             TextView t = a.label(s, 13, true, 0);
             t.setAlpha(0.7f); // as the entry's table headings
             head.addView(t, new LinearLayout.LayoutParams(a.dp(CHANCE_DP), WRAP));
@@ -323,7 +324,7 @@ final class DexScreen {
                     text.addView(name);
                     text.addView(dim(a.label("", 13, false, 0)));
                     box.addView(text, new LinearLayout.LayoutParams(0, WRAP, 1));
-                    for (int k = 0; k < 3; k++) box.addView(a.label("", 15, false, 0), new LinearLayout.LayoutParams(a.dp(CHANCE_DP), WRAP));
+                    for (int k = 0; k < times.length; k++) box.addView(a.label("", 15, false, 0), new LinearLayout.LayoutParams(a.dp(CHANCE_DP), WRAP));
                 }
                 Dex.Row r = placeRows.get(i);
                 Dex.Mon m = dex.mon(r.mon);
@@ -331,8 +332,7 @@ final class DexScreen {
                 LinearLayout text = (LinearLayout) box.getChildAt(1);
                 ((TextView) text.getChildAt(0)).setText(m.name);
                 ((TextView) text.getChildAt(1)).setText(how(r, a.filters));
-                String[] chance = {r.morning, r.day, r.night};
-                for (int k = 0; k < 3; k++) ((TextView) box.getChildAt(2 + k)).setText(chance[k]);
+                for (int k = 0; k < times.length; k++) ((TextView) box.getChildAt(2 + k)).setText(r.at(times[k]));
                 return box;
             }
         };
