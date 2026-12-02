@@ -41,10 +41,10 @@ GAMES = {
     "brisk-emerald": {"rom": "brisk.gba", "format": (512, 512, 6, 24, 0x3FF), "rename": {"Other": "Orange Islands"},
                       "trainers": {"anchor": "CALVIN", "stride": 52, "party": -25, "size": (-3, 5), "class": -5, "pic": -1,
                                    "mon": (36, 20, 26)}},  # 3-layer metatiles (its attributes come first)
-    "ceruleum": {"rom": "ceruleum.gba", "rename": {"Hoenn": "Ceruleum"},
+    "ceruleum": {"rom": "ceruleum.gba", "regions": [(0x100, "Ceruleum")],  # one new region, on Hoenn's and Kanto's sections
                  "trainers": {"anchor": "CALVIN", "stride": 48, "party": -15, "size": 13, "class": -3, "pic": -1, "mon": (36, 20, 26)}},
     "classic": {"rom": "classic.gba"},
-    "crestfall": {"rom": "crestfall.gba", "rename": {"Hoenn": "Crestfall"},
+    "crestfall": {"rom": "crestfall.gba", "regions": [(0x100, "Crestfall")],  # one new region, on Hoenn's and Kanto's sections
                   "trainers": {"anchor": "Calvin", "stride": 52, "party": -24, "size": (-2, 3), "class": -4, "pic": -1,
                                "mon": (36, 20, 26)}},
     "elysium": {"parts": [{"rom": "elysiumA.gba", "regions": [(0x100, "Part A")]},  # two ROMs, one guide: one Atlas
