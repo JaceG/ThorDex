@@ -91,6 +91,7 @@ public final class Dex {
     private Boolean ownNumbers, hasInfo;
     private Map<String, Move> moves;
     private List<Evo> evos;
+    private Set<String> itemNames;
 
     Dex(SQLiteDatabase db, Files assets) { this.db = db; this.assets = assets; }
 
@@ -187,6 +188,16 @@ public final class Dex {
         List<String> out = new ArrayList<>();
         try (Cursor c = db.rawQuery("SELECT name FROM item_category ORDER BY id", null)) { while (c.moveToNext()) out.add(c.getString(0)); }
         return out;
+    }
+
+    /** Every item name the guide lists (empty without an item list): which balls its game has. */
+    Set<String> itemNames() {
+        if (itemNames == null) {
+            itemNames = new HashSet<>();
+            if (hasColumn("item", "name"))
+                try (Cursor c = db.rawQuery("SELECT name FROM item", null)) { while (c.moveToNext()) itemNames.add(c.getString(0)); }
+        }
+        return itemNames;
     }
 
     List<Item> items() {

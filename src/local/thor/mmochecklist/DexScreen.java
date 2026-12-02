@@ -470,14 +470,13 @@ final class DexScreen {
         a.addPaneButtons(bar, this);
         col.addView(bar);
 
-        if (dex.hasInfo()) { // laid out the way the game's guide lays it out
-            guide = new GuideEntry(a, dex, this);
+        guide = dex.hasInfo() ? new GuideEntry(a, dex, this) : null;
+        if (guide != null && !wide) { // laid out the way the game's guide lays it out
             col.addView(guide.view(m), new LinearLayout.LayoutParams(MATCH, 0, 1));
             SwipeFrame frame = new SwipeFrame(a, a.dp(80), dir -> { focusKey = null; openEntry(open + dir); });
             frame.addView(col);
             return frame;
         }
-        guide = null;
         LinearLayout head = a.hbox();
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(a.dp(12), a.dp(10), a.dp(12), a.dp(6));
@@ -507,7 +506,7 @@ final class DexScreen {
             left.addView(halfTitle("CATCH RATES"));
             left.addView(catchRates(m));
             right.addView(halfTitle("LOCATIONS"));
-            right.addView(locations(m), new LinearLayout.LayoutParams(MATCH, 0, 1));
+            right.addView(guide != null ? guide.places(m) : locations(m), new LinearLayout.LayoutParams(MATCH, 0, 1));
             both.addView(left, new LinearLayout.LayoutParams(0, MATCH, 2));
             both.addView(right, new LinearLayout.LayoutParams(0, MATCH, 3));
             col.addView(both, new LinearLayout.LayoutParams(MATCH, 0, 1));
@@ -615,14 +614,22 @@ final class DexScreen {
         col.setPadding(0, a.dp(8), 0, 0);
         float[] w = {2.4f, 1.5f, 1.5f, 2f, 2f};
         col.addView(row(w, true, "Ball", "Full HP", "1 HP", "Full HP, asleep", "1 HP, asleep"));
-        for (int i = 0; i < BALLS.length; i++) {
+        if (Base.game.builtIn()) for (int i = 0; i < BALLS.length; i++) {
             // the Hub leaves out 1 HP for the Velox Ball, which only has its bonus on the first turn
             boolean oneHp = i < BALLS.length - 1;
             col.addView(row(w, false, BALLS[i],
                     chance(m, true, i, false), oneHp ? chance(m, false, i, false) : "–",
                     chance(m, true, i, true), oneHp ? chance(m, false, i, true) : "–"));
         }
-        TextView note = dim(a.label("Catch rate " + m.catchRate + ". Worked out the way PokeMMO Hub's pokedex does.", 13, false, 0));
+        int engine = Catch.engine(Base.game.id);
+        if (!Base.game.builtIn()) for (int b : Catch.balls(engine, m, dex.itemNames())) {
+            boolean oneHp = b != Catch.QUICK; // like the Velox Ball: its bonus is the first turn's, at full HP
+            col.addView(row(w, false, Catch.label(b),
+                    odds(engine, b, m, true, false), oneHp ? odds(engine, b, m, false, false) : "–",
+                    odds(engine, b, m, true, true), oneHp ? odds(engine, b, m, false, true) : "–"));
+        }
+        TextView note = dim(a.label("Catch rate " + m.catchRate + ". Worked out the way "
+                + (Base.game.builtIn() ? "PokeMMO Hub's pokedex does." : Catch.NOTE[engine]), 13, false, 0));
         note.setPadding(a.dp(12), a.dp(10), a.dp(12), 0);
         col.addView(note);
         return col;
@@ -630,6 +637,10 @@ final class DexScreen {
 
     String chance(Dex.Mon m, boolean fullHp, int ball, boolean asleep) {
         return Dex.percent(Dex.catchChance(m.catchRate, m.hp, fullHp, BALL_RATE[ball], asleep));
+    }
+
+    String odds(int engine, int ball, Dex.Mon m, boolean fullHp, boolean asleep) {
+        return Dex.percent(Catch.chance(engine, ball, m.catchRate, m.hp, fullHp, asleep));
     }
 
     // ---------- small pieces ----------

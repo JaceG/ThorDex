@@ -98,8 +98,7 @@ abstract class Base extends Activity {
         List<String[]> out = new ArrayList<>();
         for (String[] l : MainActivity.LAYOUTS)
             if (!(l[0].equals("Hunt") && !hasTab("map")) && !(l[0].equals("Story") && !hasTab("checklist"))
-                    && !(l[0].equals("Area") && !hasTab("wild"))
-                    && !(l[0].equals("Compare") && dex().hasInfo())) out.add(l); // Compare is PokeMMO Hub's catch maths
+                    && !(l[0].equals("Area") && !hasTab("wild"))) out.add(l);
         return out;
     }
 

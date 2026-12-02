@@ -214,8 +214,27 @@ final class GuideEntry {
             col.addView(dim(a.label("Tap a move for what it does. NEW marks a move this Pokémon does not learn in the base game.", 13, false, 4)));
         else col.addView(dim(a.label("Tap a move for what it does.", 13, false, 4)));
 
-        // ---- where to find it ----
+        if (m.catchRate > 0) {
+            col.addView(title("CATCH ODDS"));
+            col.addView(screen.catchRates(m));
+        }
+
         col.addView(title("WHERE TO FIND IT"));
+        places(col, m, in);
+        return scroll;
+    }
+
+    /** Where to find it on its own, scrolling: Compare's right half. */
+    View places(Dex.Mon m) {
+        scroll = new ScrollView(a);
+        LinearLayout col = a.vbox();
+        col.setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(16));
+        scroll.addView(col);
+        places(col, m, dex.info(m));
+        return scroll;
+    }
+
+    void places(LinearLayout col, Dex.Mon m, JSONObject in) {
         String roam = in.optString("roam"); // a roaming Pokémon: when, as the guide puts it
         if (!roam.isEmpty()) col.addView(a.label(roam, 15, false, 0));
         List<Dex.Row> rows = dex.rowsFor(m, a.filters);
@@ -248,7 +267,6 @@ final class GuideEntry {
             }
             col.addView(dim(a.label("Tap a row for that area in Wild Encounters.", 13, false, 4)));
         }
-        return scroll;
     }
 
     // ---------- pieces ----------

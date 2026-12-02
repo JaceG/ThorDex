@@ -1,3 +1,4 @@
+import local.thor.mmochecklist.Catch;
 import local.thor.mmochecklist.Dex;
 import local.thor.mmochecklist.Filters;
 import local.thor.mmochecklist.MainActivity;
@@ -42,6 +43,21 @@ public class SelfCheck {
         check(Dex.catchChance(255, 40, true, 1.5, false) == 50, "Pidgey, Great Ball, full HP");
         check(Dex.catchChance(45, 45, true, 1, false) == 5.9, "Bulbasaur, Poké Ball, full HP");
         check(Dex.catchChance(45, 45, false, 1, false) == 17.4, "Bulbasaur, Poké Ball, 1 HP");
+        // the guides' games, worked by hand from each game's code (Bulbasaur: catch rate 45, base HP 45)
+        check(Catch.chance(Catch.GEN1, Catch.POKE, 45, 45, true, false) == 6.1, "Gen 1, Poké Ball: 46/256 x 87/256");
+        check(Catch.chance(Catch.GEN1, Catch.POKE, 45, 45, true, true) == 15.9, "Gen 1, asleep: 25 sure, then as above");
+        check(Catch.chance(Catch.YELLOW_LEGACY, Catch.POKE, 45, 45, true, false) == 18.0, "Yellow Legacy: HP factor 4, so 46/256");
+        check(Catch.chance(Catch.GEN2, Catch.POKE, 45, 45, true, false) == 6.3, "Gen 2: (15 + 1) / 256");
+        check(Catch.chance(Catch.GEN2, Catch.POKE, 45, 45, true, true) == 10.2, "Gen 2, asleep: (15 + 10 + 1) / 256");
+        check(Catch.chance(Catch.GEN2, Catch.ULTRA, 255, 45, true, false) == 33.6, "Gen 2, Ultra Ball caps 510 at 255: 86 / 256");
+        check(Catch.chance(Catch.POLISHED, Catch.POKE, 45, 45, true, false) == 11.8, "Polished: a 15, wobble 150, (150/256)^4");
+        check(Catch.chance(Catch.GEN3, Catch.POKE, 45, 45, true, false) == 6.2, "Gen 3: odds 15, shake 32767");
+        check(Catch.chance(Catch.GEN3, Catch.POKE, 45, 45, true, true) == 12.3, "Gen 3, asleep: odds 30, shake 38835");
+        check(Catch.chance(Catch.GEN3, Catch.POKE, 255, 40, true, false) == 33.7, "Gen 3 Pidgey: odds 85, shake 49931");
+        check(Catch.chance(Catch.EXPANSION, Catch.POKE, 45, 45, true, true) == 16.8, "expansion, asleep x2.5: odds 37, shake 41942");
+        check(Catch.chance(Catch.EXPANSION, Catch.QUICK, 45, 45, true, false) == 33.7, "expansion Quick Ball x5: odds 75, shake 49931");
+        check(Catch.engine("crystal-legacy") == Catch.GEN2 && Catch.engine("rowe") == Catch.EXPANSION
+                && Catch.engine("ash-gray") == Catch.GEN3, "which maths a guide uses");
         check(Dex.percent(50).equals("50%") && Dex.percent(33.3).equals("33.3%"), "percent text");
         check(Dex.levels(17, 17).equals("17") && Dex.levels(2, 5).equals("2-5"), "level text");
         check(Dex.number(16).equals("#016"), "dex number text");
