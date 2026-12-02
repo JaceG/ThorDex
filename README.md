@@ -147,6 +147,20 @@ releases.
   are in this repository.
 - `tools/site_guides.py` refreshes the guide table on the website (`site/`).
 
+### Version numbers
+
+The app's version is three numbers, like 1.1.0:
+
+- **First (major):** a change that breaks what people already have, such as settings or progress reset, older guides
+  that stop working, or a new minimum Android version. Rare. 1.4.2 becomes 2.0.0.
+- **Middle (minor):** something new you can see, such as a tab, a layout, an option or a new kind of data. The third
+  number goes back to 0. 1.1.3 becomes 1.2.0.
+- **Third (patch):** fixes only, such as bugs, crashes or wording, with nothing new. 1.1.0 becomes 1.1.1.
+
+Guides never change the app's version. Each guide pack has its own version, from its source's date plus a build
+revision, and it goes up when the guide changes; installed apps then offer the update. A guide-only fix is a
+`tools/publish_packs.sh`, not an app release.
+
 ## License
 
 The app's code is under the [MIT License](LICENSE). The guide data, sprites and maps are **not** covered by it: they

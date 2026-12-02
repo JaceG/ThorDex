@@ -1,5 +1,8 @@
 #!/bin/zsh
 # Publishes a new ThorDex version: tools/release.sh 1.1.0 $'First change\nSecond change'
+# Version numbers (README, "Version numbers"): first = breaks what people have (settings reset, old guides stop
+# working, new Android minimum), middle = something new you can see (third goes back to 0), third = fixes only.
+# Guide changes never bump the app: they're tools/publish_packs.sh, with each pack's own version.
 # The notes are one change per line; left out, they're NEXT_NOTES (collected between releases), which is then emptied.
 # This adds them to assets/whatsnew.json (shown in the app after it updates),
 # sets VERSION, builds and checks ThorDex.apk, commits, tags v1.1.0, pushes main to JaceG/ThorDex (remote "origin")
