@@ -307,7 +307,7 @@ def find_wild(r):
         names = ["Walk", "Surf", "Rock Smash", "Fish"]
         out[(r.d[o], r.d[o + 1])] = [names[j] for j in range(4) if r.ptr(o + 4 + 4 * j) is not None]
         o += 20
-    return out
+    return out if len(out) >= 20 else None  # a short run is something else (R.O.W.E., Classic: 1-2 "headers")
 
 
 def find_trainers(r):
@@ -441,9 +441,15 @@ def read(slug, game):
     # tables: what it finds, it uses
     wild = find_wild(r)
     rows = {}
+    # indoors: map type 8; Brisk and Crestfall don't keep map types (every map reads 0), so there it's a primary tileset
+    # no outdoor map uses, in an area that has an outdoor map (a town's houses; Pokémon Tower is all indoor and keeps them)
+    outdoor = {m["ts"][0] for m in maps.values() if m["conns"]}
+    out_areas = {place[maps[c]["mapsec"]] for c in reach if maps[c]["ts"][0] in outdoor}
+    typed = sum(m["type"] == 8 for m in maps.values()) >= 10
+    indoor = lambda nm, m: m["type"] == 8 if typed else m["ts"][0] not in outdoor and nm in out_areas
     for c in reach:
         nm, m = place[maps[c]["mapsec"]], maps[c]
-        if wild is not None and c in wild or wild is None and nm in areas and m["type"] != 8:
+        if wild is not None and c in wild or wild is None and nm in areas and not indoor(nm, m):
             rows[c] = [{"m": "Walk", "sub": ""}]
     if game.get("trainers"):
         r.layout = game["trainers"]

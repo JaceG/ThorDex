@@ -31,7 +31,7 @@ FORMAT = 8  # bump when this script's output changes, so every pack gets a new v
 # Atlases drawn from a guide's ROM where ROMDocs' page has none (tools/import_romatlas.py): <slug>.json. Such a guide's
 # version goes up by ROMATLAS_REV (bump it when those Atlases change) and its credit says where the maps come from.
 ROMATLAS = os.path.join(ROOT, "data-src", "romatlas")
-ROMATLAS_REV = 2
+ROMATLAS_REV = 3
 CREDIT = "Encounters, Pokédex data and sprites from ROMDocs by veturian (veturian.github.io/pokemon), used as published there."
 PARTS = ["Morning", "Day", "Evening", "Night"]  # Evening: Silver Mirror
 KIND = {"land": "Land route", "water": "Sea route", "city": "City / Town", "cave": "Cave / Dungeon"}  # the guide's own labels
