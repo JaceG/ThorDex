@@ -45,7 +45,17 @@ GUIDE = {
     # (pret's FireRed has none) and the guide lists none (a hack that adds one names it, Phoenix Red's Cerulean City Gym)
     "aesthetic-red": {"rev": 1, "no_wild": ["10-16", "7-5", "12-0", "11-3", "9-6", "5-1", "4-3"]},
     # the contest is held in the National Park, which has no map of its own for it here: the park shows both
-    "mystic-crystal": {"rev": 1, "areas": {"National Park": ["3-15"], "Bug Catching Contest": ["3-15"]}},
+    # Mystic Crystal's towers and dungeons have no drawn insides, only a pin on their town's map (Jace, 2026-12-02: put
+    # their tables there); each town lists its own area too, to keep its tables
+    "mystic-crystal": {"rev": 1, "areas": {
+        "National Park": ["3-15"], "Bug Catching Contest": ["3-15"],
+        "Ecruteak City": ["4-9"], "Tin Tower": ["4-9"], "Burned Tower": ["4-9"],
+        "Violet City": ["10-5"], "Sprout Tower": ["10-5"],
+        "Cinnabar Island": ["6-8"], "Pokémon Mansion": ["6-8"],
+        "Fir City": ["33-10"], "Reforged Tower": ["33-10"],
+        "Soul Basement": ["18-4"],  # Lavender Town has no tables of its own; the Soul House pin
+        "Route 10": ["7-14"], "Power Plant Ruins": ["7-14"],  # its Power Plant pin
+        "Palace Outside": ["30-2"], "Forbidden Palace": ["30-2"], "Palace Ruins": ["30-2"]}},
 }
 DEFAULT = {"filters": ["method", "time", "type", "ev"]}  # the filters ROMDocs' guides have; time only with times of day
 TYPE_ORDER = ["normal", "fire", "water", "grass", "electric", "ice", "fighting", "poison", "ground", "flying", "psychic",
