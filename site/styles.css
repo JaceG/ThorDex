@@ -173,6 +173,16 @@ h3 { font-size: 32px; line-height: 1.14; }
 .after dt { font-weight: 600; }
 .after dd { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
 
+/* questions */
+.faq { margin-top: 40px; width: min(860px, 100%); display: flex; flex-direction: column; gap: 12px; text-align: left; }
+.faq details { background: var(--surface); border: 1px solid rgb(244 242 250 / 8%); border-radius: 20px; }
+.faq summary { cursor: pointer; list-style: none; padding: 22px 28px; font: 600 19px var(--body); display: flex; justify-content: space-between; gap: 16px; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; color: var(--accent); font: 600 24px/1 var(--display); transition: transform .2s; }
+.faq details[open] summary::after { transform: rotate(45deg); }
+.faq p { margin: 0; padding: 0 28px 24px; color: var(--muted); font-size: 16px; }
+.faq a { color: var(--text); text-decoration-color: rgb(179 157 219 / 60%); text-underline-offset: 3px; }
+
 /* download card, lit by the HorizonX Border Glow lamp */
 .download-card { --bgl-halo: 20px; --bgl-spread: 180px; --bgl-rim: 2px; --bgl-radius: 32px; --bgl-brightness: 1.7; --bgl-wash: .2;
   --bgl-wheel: conic-gradient(from -90deg at 50% 50%, #c084fc, #b39ddb, #80cbc4, #c084fc);
