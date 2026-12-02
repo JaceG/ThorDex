@@ -312,14 +312,22 @@ public final class Dex {
         return out;
     }
 
-    /** The encounters at one place on the map, after the filters. */
+    /** A scope key can name several places (an Atlas map that shows a cave's hole and its floors), joined by this. */
+    public static final String PLACES = "\n";
+
+    /** Whether a place is one the scope key names. */
+    public static boolean inPlaces(String key, String locKey) { return key != null && java.util.Arrays.asList(key.split(PLACES)).contains(locKey); }
+
+    /** The encounters at the places a scope key names, after the filters. */
     List<Row> rowsAt(String locKey, Filters f) {
         loadRows();
         List<Row> out = new ArrayList<>();
-        List<Row> rows = locKey == null ? null : rowsByPlace.get(locKey);
-        if (rows != null) for (Row r : rows) {
-            Mon m = mon(r.mon);
-            if (m != null && f.monPasses(searchText(m), m.type1, m.type2, m.ev) && passes(f, r)) out.add(r);
+        for (String k : locKey == null ? new String[0] : locKey.split(PLACES)) {
+            List<Row> rows = rowsByPlace.get(k);
+            if (rows != null) for (Row r : rows) {
+                Mon m = mon(r.mon);
+                if (m != null && f.monPasses(searchText(m), m.type1, m.type2, m.ev) && passes(f, r)) out.add(r);
+            }
         }
         return out;
     }

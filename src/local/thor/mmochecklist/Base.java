@@ -170,8 +170,9 @@ abstract class Base extends Activity {
      */
     boolean placePicked(Dex.Shape place) { return false; }
 
-    /** The Atlas tells this which map is open (null for a whole region), so another pane can list its Pokémon. */
-    void atlasPicked(String mapName) { }
+    /** The Atlas tells this which map is open (null for a whole region) and the encounter places it shows, so another
+     *  pane can list their Pokémon. */
+    void atlasPicked(String title, java.util.List<String> places) { }
 
     /** A screen calls this for each top bar it builds, so the top window can add its pane button. */
     void addPaneButtons(LinearLayout bar, Object screen) { }

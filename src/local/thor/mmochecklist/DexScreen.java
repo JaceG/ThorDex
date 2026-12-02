@@ -600,13 +600,13 @@ final class DexScreen {
                 place.setPadding(0, 0, a.dp(6), 0); // a wrapped name keeps clear of the next column
                 place.setText(linked ? l.place + "\u00A0›" : l.place); // a link to the map, where the map has this place
                 place.setTextColor(linked ? MainActivity.ACCENT : ((TextView) r.getChildAt(0)).getCurrentTextColor()); // else the same as its neighbours
-                ((RowRule) r.getBackground()).tinted = l.locKey.equals(focusKey);
+                ((RowRule) r.getBackground()).tinted = Dex.inPlaces(focusKey, l.locKey);
                 r.invalidate();
                 return r;
             }
         });
         list.setOnItemClickListener((p, v, pos, id) -> a.openOnMap(dex.placeFor(rows.get(pos).locKey)));
-        if (focusKey != null) for (int i = 0; i < rows.size(); i++) if (rows.get(i).locKey.equals(focusKey)) { list.setSelection(i); break; }
+        if (focusKey != null) for (int i = 0; i < rows.size(); i++) if (Dex.inPlaces(focusKey, rows.get(i).locKey)) { list.setSelection(i); break; }
         col.addView(list, new LinearLayout.LayoutParams(MATCH, 0, 1));
         return col;
     }

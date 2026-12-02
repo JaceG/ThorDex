@@ -35,6 +35,11 @@ public class SelfCheck {
         done.add(3);
         check(MainActivity.firstOpen(rows, done) == 4, "all done -> last row");
 
+        // Hunt on an Atlas map that shows several places (a hole and its route): one scope key names them all
+        String two = "Hoenn|route 101 hole" + Dex.PLACES + "Hoenn|route 101";
+        check(Dex.inPlaces(two, "Hoenn|route 101") && Dex.inPlaces(two, "Hoenn|route 101 hole"), "both places in the scope");
+        check(!Dex.inPlaces(two, "Hoenn|route 10") && !Dex.inPlaces(null, "Hoenn|route 101"), "no other place, no scope");
+
         // catch chances, checked by hand against the formula on PokeMMO Hub's pokedex page
         check(Dex.catchChance(255, 40, true, 1, false) == 33.3, "Pidgey, Poké Ball, full HP");
         check(Dex.catchChance(255, 40, false, 1, false) == 98.3, "Pidgey, Poké Ball, 1 HP");
