@@ -165,6 +165,15 @@ class Rom:
         mons = [(self.u16(party + step * j + 4), self.d[party + step * j + 2]) for j in range(min(size, 6))] if party else []
         return self.d[o + 1], self.d[o + 3], self.name(o + 4, 12), mons
 
+    def portrait(self, pic):
+        """(4bpp tiles, colours) of a trainer picture, or None (tools/import_romatlas.py: tables it didn't find)."""
+        if "trainer_pics" not in self.at:
+            return None
+        p, pal = self.ptr(self.at["trainer_pics"] + 8 * pic), self.ptr(self.at["trainer_pals"] + 8 * pic)
+        if p is None or pal is None or self.d[p] != 0x10:
+            return None
+        return self.lz77(p), self.colors(pal, compressed=True)
+
     def tile_data(self, ts):
         """A tileset's tile pictures (4bpp), LZ77-compressed where it says so."""
         tiles = self.ptr(ts + 4)
@@ -905,13 +914,11 @@ def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey,
     trainers, portraits, portrait_of, trainer_of = [], [], {}, {}
 
     def portrait(pic):
-        if "trainer_pics" not in r.at:  # a ROM whose portrait tables weren't found (tools/import_romatlas.py)
-            return None
         if pic not in portrait_of:
-            p, pal = r.ptr(r.at["trainer_pics"] + 8 * pic), r.ptr(r.at["trainer_pals"] + 8 * pic)
+            art = r.portrait(pic)
             portrait_of[pic] = None
-            if p is not None and pal is not None and r.d[p] == 0x10:
-                portraits.append(base64.b64encode(png(64, 64, tiled(r.lz77(p), 8, 8), r.colors(pal, compressed=True))).decode())
+            if art:
+                portraits.append(base64.b64encode(png(64, 64, tiled(art[0][:0x800], 8, 8), art[1])).decode())
                 portrait_of[pic] = len(portraits) - 1
         return portrait_of[pic]
 

@@ -36,13 +36,18 @@ OUT = os.path.join(ROOT, "data-src", "romatlas")
 # class and picture, the record's size, and a party member's size and its species and level offsets. anchor: a
 # trainer's name, to find the table (trainer 1 is first). Checked by early trainers' parties (Calvin: Poochyena Lv. 5;
 # Roxanne: Geodude, Geodude, Nosepass) and party sizes (Calvin 1, Roxanne 3, Brawly 3, Wattson 4, Tiana 2, Allen 2).
+# portraits: where that struct's trainer pictures are (portrait()), found by hand and checked by known trainers' faces
+# (Sawyer a Hiker, Calvin a Youngster, Roxanne, Wally, Brendan). Brisk Emerald and Crestfall have none: their trainers
+# number pictures as current pokeemerald-expansion does (Hiker 11 or 17, Roxanne 40 after it), but their one table of
+# 20-byte picture records (0x8324E4, 0xAFF2B4) is in another order, so they'd show the wrong faces.
 GAMES = {
     "bills-secret-garden-dx": {"rom": "bills.gba"},
     "brisk-emerald": {"rom": "brisk.gba", "format": (512, 512, 6, 24, 0x3FF), "rename": {"Other": "Orange Islands"},
                       "trainers": {"anchor": "CALVIN", "stride": 52, "party": -25, "size": (-3, 5), "class": -5, "pic": -1,
                                    "mon": (36, 20, 26)}},  # 3-layer metatiles (its attributes come first)
     "ceruleum": {"rom": "ceruleum.gba", "regions": [(0x100, "Ceruleum")],  # one new region, on Hoenn's and Kanto's sections
-                 "trainers": {"anchor": "CALVIN", "stride": 48, "party": -15, "size": 13, "class": -3, "pic": -1, "mon": (36, 20, 26)}},
+                 "trainers": {"anchor": "CALVIN", "stride": 48, "party": -15, "size": 13, "class": -3, "pic": -1, "mon": (36, 20, 26)},
+                 "portraits": {"pics": 0x6796B4, "pals": 0x6796BC, "stride": 32}},
     "classic": {"rom": "classic.gba"},
     "crestfall": {"rom": "crestfall.gba", "regions": [(0x100, "Crestfall")],  # one new region, on Hoenn's and Kanto's sections
                   "trainers": {"anchor": "Calvin", "stride": 52, "party": -24, "size": (-2, 3), "class": -4, "pic": -1,
@@ -50,11 +55,13 @@ GAMES = {
     "elysium": {"parts": [{"rom": "elysiumA.gba", "regions": [(0x100, "Part A")]},  # two ROMs, one guide: one Atlas
                           {"rom": "elysiumB.gba", "regions": [(0x100, "Part B")], "prefer": "Part B"}]},
     "emerald-adventure": {"rom": "emadv.gba", "trainers": {"anchor": "CALVIN", "stride": 36, "party": -15, "size": 13, "class": -3,
-                                                          "pic": -1, "mon": (32, 20, 26)}},
+                                                          "pic": -1, "mon": (32, 20, 26)},
+                          "portraits": {"pics": 0x3CFEC8, "pals": 0x3CFED0, "stride": 32}},
     "phoenix-red": {"rom": "phoenix.gba"},
     "riverteal": {"rom": "riverteal.gba", "rename": {"Hoenn": "RiverTeal"}},
     "rowe": {"rom": "rowe.gba", "trainers": {"anchor": "Calvin", "stride": 64, "party": -28, "size": -8, "class": -3, "pic": -1,
-                                             "mon": None}},  # no teams: R.O.W.E. scales and swaps them (one has six Ditto)
+                                             "mon": None},
+             "portraits": {"pics": 0x3DF584, "pals": 0x3DFA14, "stride": 8}},  # no teams: R.O.W.E. scales and swaps them (one has six Ditto)
 }
 FR_REGIONS = [(0x8F, "Kanto"), (0x100, "Sevii")]  # FireRed's map sections: Kanto's, then the Sevii Islands'
 E_REGIONS = [(0x58, "Hoenn"), (0x8F, "Kanto"), (0xC5, "Sevii"), (0xD5, "Hoenn"), (0x100, "Other")]  # FireRed's after Hoenn's, then Emerald's own
@@ -72,6 +79,7 @@ def enc(s):
 
 class Rom(F.Rom):
     layout = None  # GAMES[...]["trainers"]: a hack's own struct Trainer (expansion_trainers())
+    pics = None  # GAMES[...]["portraits"] (portrait())
 
     @functools.lru_cache(maxsize=None)
     def tile_data(self, ts):
@@ -80,10 +88,26 @@ class Rom(F.Rom):
         tiles = self.ptr(ts + 4)
         if not self.d[ts] or self.d[tiles] == 0x10 or self.game == "fr" or not 1 <= self.d[tiles] & 0xF <= 6:
             return super().tile_data(ts)  # (an FireRed binary hack's mislabelled tileset: drawn as stored)
+        return self.unsmol(tiles)
+
+    def unsmol(self, o):
         with tempfile.TemporaryDirectory() as d:
-            open(os.path.join(d, "in"), "wb").write(self.d[tiles:tiles + 0x20000])
+            open(os.path.join(d, "in"), "wb").write(self.d[o:o + 0x20000])
             subprocess.run([SMOL, "-d", os.path.join(d, "in"), os.path.join(d, "out")], check=True, capture_output=True)
             return open(os.path.join(d, "out"), "rb").read()
+
+    def portrait(self, pic):
+        """With GAMES "portraits" (pokeemerald-expansion's tables, which find_portraits() doesn't find): picture pic's
+        record is stride bytes from the last, its palette pointer pals - pics bytes from its picture pointer; pictures
+        LZ77 or smol, palettes LZ77 or 16 plain colours."""
+        t = self.pics
+        if t is None:
+            return super().portrait(pic)
+        p, pal = self.ptr(t["pics"] + t["stride"] * pic), self.ptr(t["pals"] + t["stride"] * pic)
+        if p is None or pal is None:
+            return None
+        art = self.lz77(p) if self.d[p] == 0x10 else self.unsmol(p)
+        return art, self.colors(pal, compressed=self.d[pal] == 0x10 and self.u32(pal) >> 8 == 0x20)
 
     def trainer_info(self, tid):
         t = self.layout
@@ -431,9 +455,11 @@ def read(slug, game):
         cls = name_list(r, "HIKER", "TEAM AQUA") if r.game == "e" else name_list(r, "HIKER", "BUG CATCHER")
         if cls:
             r.at["trainer_class_names"] = cls
-        pics = find_portraits(r, t[1])
+        r.pics = game.get("portraits")
+        pics = find_portraits(r, t[1]) if r.pics is None else (r.pics["pics"], r.pics["pals"])
         if pics:
             r.at["trainer_pics"], r.at["trainer_pals"] = pics
+            assert r.portrait(0) and len(r.portrait(0)[0]) >= 0x800, f"no trainer picture 0 at {pics[0]:#x}"
     name_of = name_list(r, "BULBASAUR", "IVYSAUR", 1) or name_list(r, "POOCHYENA", "MIGHTYENA", 261)  # Ceruleum: no Bulbasaur
     name_of.pop(0, None)
     print(f"  wild headers {'found' if wild is not None else 'not found (areas show their tables on every map but rooms)'}, "

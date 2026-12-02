@@ -31,7 +31,10 @@ OUT = os.path.join(ROOT, "data-src", "romatlas")
 BLOCK, STEP = 32, 16
 GAMES = {
     "silver-mirror": {"rom": "silvermirror.gbc", "engine": "crystal"},
-    "crystal-inheritance": {"rom": "ci.gbc", "engine": "polished"},
+    # src: the hack's own source, for its charmap and script commands (git clone --depth 1 --filter=blob:none --sparse
+    # https://github.com/dwg-and-dogs/PLC_Polished data-src/crystal-inheritance, then sparse-checkout set --no-cone
+    # '/constants/*' '/macros/*' '/charmap.asm'): it's on an older Polished Crystal than data-src/polishedcrystal
+    "crystal-inheritance": {"rom": "ci.gbc", "engine": "polished", "src": "crystal-inheritance"},
 }
 DIRS = [(8, "North"), (4, "South"), (2, "West"), (1, "East")]  # connection flags, in the order the connections follow
 
@@ -70,7 +73,7 @@ class Gbc:
             if b in self.ngrams:
                 out.append(self.ngrams[b])
                 continue
-            t = self.chars.get(b, "")
+            t = {"#": "POKé", "#mon": "POKéMON"}.get(self.chars.get(b, ""), self.chars.get(b, ""))
             out.append(" " if t.startswith("<") and t not in ("<PK>", "<MN>", "<PKMN>") or b < 0x60 and not t else
                        {"<PK>": "PK", "<MN>": "MN", "<PKMN>": "PKMN"}.get(t, t))
         return re.sub(r"\s+", " ", "".join(out)).strip()
@@ -128,7 +131,8 @@ def find_ngrams(r):
     if not m:
         return {}
     grams, o = [], m.start()
-    while o < m.end():
+    one = re.compile(rb"[\x7f-\xff]{1,7}" + re.escape(r.end_b))  # on past the start: later ones hold "'s" ("t's")
+    while one.match(r.d, o):
         e = r.d.find(r.end_b, o)
         grams.append("".join(r.chars.get(b, "") for b in r.d[o:e]))
         o = e + 1
@@ -170,14 +174,19 @@ def find_names(r, first, second, fixed=None, index=1):
         f = names_from(r, first, second, fixed, index)
         if f:
             return f
+    if r.ngrams and not fixed:  # its letter groups as single bytes (Crystal Inheritance's "Leader": L, ea, d, er, @)
+        first, second = first.title(), second.title()
+        for m in re.finditer(re.escape(r.encode(first[0])), r.d):
+            o = m.start()
+            if r.d[o - 1] == r.end and r.text(o, 24) == first and r.text(r.d.find(r.end_b, o) + 1, 24) == second:
+                return names_from(r, first, second, fixed, index, o)
     return None
 
 
-def names_from(r, first, second, fixed, index):
+def names_from(r, first, second, fixed, index, at=None):
     a, b = r.encode(first + "@"), r.encode(second + "@")
-    for m in re.finditer(re.escape(a), r.d):
-        o = m.start()
-        if fixed and r.d[o + fixed:o + fixed + len(b)] == b or not fixed and r.d[o + len(a):o + len(a) + len(b)] == b:
+    for o in [at] if at is not None else (m.start() for m in re.finditer(re.escape(a), r.d)):
+        if at is not None or fixed and r.d[o + fixed:o + fixed + len(b)] == b or not fixed and r.d[o + len(a):o + len(a) + len(b)] == b:
             if fixed:
                 if index is None:  # back to the table's start, entry 0 ("?????"), where ids aren't known names
                     index, q = 0, r.enc.get("?")
@@ -347,7 +356,41 @@ def crystal(r, ctx):
                         rows[ty * 8 + y] += b"".join(tile(r.d[ts["meta"] + 16 * blk + 4 * ty + tx])[y] for tx in range(4))
             out += rows
         return b"".join(out)
-    info = {"outdoor": (1, 2), "trainer_types": (2,), "gifts": True,
+    def level(x):
+        """Silver Mirror's levels over 100, as its party reader ($0E:5BCF) works them out: 101-229 are rematch teams,
+        the highest level in your party plus (x - 220), kept within 50-100; 230 and up, 10 + 5 a Johto badge + (x - 250)."""
+        if x <= 100:
+            return x
+        if x < 230:
+            return "your highest" + (f" {x - 220:+d}".replace("-", "−") if x != 220 else "") + ", min. 50"
+        return f"{10 + x - 250} + 5 a badge"
+
+    def party(p):
+        """([(level, species)] or [(team, [(level, species)])], the next party) from a party's type byte at p: Crystal's
+        types 0-3 (bit 0 moves, bit 1 an item), and Silver Mirror's bit 3 (DVs, 2 bytes after the species) and bit 2
+        (a team for each game mode, Classic then Gen 2, each its own type byte and Pokémon, split by $FE)."""
+        d = r.d
+
+        def mons(p, kind):
+            out = []
+            while p < len(d) - 8 and d[p] not in (0xFE, 0xFF) and len(out) < 40:
+                out.append((level(d[p]), d[p + 1]))
+                p += 2 + 2 * (kind >> 3 & 1) + (kind >> 1 & 1) + 4 * (kind & 1)
+            return (out if kind < 16 and not kind & 4 and len(out) <= 6 else []), p
+        if not 0 < p < len(d) - 8:  # (a walk past the ROM: not a trainer)
+            return [], len(d)
+        kind = d[p]
+        if not kind & 4:
+            out, p = mons(p + 1, kind)
+            return out, p + 1
+        teams, p = [], p + 1
+        while True:
+            out, p = mons(p + 1, d[p])
+            teams.append((("Classic mode", "Gen 2 mode")[len(teams)] if len(teams) < 2 else f"Team {len(teams) + 1}", out))
+            if p >= len(d) - 8 or d[p] == 0xFF or len(teams) > 4:
+                return teams, p + 1
+            p += 1
+    info = {"outdoor": (1, 2), "trainer_types": (2,), "gifts": True, "party": party,
             "hidden": lambda kind, s: r.d[s + 2] if kind == 7 else None}  # BGEVENT_ITEM: hiddenitem's flag, then the item
     return maps, draw, info
 
@@ -454,9 +497,21 @@ def polished(r, ctx):
                                                      if 16 * blk + 15 < len(ts["meta"]) else b"\0" * 24 for tx in range(4))
             out += rows
         return b"".join(out)
-    # TOWN, ROUTE, ISOLATED outside; TRAINER and GENERICTRAINER; hidden items as type 9 + the item. Its script
-    # commands and party format differ from the source we have (a later version): no gifts, trainers without teams.
-    info = {"outdoor": (1, 2, 5), "trainer_types": (2, 3), "gifts": False, "teams": False,
+    def party(p):
+        """([(level, species)], the next party) from a party's type byte at p, in the older format: each Pokémon's
+        level and species, then by the type's bits 1-6 (Polished Crystal 3's TRNTYPE_*) its item (1 byte), EVs (1),
+        DVs (3), personality (2), a nickname to "@" and moves (4). Checked: all 589 of Crystal Inheritance's parties
+        end where the next one starts."""
+        kind, mons, p = d[p], [], p + 1
+        while d[p] != 0xFF and len(mons) < 7:
+            mons.append((d[p], d[p + 1]))
+            p += 2 + (kind >> 1 & 1) + (kind >> 2 & 1) + 3 * (kind >> 3 & 1) + 2 * (kind >> 4 & 1)
+            if kind & 0x20:
+                p = d.find(r.end_b, p) + 1
+            p += 4 * (kind >> 6 & 1)
+        return (mons if not kind & 0x81 and len(mons) <= 6 else []), p + 1
+    # TOWN, ROUTE, ISOLATED outside; TRAINER and GENERICTRAINER; hidden items as type 9 + the item
+    info = {"outdoor": (1, 2, 5), "trainer_types": (2, 3), "gifts": True, "party": party,
             "hidden": lambda kind, s: kind - 9 if kind >= 9 else None}
     return maps, draw, info
 
@@ -466,11 +521,13 @@ ENGINES = {"crystal": crystal, "polished": polished}
 
 # ---------- scripts: what a person gives ----------
 
-def script_commands(path):
+def script_commands(path, branches=False):
     """{opcode: (name, length)} from a disassembly's macros/scripts/events.asm: each command's bytes after its
-    `db name_command` (db, dw, dba, dn lines), leaving out what an `if` inside it adds (givepoke's nickname)."""
+    `db name_command` (db, dw, dba, dt, dn, dp lines), leaving out what an `if` inside it adds (givepoke's nickname).
+    branches: an `if` with an `else` adds its first branch (Polished Crystal's `if _NARG >= 3 / dp \1, \2 / else`)."""
     out, name, n, depth, on = {}, None, 0, 0, False
-    sizes = {"db": 1, "dw": 2, "dba": 3, "dn": 0.5}
+    sizes = {"db": 1, "dw": 2, "dba": 3, "dt": 3, "dn": 0.5, "dp": 2}
+    frames = []  # branches: per open `if`, [its first branch's bytes, in its else]
     for l in open(path, encoding="utf-8"):
         l = l.split(";")[0].strip()
         m = re.match(r"const (\w+)_command", l)
@@ -484,17 +541,26 @@ def script_commands(path):
             continue
         if re.match(r"if\b", l):
             depth += 1
+            frames.append([0, False])
         elif l in ("endc", "else") or l.startswith("elif"):
             if depth == 0:
                 out[op], on = (name, int(n)), False
             elif l == "endc":
                 depth -= 1
+                first, had_else = frames.pop()
+                if branches and had_else and depth == 0:
+                    n += first
+            else:
+                frames[-1][1] = True
         elif l == "ENDM":
             out[op], on = (name, int(n)), False
-        elif depth == 0:
-            m = re.match(r"(db|dw|dba|dn)\s+(.*)", l)
-            if m:
-                n += sizes[m.group(1)] * (m.group(2).count(",") + 1)
+        else:
+            m = re.match(r"(db|dw|dba|dt|dn|dp)\s+(.*)", l)
+            size = sizes[m.group(1)] * (1 if m.group(1) == "dp" else m.group(2).count(",") + 1) if m else 0
+            if depth == 0:
+                n += size
+            elif depth == 1 and not frames[-1][1]:
+                frames[-1][0] += size
     return out
 
 
@@ -504,7 +570,11 @@ def script_gifts(r, cmds, bank, start):
     by = {v[0]: k for k, v in cmds.items()}
     branch = {by[x]: off for x, off in (("scall", 1), ("sjump", 1), ("ifequal", 2), ("ifnotequal", 2), ("iffalse", 1), ("iftrue", 1),
                                         ("ifgreater", 2), ("ifless", 2)) if x in by}
-    stop = {by[x] for x in ("end", "sjump", "jumptext", "jumptextfaceplayer", "jumpstd", "endcallback", "return", "farsjump") if x in by}
+    stop = {by[x] for x in ("end", "sjump", "jumptext", "jumptextfaceplayer", "jumpstd", "endcallback", "return", "farsjump",
+                            "farjumptext", "reloadend", "endall", "endtext", "waitendtext", "jumpstashedtext", "jumpopenedtext",
+                            # Polished Crystal's: text right after the command ends the script, or (writethistext) is
+                            # skipped by stopping there
+                            "jumpthistext", "jumpthistextfaceplayer", "jumpthisopenedtext", "writethistext") if x in by}
     items, mons, seen, todo = [], [], set(), [start]
     while todo and len(seen) < 400:
         o = todo.pop()
@@ -514,13 +584,15 @@ def script_gifts(r, cmds, bank, start):
             name, n = cmds[op]
             if op in branch:
                 todo.append(r.at(bank, r.u16(o + branch[op])))
+            wide = name in ("givepoke", "loadwildmon") and n >= {"givepoke": 8, "loadwildmon": 4}[name]  # species + form
+            lv = r.d[o + 3 if wide else o + 2] if name in ("givepoke", "loadwildmon") else 0
             if name in ("giveitem", "verbosegiveitem"):
                 items.append((r.d[o + 1], r.d[o + 2]))
             elif name == "givepoke":
-                mons.append((r.d[o + 1], r.d[o + 2], "Gift"))
-                n += 4 if r.d[o + 4] else 0
-            elif name == "loadwildmon":
-                mons.append((r.d[o + 1], r.d[o + 2], "One-time battle"))
+                mons.append((r.d[o + 1], lv, "Gift"))
+                n += (6 if r.d[o + 7] else 0) if wide else 4 if r.d[o + 4] else 0  # a trainer's names (and OT)
+            elif name == "loadwildmon" and cmds.get(r.d[o + n], ("",))[0] == "startbattle":  # (else bytes misread as one)
+                mons.append((r.d[o + 1], lv, "One-time battle"))
             if op in stop:
                 break
             o += n
@@ -558,7 +630,8 @@ def find_landmarks(r):
 
 def find_parties(r):
     """TrainerGroups: the longest run of pointers to parties (a name, "@", a type, then Pokémon): (offset of entry
-    0, its size, its bank or None). Crystal's are in-bank words; a hack's may be bank + word (Silver Mirror)."""
+    0, its size, its bank or None, the number of entries). Crystal's are in-bank words; a hack's may be bank + word
+    (Silver Mirror)."""
     def party(bank, p):
         if not 0x4000 <= p < 0x8000 or not 0 < bank < len(r.d) // 0x4000:
             return False
@@ -576,9 +649,15 @@ def find_parties(r):
                     ptrs = [(bank, r.u16(o + 2 * j)) if size == 2 else (r.d[o + 3 * j], r.u16(o + 3 * j + 1)) for j in range(k)]
                     named = sum(0x80 <= r.d[r.at(b_, p_)] <= 0x99 for b_, p_ in ptrs)  # names in capitals, as trainers have
                     if named > k * 0.6:
-                        best = max(best, (k, (o, size, bank if size == 2 else None)))
+                        best = max(best, (k, (o, size, bank if size == 2 else None, k)))
                     break
     return best[1]
+
+
+def group(r, groups, cls):
+    """The first party of trainer class cls (find_parties()'s table)."""
+    o, size, bank, _ = groups
+    return r.at(bank, r.u16(o + 2 * (cls - 1))) if size == 2 else r.at(r.d[o + 3 * (cls - 1)], r.u16(o + 3 * (cls - 1) + 1))
 
 
 def vanilla_labels(r, engine, maps, landmark):
@@ -630,16 +709,20 @@ def read(slug, game):
     html = open(os.path.join(R.SRC, slug, "index.html"), encoding="utf-8").read()
     const = R.consts(html)
     DATA, ITEMS = const("DATA"), const("ITEMS") or []
-    src = os.path.join(ROOT, "data-src", "pokecrystal" if game["engine"] == "crystal" else "polishedcrystal")
-    r = Gbc(os.path.join(ROMS, game["rom"]), charmap(os.path.join(src, "constants", "charmap.asm")))
-    cmds = script_commands(os.path.join(src, "macros", "scripts", "events.asm"))
+    src = os.path.join(ROOT, "data-src", game.get("src") or ("pokecrystal" if game["engine"] == "crystal" else "polishedcrystal"))
+    cm = os.path.join(src, "constants", "charmap.asm")
+    r = Gbc(os.path.join(ROMS, game["rom"]), charmap(cm if os.path.isfile(cm) else os.path.join(src, "charmap.asm")))
+    cmds = script_commands(os.path.join(src, "macros", "scripts", "events.asm"), branches=game["engine"] == "polished")
     maps, draw, info = ENGINES[game["engine"]](r, {})
     landmark = find_landmarks(r)
     wild = find_wild(r, maps)
     species = find_names(r, "BULBASAUR", "IVYSAUR", 10) or find_names(r, "PIKACHU", "RAICHU", 10, None)  # Crystal Inheritance: its own order
     item_name = find_names(r, "MASTER BALL", "ULTRA BALL") or find_names(r, "PARK BALL", "POKé BALL", index=0)  # Polished: item 0 is Park Ball
-    class_name = find_names(r, "LEADER", "LEADER")
     groups = find_parties(r)
+    # trainer class names, from the first Leader's: Falkner's class, the group whose first party is his
+    falkner = next((k + 1 for k in range(groups[3] if groups else 0) if key(r.text(group(r, groups, k + 1))) == "falkner"), 1)
+    starts = sorted({group(r, groups, k + 1) for k in range(groups[3])}) + [len(r.d)] if groups else []
+    class_name = find_names(r, "LEADER", "LEADER", index=falkner)
     print(f"{slug}: {len(maps)} maps, {len(landmark)} landmarks, wild tables for {len(wild)} maps, "
           f"trainer parties {'found' if groups else 'not found'}")
 
@@ -721,21 +804,23 @@ def read(slug, game):
     def trainer(cls, tid):
         if not groups or cls < 1 or (cls, tid) in trainer_of:
             return trainer_of.get((cls, tid))
-        o, size, bank = groups
-        p = r.at(bank, r.u16(o + 2 * (cls - 1))) if size == 2 else r.at(r.d[o + 3 * (cls - 1)], r.u16(o + 3 * (cls - 1) + 1))
+        if cls > groups[3]:
+            return None
+        p = group(r, groups, cls)
+        end = next(x for x in starts if x > p)  # a party past its class's group: not a trainer header (Crystal Inheritance's text)
+        party = info["party"]
         for _ in range(tid - 1):  # the trainer's party is the tid-th in its class's group
-            p = r.d.find(r.end_b, p) + 2
-            while r.d[p] != 0xFF:
-                p += 1
-            p += 1
+            p = party(r.d.find(r.end_b, p) + 1)[1]
+            if p >= end:
+                return None
         e = r.d.find(r.end_b, p)
-        own, kind, p = F.tidy(r.text(p)), r.d[e + 1], e + 2
-        mons = []
-        while r.d[p] != 0xFF and len(mons) < 6:
-            mons.append([name_of.get(r.d[p + 1], "?"), r.d[p]])
-            p += 2 + (4 if kind & 1 else 0) + (1 if kind & 2 else 0)
-        # a type or level Crystal doesn't have (Silver Mirror's flags and scaled levels): the name, no team
-        trainers.append({"mons": mons if info.get("teams", True) and kind <= 3 and all(1 <= lv <= 100 for _, lv in mons) else [], "pic": None})
+        own = F.tidy(r.text(p))
+        team = lambda ms: [[name_of.get(sp, "?"), lv] for lv, sp in ms] if all(lv != 0 for lv, _ in ms) else []
+        got = party(e + 1)[0]
+        if got and isinstance(got[0][1], list):  # a team for each mode
+            trainers.append({"mons": [], "teams": [[label, team(ms)] for label, ms in got], "pic": None})
+        else:
+            trainers.append({"mons": team(got), "pic": None})
         trainer_of[(cls, tid)] = ((F.tidy(class_name(cls)) if class_name else "") + " " + own).strip(), len(trainers) - 1  # class names not found: the name
         return trainer_of[(cls, tid)]
 
@@ -768,10 +853,14 @@ def read(slug, game):
                     pins.append(["trainer", *at(x, y), t[0], [], "Trainer battle", t[1]])
             elif kind == 0 and info["gifts"]:
                 its, mons = script_gifts(r, cmds, m["script_bank"], s)
+                if any(not 1 <= q <= 99 for _, q in its):  # a walk gone astray into data (a command read at the wrong length)
+                    its, mons = [], []
                 if len({i for i, _ in its}) <= 8:  # more: a random draw, not a place
                     for i, q in its:
                         item(x, y, i, "n", q)
-                for sp, lv, note in mons:
+                mons = list(dict.fromkeys(x for x in mons if 1 <= x[1] <= 100))  # (a level over 100: one held in a variable)
+                # more than 8: a draw, not a place; 3 or more at Lv. 100: a debug team (Crystal Inheritance's, in Kurt's house)
+                for sp, lv, note in mons if len({x[0] for x in mons}) <= 8 and sum(x[1] == 100 for x in mons) < 3 else []:
                     if sp in name_of:
                         pins.append(["pokemon", *at(x, y), name_of[sp], [], f"{note} · Lv. {lv}"])
         for p in pins:
