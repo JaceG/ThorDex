@@ -54,6 +54,10 @@ final class AtlasScreen {
         List<Object[]> wild = new ArrayList<>();   // method, rows [mon, rate, levels]
         List<Object[]> items = new ArrayList<>();  // name, how, item key, pin index
         boolean inWild;
+        List<String> areas = new ArrayList<>(); // the guide's areas this map shows instead of its own name's (a cave's hole)
+
+        /** The encounter places this map shows: its own name, or the guide's areas put on it. */
+        List<String> places() { return areas.isEmpty() ? java.util.Collections.singletonList(name) : areas; }
 
         /** As the guide names a map: "Route 21 · North", or "Cave · part 2". */
         String title() { return name + (roomLabel != null ? " · " + roomLabel : part > 0 ? (name.equals("Day Care Fields") ? " · Section " : " · part ") + part : ""); }
@@ -185,6 +189,8 @@ final class AtlasScreen {
         m.floorPos = ints(o.optJSONArray("floorPos"));
         m.annex = ints(o.optJSONArray("annex"));
         m.inWild = o.optBoolean("inWild");
+        JSONArray areas = o.optJSONArray("areas"); // [area, sub]
+        for (int i = 0; areas != null && i < areas.length(); i++) if (!m.areas.contains(areas.getJSONArray(i).getString(0))) m.areas.add(areas.getJSONArray(i).getString(0));
         JSONArray links = o.optJSONArray("links");
         for (int i = 0; links != null && i < links.length(); i++) {
             JSONArray l = links.getJSONArray(i);
@@ -279,7 +285,7 @@ final class AtlasScreen {
         map.show(ps, null, null, false);
         renderPanel();
         syncBar();
-        a.atlasPicked(null);
+        a.atlasPicked(null, null);
     }
 
     /** One map: on its region's world, or (indoors) alone or with the rest of its scene. */
@@ -302,7 +308,7 @@ final class AtlasScreen {
         map.show(ps, m, point, indoors);
         renderPanel();
         syncBar();
-        a.atlasPicked(m.name);
+        a.atlasPicked(String.join(" · ", m.places()), m.places());
     }
 
     /** An entrance or gate: its destination map, at the spot it leads to. */

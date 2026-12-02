@@ -253,7 +253,7 @@ final class GuideEntry {
                 cells[0] = r.place; cells[1] = r.methodLabel(); cells[2] = Dex.levels(r.min, r.max);
                 for (int i = 0; i < times.length; i++) cells[3 + i] = r.at(times[i]);
                 LinearLayout line = screen.row(w, false, cells);
-                ((DexScreen.RowRule) line.getBackground()).tinted = r.locKey.equals(screen.focusKey);
+                ((DexScreen.RowRule) line.getBackground()).tinted = Dex.inPlaces(screen.focusKey, r.locKey);
                 line.setOnClickListener(v -> a.openArea(r.area));
                 LinearLayout box = a.vbox();
                 box.addView(line);
