@@ -1,0 +1,497 @@
+#!/usr/bin/env python3
+"""Draws the Atlas for a ROMDocs guide whose page has none, from the game's own ROM (Game Boy Advance hacks built on
+FireRed or Emerald).
+
+  python3 tools/import_romatlas.py brisk-emerald   # data-src/roms/romdocs/brisk.gba -> data-src/romatlas/brisk-emerald.json
+  python3 tools/import_romatlas.py --all
+  python3 tools/import_romdocs.py brisk-emerald    # then: import_atlas takes the file when the page has no atlas
+
+Everything else in those guides stays as ROMDocs published it; this adds only the maps. The maps, their doors, items,
+trainers and gifts are read as tools/import_frrom.py reads them (and drawn by its build_atlas), with the tables found
+by their shape instead of by the code that loads them, since most of these hacks are rebuilt from the decompilations
+and their tables sit anywhere: the map groups (a list of lists of map headers), Emerald's region map entries (or
+FireRed's map names), the wild headers, trainers and their portraits, and the item and species names (two known names
+a fixed distance apart). A table it can't find leaves out what needs it (no trainer pins, say), and says so.
+
+Each map takes its map section's name, matched to the guide's own area names, so a map shows that area's wild
+Pokémon and items. The maps drawn are those reachable by doors, connections and warp scripts from the maps of the
+guide's areas. Room labels come from pret's map names where a hack kept a map as the original has it
+(data-src/pokefirered, data-src/pokeemerald: git clone --depth 1 https://github.com/pret/pokeemerald).
+"""
+import functools, json, os, re, struct, subprocess, sys, tempfile
+
+import import_frrom as F
+import import_romdocs as R
+
+ROOT = F.ROOT
+ROMS = os.path.join(ROOT, "data-src", "roms", "romdocs")
+OUT = os.path.join(ROOT, "data-src", "romatlas")
+# guide -> its ROM in ROMS (unzipped from the release the guide was made for); format: tileset_format()'s answer, where
+# it can't tell (checked by drawing the maps); where its map sections aren't the
+# original game's places, what to call each region: [(first map section of the next region, name)...] or a renaming
+# of FR_REGIONS / E_REGIONS (a new region on Hoenn's sections); prefer: which of the guide's areas of one name a map
+# is ("Route 1 (Part B)"); parts: games in several ROMs, one Atlas; and where the
+# hack has pokeemerald-expansion's struct Trainer (find_trainers() finds Gen 3's), its layout, checked by hand:
+# offsets from the trainer's name of its party pointer, party size (or (offset, shift) where it shares a byte, 3 bits),
+# class and picture, the record's size, and a party member's size and its species and level offsets. anchor: a
+# trainer's name, to find the table (trainer 1 is first). Checked by early trainers' parties (Calvin: Poochyena Lv. 5;
+# Roxanne: Geodude, Geodude, Nosepass) and party sizes (Calvin 1, Roxanne 3, Brawly 3, Wattson 4, Tiana 2, Allen 2).
+GAMES = {
+    "bills-secret-garden-dx": {"rom": "bills.gba"},
+    "brisk-emerald": {"rom": "brisk.gba", "format": (512, 512, 6, 24, 0x3FF), "rename": {"Other": "Orange Islands"},
+                      "trainers": {"anchor": "CALVIN", "stride": 52, "party": -25, "size": (-3, 5), "class": -5, "pic": -1,
+                                   "mon": (36, 20, 26)}},  # 3-layer metatiles (its attributes come first)
+    "ceruleum": {"rom": "ceruleum.gba", "rename": {"Hoenn": "Ceruleum"},
+                 "trainers": {"anchor": "CALVIN", "stride": 48, "party": -15, "size": 13, "class": -3, "pic": -1, "mon": (36, 20, 26)}},
+    "classic": {"rom": "classic.gba"},
+    "crestfall": {"rom": "crestfall.gba", "rename": {"Hoenn": "Crestfall"},
+                  "trainers": {"anchor": "Calvin", "stride": 52, "party": -24, "size": (-2, 3), "class": -4, "pic": -1,
+                               "mon": (36, 20, 26)}},
+    "elysium": {"parts": [{"rom": "elysiumA.gba", "regions": [(0x100, "Part A")]},  # two ROMs, one guide: one Atlas
+                          {"rom": "elysiumB.gba", "regions": [(0x100, "Part B")], "prefer": "Part B"}]},
+    "emerald-adventure": {"rom": "emadv.gba", "trainers": {"anchor": "CALVIN", "stride": 36, "party": -15, "size": 13, "class": -3,
+                                                          "pic": -1, "mon": (32, 20, 26)}},
+    "phoenix-red": {"rom": "phoenix.gba"},
+    "riverteal": {"rom": "riverteal.gba", "rename": {"Hoenn": "RiverTeal"}},
+    "rowe": {"rom": "rowe.gba", "trainers": {"anchor": "Calvin", "stride": 64, "party": -28, "size": -8, "class": -3, "pic": -1,
+                                             "mon": None}},  # no teams: R.O.W.E. scales and swaps them (one has six Ditto)
+}
+FR_REGIONS = [(0x8F, "Kanto"), (0x100, "Sevii")]  # FireRed's map sections: Kanto's, then the Sevii Islands'
+E_REGIONS = [(0x58, "Hoenn"), (0x8F, "Kanto"), (0xC5, "Sevii"), (0xD5, "Hoenn"), (0x100, "Other")]  # FireRed's after Hoenn's, then Emerald's own
+ENC = {c: i for i, c in enumerate(F.CHARS) if c != "\0"}
+# pokeemerald-expansion's decompressor for its "smol" tiles (Brisk Emerald, Ceruleum, Crestfall). Once:
+#   git clone --depth 1 --filter=blob:none --sparse https://github.com/rh-hideout/pokeemerald-expansion data-src/pokeemerald-expansion
+#   git -C data-src/pokeemerald-expansion sparse-checkout set --no-cone '/tools/compresSmol/*'
+#   make -C data-src/pokeemerald-expansion/tools/compresSmol compresSmol CXX=clang++
+SMOL = os.path.join(ROOT, "data-src", "pokeemerald-expansion", "tools", "compresSmol", "compresSmol")
+
+
+def enc(s):
+    return bytes(ENC[c] for c in s)
+
+
+class Rom(F.Rom):
+    layout = None  # GAMES[...]["trainers"]: a hack's own struct Trainer (expansion_trainers())
+
+    @functools.lru_cache(maxsize=None)
+    def tile_data(self, ts):
+        """pokeemerald-expansion also compresses tiles its own way ("smol": tANS-coded LZ, a header byte of mode 1-6),
+        which its tools/compresSmol decodes (-d); built from data-src/pokeemerald-expansion (see SMOL)."""
+        tiles = self.ptr(ts + 4)
+        if not self.d[ts] or self.d[tiles] == 0x10 or self.game == "fr" or not 1 <= self.d[tiles] & 0xF <= 6:
+            return super().tile_data(ts)  # (an FireRed binary hack's mislabelled tileset: drawn as stored)
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, "in"), "wb").write(self.d[tiles:tiles + 0x20000])
+            subprocess.run([SMOL, "-d", os.path.join(d, "in"), os.path.join(d, "out")], check=True, capture_output=True)
+            return open(os.path.join(d, "out"), "rb").read()
+
+    def trainer_info(self, tid):
+        t = self.layout
+        if t is None:
+            return super().trainer_info(tid)
+        n = self.at["trainers"] + t["stride"] * tid
+        party = self.ptr(n + t["party"])
+        size = self.d[n + t["size"][0]] >> t["size"][1] & 7 if isinstance(t["size"], tuple) else self.d[n + t["size"]]
+        step, sp, lv = t["mon"] or (0, 0, 0)
+        mons = [(self.u16(party + step * j + sp), self.d[party + step * j + lv]) for j in range(min(size, 6))] if party and t["mon"] else []
+        return self.d[n + t["class"]], self.d[n + t["pic"]], self.name(n, 12), mons
+
+
+    """A FireRed or Emerald ROM whose tables are found by their shape (find_tables())."""
+
+    def __init__(self, path):
+        self.d = open(path, "rb").read()
+        gf = self.d[0x108:0x120]  # Game Freak's header names the game a hack is built on
+        self.game = "fr" if gf.startswith(b"pokemon red version\0") else "e" if gf.startswith(b"pokemon emerald version") else None
+        assert self.game, f"{path}: not built on FireRed or Emerald"
+        self.at = {}
+
+    def ok(self, o, n=4):
+        return 0 <= o <= len(self.d) - n
+
+
+def tileset_format(r, maps):
+    """(NMETA, NTILE, NPAL, MTSIZE, IDMASK) for import_frrom.build_atlas. Emerald has 512 metatiles, 512 tiles and 6
+    palettes in a primary tileset, 2 layers to a metatile and 10 bits of metatile in a map grid cell; a hack may keep
+    FireRed's 640 / 640 / 7 (Classic, a Kanto hack, also with 3 layers) or grow them (R.O.W.E.: 2048 metatiles, 12 bits).
+    A primary tileset's metatiles are followed by their attributes, so the largest gap gives metatiles x layers; the
+    tile split is the one that keeps the metatiles' tiles inside their tilesets."""
+    prims = {m["ts"][0] for m in maps.values() if m["ts"][0] is not None}
+    gap = max((r.ptr(t + 16) - r.ptr(t + 12) for t in prims if r.ptr(t + 12) is not None and r.ptr(t + 16) is not None
+               and r.ptr(t + 16) > r.ptr(t + 12)), default=0)
+    nmeta, size = next(((n, z) for n in (512, 640, 1024, 2048) for z in (16, 24) if n * z == gap), (512, 16))
+    mask = {512: 0x3FF, 640: 0x3FF, 1024: 0x7FF, 2048: 0xFFF}[nmeta]  # the metatiles, primary and secondary
+
+    def tiles(ts):
+        return len(r.tile_data(ts)) // 32 if r.ptr(ts + 4) is not None and r.d[ts] else None
+    bad = {512: 0, 640: 0}
+    for m in list(maps.values())[::5]:
+        prim, sec = m["ts"]
+        if None in (prim, sec) or not tiles(prim) or not tiles(sec):
+            continue
+        for i in {r.u16(m["grid"] + 2 * j) & mask for j in range(0, m["w"] * m["h"], 3)}:
+            base = r.ptr(prim + 12) + size * i if i < nmeta else r.ptr(sec + 12) + size * (i - nmeta)
+            for q in range(size // 2):
+                t = r.u16(base + 2 * q) & 0x3FF
+                for n in bad:
+                    bad[n] += t >= tiles(prim) if t < n else t - n >= tiles(sec)
+    ntile = 640 if bad[640] < bad[512] else 512
+    return nmeta, ntile, 7 if ntile == 640 else 6, size, mask
+
+
+def name_list(r, a, b, ia=None):
+    """{index: name} of a table of names in fixed-size entries, held there or pointed to from the same spot in each
+    (pokeemerald-expansion's items), found by two names in it, in capitals or as a hack writes them ("Master Ball").
+    The table runs from the first entry holding a name to the last; ia: a's index, where it is the same in every hack."""
+    def hits(name):
+        out = []
+        for v in (name, name.title()):
+            for m in re.finditer(re.escape(enc(v) + b"\xff"), r.d):
+                out.append((m.start(), False))
+                p = (m.start() + 0x08000000).to_bytes(4, "little")
+                out += [(x.start(), True) for x in re.finditer(re.escape(p), r.d) if x.start() % 4 == 0]
+        return out
+
+    def at(o, ref):
+        return r.ptr(o) if ref else o
+    best = (0, None)
+    for pa, ref in hits(a):
+        for pb, ref_b in hits(b):
+            d = abs(pb - pa)
+            if ref != ref_b or not 8 <= d <= 4096:
+                continue
+            for k in range(1, 9):  # a and b k entries apart
+                if d % k or d // k < 8:
+                    continue
+                st = d // k
+                lo = pa
+                while is_name(r, at(lo - st, ref)) if r.ok(lo - st) else False:
+                    lo -= st
+                n = 0
+                while r.ok(lo + st * n) and is_name(r, at(lo + st * n, ref)):
+                    n += 1
+                if ia is not None:  # the index is known: the table starts ia entries before a
+                    lo, n = pa - st * ia, n - (pa - lo) // st + ia
+                best = max(best, (n, (lo, st, ref)))
+    if best[1] is None:
+        return {}
+    lo, st, ref = best[1]
+    return {i: F.tidy(r.text(at(lo + st * i, ref), 40)) for i in range(best[0]) if is_name(r, at(lo + st * i, ref))}
+
+
+def is_text(r, o, longest=24):
+    """A short name in the game's characters (and its control codes: "{TEAM} Hideout"), ended by 0xFF."""
+    if o is None or not r.ok(o, longest):
+        return False
+    f = r.d[o:o + longest]
+    return 0xFF in f and 0 < f.index(0xFF) and all(c in (0, 0x53, 0x54) or c >= 0xFA or c < len(F.CHARS) and F.CHARS[c] != "\0"
+                                                   for c in f[:f.index(0xFF)])
+
+
+def is_name(r, o):
+    """A name in a names table: text (is_text()) starting with a letter, a digit, "?" (item 0's "????????") or PK."""
+    return is_text(r, o) and (0xA1 <= r.d[o] <= 0xAC or 0xBB <= r.d[o] <= 0xEE or r.d[o] == 0x53) and max(r.d[o:o + 24].split(b"\xff")[0] or b"\0") < 0xFA
+
+
+def find_map_groups(r):
+    """gMapGroups: the longest list of pointers to lists whose first entry is a map header (layout, events, ...)."""
+    def layout_ok(lay):
+        if lay is None or lay % 4 or not r.ok(lay, 24):
+            return False
+        return 0 < r.s32(lay) <= 0x200 and 0 < r.s32(lay + 4) <= 0x200 and all(r.ptr(lay + k) is not None for k in (12, 16, 20))
+
+    def group_ok(o):
+        g = r.ptr(o) if r.ok(o) else None
+        h = r.ptr(g) if g is not None and r.ok(g) else None
+        return h is not None and h % 4 == 0 and r.ok(h) and layout_ok(r.ptr(h))
+    best = (0, None)
+    for m in re.finditer(rb"(?:...[\x08\x09]){15,}", r.d, re.S):
+        for o in range(m.start() + (-m.start()) % 4, m.end() - 60, 4):
+            k = 0
+            while group_ok(o + 4 * k):
+                k += 1
+            if k >= 15:
+                best = max(best, (k, o))
+                break
+    assert best[1] is not None, "no map groups"
+    return best[1]
+
+
+def find_place_names(r, areas, maps, facts, ikey):
+    """{map section: name}: the table of map section names (Emerald's gRegionMapEntries, 8-byte entries of x, y, width,
+    height and a name pointer; FireRed's sMapNames, a list of pointers from Kanto's sections on; a hack's own), found
+    through the guide's area names: runs of name pointers, at any stride, and shifts (the section a run's first entry
+    is) that name most of the sections the maps use after the guide's areas; of those, the one under which most items
+    the maps hold are where the guide says they are (a run of routes names routes at any shift: Emerald Adventure's
+    starts at Petalburg, section 7)."""
+    mapsecs = {m["mapsec"] for m in maps.values()}
+    found = {}  # mapsec -> {area keys its maps' items are found in, by the guide}, per item
+    for c, f in facts.items():
+        for kind, x, y, data in f:
+            if kind == "item" and data[0] in ikey:
+                found.setdefault(maps[c]["mapsec"], []).append({F.key_of(re.sub(r"\s*\(.*\)$", "", l[0])) for l in ikey[data[0]].get("loc", [])})
+    want = {F.key_of(re.sub(r"\s*\(.*\)$", "", a)) for a in areas}
+    slots = set()
+    for a in dict.fromkeys(re.sub(r"\s*\(.*\)$", "", a) for a in areas if not a.isupper()):
+        for v in dict.fromkeys((a.upper(), a)):
+            try:
+                e = enc(v.replace("'", "’")) + b"\xff"
+            except KeyError:
+                continue
+            for m in re.finditer(re.escape(e), r.d):
+                p = (m.start() + 0x08000000).to_bytes(4, "little")
+                slots |= {x.start() for x in re.finditer(re.escape(p), r.d) if x.start() % 4 == 0}
+    cands, tried = [], set()
+    for stride in range(4, 52, 4):
+        for sl in sorted(slots):
+            def named(o):
+                return r.ok(o) and is_text(r, r.ptr(o))
+            lo = sl  # the run, across a section or two with no name (Brisk Emerald's 0x57)
+            while named(lo - stride) or named(lo - 2 * stride) or named(lo - 3 * stride):
+                lo -= stride
+            if (lo, stride) in tried:
+                continue
+            tried.add((lo, stride))
+            names, o = [], lo
+            while named(o) or named(o + stride) or named(o + 2 * stride):
+                names.append(F.tidy(r.text(r.ptr(o), 40)) if named(o) else "")
+                o += stride
+            if len(names) < 20:
+                continue
+            for first in range(-len(names), 0x100):  # names[i] is section first + i
+                score = sum(0 <= s - first < len(names) and F.key_of(names[s - first]) in want for s in mapsecs)
+                cands.append((score, {s: names[s - first] for s in range(max(first, 0), first + len(names))}))
+    assert cands, "no map section names"
+    top = max(c[0] for c in cands)
+
+    def agree(names):
+        return sum(F.key_of(names.get(s, "")) in where for s, ws in found.items() for where in ws)
+    return max((c for c in cands if c[0] >= top * 0.6), key=lambda c: (agree(c[1]), c[0]))[1]
+
+
+def find_wild(r):
+    """{map: methods} from gWildMonHeaders: 20-byte entries of group, number and four table pointers (land, water,
+    Rock Smash, fishing; null for none), ended by group 0xFF. None if the hack changed it (time-of-day tables)."""
+    best = (0, None)
+    for m in re.finditer(rb"(?:[\x00-\x3f][\x00-\xff]\x00\x00(?:...[\x08\x09]|\x00{4}){4}){20,}", r.d, re.S):
+        if m.start() % 4 == 0:
+            best = max(best, ((m.end() - m.start()) // 20, m.start()))
+    if best[1] is None:
+        return None
+    out, o = {}, best[1]
+    while r.d[o] != 0xFF and o < best[1] + 20 * best[0]:
+        names = ["Walk", "Surf", "Rock Smash", "Fish"]
+        out[(r.d[o], r.d[o + 1])] = [names[j] for j in range(4) if r.ptr(o + 4 + 4 * j) is not None]
+        o += 20
+    return out
+
+
+def find_trainers(r):
+    """(gTrainers, count): the longest run of 40-byte trainers (Gen 3's struct Trainer: name at 4, party size at 0x20,
+    party pointer at 0x24). None if the hack changed the struct."""
+    def ok(o):
+        return r.ok(o, 40) and r.d[o + 0x20] <= 6 and r.ptr(o + 0x24) is not None and (is_text(r, o + 4, 12) or r.d[o + 4] == 0xFF)
+    best, seen = (0, None), set()
+    for m in re.finditer(rb"[\x01-\x06]\x00\x00\x00...[\x08\x09]", r.d, re.S):
+        o = m.start() - 0x20
+        if o % 4 or o in seen or not ok(o):
+            continue
+        while ok(o - 40):
+            o -= 40
+        k = 0
+        while ok(o + 40 * k):
+            seen.add(o + 40 * k)
+            k += 1
+        best = max(best, (k, o))
+    if best[0] < 100:
+        return None
+    k, o = best
+    if r.d[o + 0x20] or r.d[o + 4] != 0xFF:  # trainer 0 (TRAINER_NONE) has no party pointer, so the run starts at 1
+        o, k = o - 40, k + 1
+    return o, k
+
+
+def expansion_trainers(r, t):
+    """(address of trainer 0's name, count) for a GAMES trainers layout: the anchor's record, then back to the first
+    record holding a name (trainer 1), and on while records hold names."""
+    for m in re.finditer(re.escape(enc(t["anchor"]) + b"\xff"), r.d):
+        n = m.start()
+        if r.ptr(n + t["party"]) is None:
+            continue
+        while is_text(r, n - t["stride"], 12):
+            n -= t["stride"]
+        k = 0
+        while is_text(r, n + t["stride"] * k, 12) or r.d[n + t["stride"] * k] == 0xFF:
+            k += 1
+        return n - t["stride"], k + 1
+    return None
+
+
+def find_portraits(r, count):
+    """(gTrainerFrontPicTable, gTrainerFrontPicPaletteTable): pictures {LZ77 data, size 0x800, tag n} for n = 0, 1, 2...,
+    with the palettes {LZ77 data, tag n} right after them."""
+    for m in re.finditer(rb"...[\x08\x09]\x00\x08\x00\x00...[\x08\x09]\x00\x08\x01\x00...[\x08\x09]\x00\x08\x02\x00", r.d, re.S):
+        o = m.start()
+        if o % 4:
+            continue
+        n = 0
+        while r.ok(o + 8 * n + 8) and r.u16(o + 8 * n + 4) == 0x800 and r.u16(o + 8 * n + 6) == n:
+            n += 1
+        pal = o + 8 * n
+        if all(r.ptr(pal + 8 * j) is not None and r.u16(pal + 8 * j + 4) == j and r.d[r.ptr(pal + 8 * j)] == 0x10 for j in range(min(n, 8))):
+            return o, pal
+    return None
+
+
+def read(slug, game):
+    html = open(os.path.join(R.SRC, slug, "index.html"), encoding="utf-8").read()
+    const = R.consts(html)
+    DATA, ITEMS = const("DATA"), const("ITEMS") or []
+    r = Rom(os.path.join(ROMS, game["rom"]))
+    print(f"{slug}: {game['rom']} ({'FireRed' if r.game == 'fr' else 'Emerald'})")
+    r.at["map_groups"] = find_map_groups(r)
+    maps = F.read_maps(r)
+    if r.game == "e":
+        r.NMETA, r.NTILE, r.NPAL, r.MTSIZE, r.IDMASK = game.get("format") or tileset_format(r, maps)
+    ikey, by = {}, {}
+    for x in ITEMS:
+        by.setdefault(x["k"], x)
+        by.setdefault(F.key_of(x["n"]), x)
+        mt = re.match(r"^((?:TM|HM)\d+)\b", x["n"])
+        if mt:
+            by.setdefault(F.key_of(mt.group(1)), x)
+    items = max((name_list(r, x, y) for x, y in (("MASTER BALL", "ULTRA BALL"), ("ULTRA BALL", "GREAT BALL"), ("POTION", "ANTIDOTE"))), key=len)
+    blank = next((i for i in range(4) if items.get(i) == "????????"), 0)  # item 0, ITEM_NONE (a run can start early)
+    items = {i - blank: nm for i, nm in items.items() if i >= blank}
+    for n, nm in items.items():
+        if F.key_of(nm) in by:
+            ikey[n] = by[F.key_of(nm)]
+    # pokeemerald-expansion's later trainerbattle has its intro text pointer 5 bytes in, where Gen 3's has it 6 bytes in
+    # (after a type, trainer and local id): what most trainers' scripts hold there tells them apart
+    starts = [o["script"] for m in maps.values() for o in m["objects"] if o["trainer"] and o["script"] is not None
+              and r.d[o["script"]] == 0x5C]
+    r.new_battle = sum(r.ptr(x + 5) is not None for x in starts) > len(starts) / 2
+    live = {c: m for c, m in maps.items() if m["warps"] or m["conns"]}  # a hack's emptied maps have neither
+    place_raw = find_place_names(r, [a["name"] for a in DATA], live, F.map_facts(r, live, set(live)), ikey)
+    print(f"  map groups at {r.at['map_groups']:#x}, {len(place_raw)} map sections, {'new' if r.new_battle else 'Gen 3'} trainer battles, primary tilesets of {r.NMETA} metatiles ({r.MTSIZE // 8} layers) and {r.NTILE} tiles")
+
+    # names: each map section's name as the guide writes its area ("Safari Zone (Hoenn)", "Mt. Moon")
+    areas = [a["name"] for a in DATA]
+    regions = game.get("regions") or (FR_REGIONS if r.game == "fr" else E_REGIONS)
+    region_of = lambda s: game.get("rename", {}).get(*[next((n for top, n in regions if s < top), regions[-1][1])] * 2)
+
+    def guide_name(s):
+        n = place_raw.get(s, "")
+        hits = [a for a in areas if F.key_of(re.sub(r"\s*\(.*\)$", "", a)) == F.key_of(n)]
+        hits.sort(key=lambda a: (a.isupper(), F.key_of(game.get("prefer", "")) not in F.key_of(a),  # "SHOAL CAVE": a second table
+                                 F.key_of(region_of(s)) not in F.key_of(a)))
+        return hits[0] if hits else n
+    place = {s: guide_name(s) for s in place_raw}
+
+    # reachable(), from every map of the guide's areas; a hack on a new region keeps the original's maps, reached by
+    # stray doors and scripts (Crestfall: all of Hoenn), so a place outside the guide's areas is reached only through
+    # doors and connections, and an outdoor one only from a map of the guide's (a town with no wild Pokémon)
+    seeds = [c for c, m in maps.items() if place.get(m["mapsec"]) in areas]
+    reach, todo = set(seeds), list(seeds)
+    while todo:
+        c = todo.pop()
+        m = maps[c]
+        to = [(w["to"], False) for w in m["warps"]] + [(x[2], False) for x in m["conns"]]
+        for s in [o["script"] for o in m["objects"]] + [x["script"] for x in m["coords"]] \
+                + [b["script"] for b in m["bgs"] if b["kind"] < 5] + F.map_scripts(r, m):
+            to += [(t, True) for t in F.script_facts(r, s)[4] if t != "ferry"]
+        for t, scripted in to:
+            if t not in maps or t in reach:
+                continue
+            if place.get(maps[t]["mapsec"]) not in areas and (scripted or maps[t]["type"] not in (4, 5, 8)
+                                                               and place.get(m["mapsec"]) not in areas):
+                continue
+            reach.add(t)
+            todo.append(t)
+    reach = {c for c in reach if c[0] < 0xFF and maps[c]["mapsec"] in place}
+    print(f"  {len(maps)} maps, {len(reach)} reachable from {len(seeds)} in the guide's areas")
+
+    F.PRET = os.path.join(ROOT, "data-src", "pokefirered" if r.game == "fr" else "pokeemerald")
+    room = F.room_labels(maps, reach, place, F.pret_labels(maps, place), True, floors=r.game == "fr")
+
+    # tables: what it finds, it uses
+    wild = find_wild(r)
+    rows = {}
+    for c in reach:
+        nm, m = place[maps[c]["mapsec"]], maps[c]
+        if wild is not None and c in wild or wild is None and nm in areas and m["type"] != 8:
+            rows[c] = [{"m": "Walk", "sub": ""}]
+    if game.get("trainers"):
+        r.layout = game["trainers"]
+        t = expansion_trainers(r, r.layout)
+    else:
+        t = find_trainers(r)
+    if t:
+        r.at["trainers"], r.at["trainer_count"] = t
+        cls = name_list(r, "HIKER", "TEAM AQUA") if r.game == "e" else name_list(r, "HIKER", "BUG CATCHER")
+        if cls:
+            r.at["trainer_class_names"] = cls
+        pics = find_portraits(r, t[1])
+        if pics:
+            r.at["trainer_pics"], r.at["trainer_pals"] = pics
+    name_of = name_list(r, "BULBASAUR", "IVYSAUR", 1) or name_list(r, "POOCHYENA", "MIGHTYENA", 261)  # Ceruleum: no Bulbasaur
+    name_of.pop(0, None)
+    print(f"  wild headers {'found' if wild is not None else 'not found (areas show their tables on every map but rooms)'}, "
+          f"trainers {t[1] if t else 'not found'}{', portraits' if 'trainer_pics' in r.at else ''}, "
+          f"{len(name_of)} species, {len(ikey)} of the guide's items")
+
+    facts = F.map_facts(r, maps, reach)
+    ad, imgs = F.build_atlas(r, maps, reach, rows, facts, lambda c: (place[maps[c]["mapsec"]], room.get(c, "")),
+                             lambda m: region_of(m["mapsec"]), name_of, ikey, place)
+    # each map's own rows of its area: the guide's floors and parts ("1F", "B1F") matched to the room label
+    subs = {a["name"]: [x.get("sub", "") for x in a["rows"] if x.get("sub")] for a in DATA}
+    for e in ad["maps"]:
+        e.pop("ws", None)
+        mine = [s for s in dict.fromkeys(subs.get(e["name"], [])) if e.get("roomLabel") and F.key_of(s) == F.key_of(e["roomLabel"])]
+        if e["wl"] and mine:
+            e["ws"] = mine
+    unnamed = sorted({e["name"] for e in ad["maps"]} - set(areas))
+    print(f"  areas with maps: {len({e['name'] for e in ad['maps']} & set(areas))} of {len(areas)}; "
+          f"places not among the guide's areas: {len(unnamed)}")
+    return ad, imgs
+
+
+def merge(parts):
+    """One Atlas from several (a game in several ROMs): each one's maps, pictures, trainers and portraits after the
+    ones before, and every index into them moved along."""
+    out, imgs = {"maps": [], "trainers": [], "portraits": [], "other": []}, []
+    for ad, im in parts:
+        mo, to, po, io = len(out["maps"]), len(out["trainers"]), len(out["portraits"]), len(imgs)
+        for e in ad["maps"]:
+            e["id"] += mo
+            e["im"] += io
+            e["links"] = [[d, t, [i + mo for i in ids]] for d, t, ids in e["links"]]
+            for p in e["pins"]:
+                if p[0] == "warp":
+                    p[4][0] += mo
+                elif p[0] == "trainer":
+                    p[6] += to
+            out["maps"].append(e)
+        for t in ad["trainers"]:
+            if t["pic"] is not None:
+                t["pic"] += po
+            out["trainers"].append(t)
+        out["portraits"] += ad["portraits"]
+        out["other"] += [i + mo for i in ad["other"]]
+        imgs += im
+    return out, imgs
+
+
+def main(args):
+    slugs = sorted(GAMES) if args == ["--all"] else args
+    if not slugs or any(s not in GAMES for s in slugs):
+        sys.exit(__doc__)
+    os.makedirs(OUT, exist_ok=True)
+    for slug in slugs:
+        game = GAMES[slug]
+        ad, imgs = merge([read(slug, {**game, **part}) for part in game.get("parts", [{}])])
+        json.dump({"ATLASDATA": ad, "ATLASIMGS": imgs}, open(os.path.join(OUT, slug + ".json"), "w"))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

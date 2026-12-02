@@ -28,6 +28,10 @@ SRC = os.path.join(ROOT, "data-src", "romdocs")
 OUT = os.path.join(ROOT, "data-src", "packs")
 APP_DB = os.path.join(ROOT, "assets", "dex.db")  # its schema is the layout the app reads
 FORMAT = 8  # bump when this script's output changes, so every pack gets a new version
+# Atlases drawn from a guide's ROM where ROMDocs' page has none (tools/import_romatlas.py): <slug>.json. Such a guide's
+# version goes up by ROMATLAS_REV (bump it when those Atlases change) and its credit says where the maps come from.
+ROMATLAS = os.path.join(ROOT, "data-src", "romatlas")
+ROMATLAS_REV = 1
 CREDIT = "Encounters, Pokédex data and sprites from ROMDocs by veturian (veturian.github.io/pokemon), used as published there."
 PARTS = ["Morning", "Day", "Evening", "Night"]  # Evening: Silver Mirror
 KIND = {"land": "Land route", "water": "Sea route", "city": "City / Town", "cave": "Cave / Dungeon"}  # the guide's own labels
@@ -149,6 +153,9 @@ def import_atlas(html, dest, DATA, ITEMS, const=None):
     """The guide's Atlas: its maps and pins as the page shows them, with each map's wild tables and items worked out
     here the way the page works them out (wildFor, itemPins, renderItems in its script), so the app only draws."""
     ad, imgs = (const("ATLASDATA"), const("ATLASIMGS")) if const else (script_json(html, "atlasdata"), script_json(html, "atlasimgs"))
+    drawn = os.path.join(ROMATLAS, os.path.basename(dest) + ".json")
+    if not ad and not const and os.path.isfile(drawn):
+        ad, imgs = (lambda j: (j["ATLASDATA"], j["ATLASIMGS"]))(json.load(open(drawn)))
     if not ad or not imgs:
         return False
     os.makedirs(os.path.join(dest, "atlas"))
@@ -445,7 +452,9 @@ def import_guide(slug, names, ver="", page=None):
         dates = [e["date"] for e in updates.get("entries", []) if slug in e.get("hacks", [])]
     # shortcut: two ROMDocs updates on the same day give the same version; bump FORMAT to force a new one
     # PACKREV: a guide from elsewhere (import_pc.py) bumps it when its own output changes
-    version = int(max(dates, default="2026-01-01").replace("-", "")) * 100 + FORMAT + (const("PACKREV") or 0)
+    from_rom = not raw and not script_json(html, "atlasdata") and os.path.isfile(os.path.join(ROMATLAS, slug + ".json"))
+    version = int(max(dates, default="2026-01-01").replace("-", "")) * 100 + FORMAT + (const("PACKREV") or 0) \
+        + (ROMATLAS_REV if from_rom else 0)
     guide = {**DEFAULT, **GUIDE.get(slug, {})}
     info = const("INFO") or info_doc.build(html, dest)  # Info as data (Gen 3 Evolved) or as a written page (RiverTeal)
     if isinstance(info, list):  # Info as data sections (Lazarus): drawn like a written page
@@ -468,7 +477,8 @@ def import_guide(slug, names, ver="", page=None):
     parts = {p for a in DATA for r in a["rows"] for p in (
         [l for labels, _ in r["g"] for l in labels] if "g" in r else ["Day", "Night"] if r.get("n", "same") != "same" else [])}
     times = [p for p in PARTS if p in parts]
-    json.dump({"id": slug, "name": name, "platform": "", "version": version, "credit": const("CREDIT") or CREDIT, "tabs": tabs,
+    json.dump({"id": slug, "name": name, "platform": "", "version": version, "tabs": tabs,
+               "credit": (const("CREDIT") or CREDIT) + (" Maps read from the game itself." if from_rom else ""),
                "filters": [f for f in guide["filters"] if f != "time" or times], "methods": methods,
                "types": [t.capitalize() for t in types], "times": times, "region": const("REGION") or "",
                "versions": versions(html, slug) if alt or guide.get("modes") else [],

@@ -4,7 +4,8 @@
 # latest release); the app reads https://github.com/JaceG/ThorDex/releases/download/packs/packs.json (Packs.FEED).
 # --no-build zips what's already in data-src/packs; --dry-run builds and zips but uploads nothing.
 # Needs the sources the importers read: data-src/romdocs, polishedcrystal, yellowlegacy, crystallegacy,
-# pokelavender, pokefirered, pokeyellow, and the ROMs in data-src/roms (none of them are in git).
+# pokelavender, pokefirered, pokeyellow, pokeemerald, pokeemerald-expansion (its compresSmol tool), and the ROMs in
+# data-src/roms and data-src/roms/romdocs (none of them are in git).
 set -euo pipefail
 cd "${0:A:h}/.."
 REPO=JaceG/ThorDex
@@ -13,6 +14,7 @@ BUILD=1 DRY=0
 for a in "$@"; do case $a in --no-build) BUILD=0;; --dry-run) DRY=1;; *) echo "unknown option $a"; exit 1;; esac; done
 
 if (( BUILD )); then
+  python3 tools/import_romatlas.py --all  # Atlases for the ROMDocs guides whose pages have none
   python3 tools/import_romdocs.py --all
   python3 tools/import_pc.py
   python3 tools/import_yl.py

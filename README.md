@@ -88,7 +88,9 @@ what's new and offers to update; the first time, Android asks you to allow insta
 - **ROMDocs guides** (Aesthetic Red, Bill's Secret Garden DX, Brisk Emerald, Ceruleum, Classic, Crestfall, Crystal
   Inheritance, Elysium, Emerald Adventure, Generation 3 Evolved, Lazarus, Mystic Crystal, Phoenix Red, RiverTeal,
   R.O.W.E., Silver Mirror): encounters, Pokédex data, sprites and maps from [ROMDocs](https://veturian.github.io/pokemon/)
-  by veturian, used as published there.
+  by veturian, used as published there. Where ROMDocs has no maps, the Atlas is read from the game itself, using the
+  [pret](https://github.com/pret) FireRed and Emerald disassemblies and
+  [pokeemerald-expansion](https://github.com/rh-hideout/pokeemerald-expansion) for their formats.
 - **Polished Crystal, Crystal Legacy, Yellow Legacy and Lavender:** read from each game's published source code
   ([Polished Crystal](https://github.com/Rangi42/polishedcrystal) by Rangi42 and contributors,
   [Crystal Legacy](https://github.com/cRz-Shadows/Pokemon_Crystal_Legacy) and

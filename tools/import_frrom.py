@@ -140,6 +140,11 @@ assert len(CHARS) == 0xF7 and CHARS[0xA1] == "0" and CHARS[0xBB] == "A" and CHAR
 # ---------- reading the ROM ----------
 
 class Rom:
+    # a primary tileset's metatiles, tiles and palettes, a metatile's bytes (2 or 3 layers of 4 tiles), and the map
+    # grid's metatile bits: FireRed's; Emerald and its hacks differ (tools/import_romatlas.py)
+    NMETA, NTILE, NPAL, MTSIZE, IDMASK = 640, 640, 7, 16, 0x3FF
+    new_battle = False  # pokeemerald-expansion's trainerbattle (tools/import_romatlas.py)
+
     def __init__(self, path, rev=None):
         self.d = open(path, "rb").read()
         # Game Freak's header (rom_header_gf.c) names the game, whatever game code a hack gives itself (Ultra Violet: PUVV)
@@ -151,6 +156,21 @@ class Rom:
             if name != "new_game_warp":
                 self.at[name] = self.ptr(offs[self.rev])
                 assert self.at[name] is not None, f"{name}: no table pointer at {offs[self.rev]:#x}"
+
+    def trainer_info(self, tid):
+        """(class, picture, name, [(species, level)]) of a trainer: Gen 3's struct Trainer, its party of 8-byte
+        TrainerMonNoItemDefaultMoves or 16-byte entries with items or moves (partyFlags bit 0 / 1)."""
+        o = self.at["trainers"] + 0x28 * tid
+        size, party, step = self.d[o + 0x20], self.ptr(o + 0x24), 16 if self.d[o] & 1 else 8
+        mons = [(self.u16(party + step * j + 4), self.d[party + step * j + 2]) for j in range(min(size, 6))] if party else []
+        return self.d[o + 1], self.d[o + 3], self.name(o + 4, 12), mons
+
+    def tile_data(self, ts):
+        """A tileset's tile pictures (4bpp), LZ77-compressed where it says so."""
+        tiles = self.ptr(ts + 4)
+        if self.d[ts] and self.d[tiles] != 0x10:
+            print(f"  tileset {ts + 0x08000000:#x} says compressed but its tiles aren't LZ77: drawn as stored")
+        return self.lz77(tiles) if self.d[ts] and self.d[tiles] == 0x10 else self.d[tiles:tiles + 32 * 1024]
 
     def u8(self, o):
         return self.d[o]
@@ -324,7 +344,11 @@ def walk(r, start, limit=3000):
                 break
             out.append((op, o + 1))
             n = SCRIPT_LEN[op]
-            if op == 0x5C:  # trainerbattle type, trainer, local id, then pointers by type
+            if op == 0x5C and r.new_battle:  # pokeemerald-expansion's: flags, local id, trainer, 3 pointers, the same for
+                n = 41                        # a second trainer, 2 pointers, a byte; flag 0x10: retAddrA continues
+                if r.d[o + 1] & 0x10:
+                    todo.append(r.ptr(o + 13))
+            elif op == 0x5C:  # trainerbattle type, trainer, local id, then pointers by type
                 t = r.d[o + 1]
                 if t >= len(TRAINERBATTLE_PTRS):
                     break
@@ -370,7 +394,7 @@ def script_facts(r, start):
                 p += 2
             marts.append(lst)
         elif op == 0x5C:
-            trainers.append(r.u16(a + 1))
+            trainers.append(r.u16(a + (2 if r.new_battle else 1)))
         elif op == 0x25 and r.u16(a) == 0x17B:  # special DoSeagallopFerryScene: a ferry ride (reachable() decides where)
             warps.append("ferry")
         elif 0x39 <= op <= 0x3D or op == 0xD1:  # warp, warpsilent, warpdoor, warphole, warpteleport, warpspinenter
@@ -501,6 +525,61 @@ def pret_labels(maps, names):
                 continue
             out[(g, n)] = " ".join(words[k:]).replace("Pokemon", "Pokémon").replace("Poke Mart", "Poké Mart")
     return out
+
+
+def room_labels(maps, reach, place, labels, connected_first=False, floors=True):
+    """{map: room label}: pret's (pret_labels()), else the floor (FireRed's headers have one; Emerald's don't:
+    floors=False); maps that would still share a title are numbered (Inside 2, Part 2...)."""
+    room, same = {}, {}
+    for c in sorted(reach):
+        m = maps[c]
+        label = labels.get(c)
+        if label is None and floors and m["type"] in (4, 8) and m["floor"]:
+            label = f"{m['floor']}F" if m["floor"] > 0 else f"B{-m['floor']}F"
+        room[c] = label or ""
+        same.setdefault((place.get(m["mapsec"]), room[c]), []).append(c)
+    for (_, label), cs in same.items():
+        if connected_first:  # the connected map keeps the plain title (Pallet Town, not "Part 3")
+            cs.sort(key=lambda c: not any(t in reach for _, _, t in maps[c]["conns"]))
+        for i, c in enumerate(cs[1:] if len(cs) > 1 else [], 2):
+            room[c] = f"{label or ('Inside' if maps[c]['type'] in (4, 8) else 'Part')} {i}"
+        if len(cs) > 1 and not label and maps[cs[0]]["type"] in (4, 8):
+            room[cs[0]] = "Inside"
+
+    return room
+
+
+def map_facts(r, maps, reach):
+    """{map: [(kind, x, y, data)]}: everything the reachable maps' scripts and events hold (script_facts())."""
+    facts = {}  # map -> [(kind, x, y, data)]
+    for c in sorted(reach):
+        m, f = maps[c], []
+        sources = [(o["x"], o["y"], o["script"], o) for o in m["objects"]] + [(e["x"], e["y"], e["script"], None) for e in m["coords"]] \
+            + [(b["x"], b["y"], b["script"], None) for b in m["bgs"] if b["kind"] < 5] + [(None, None, s, None) for s in map_scripts(r, m)]
+        done = set()
+        for x, y, s, obj in sources:
+            if s in done and obj is None:  # one script on a row of step triggers (Route 1's Spearow flock): once
+                continue
+            done.add(s)
+            items, mons, marts, trainers, _ = script_facts(r, s)
+            if len({i for i, _, _ in items}) > 8:  # a random draw, not a place (Ash Gray's Rock Smash rocks: 47 items)
+                items = []
+            for item, qty, how in items:
+                f.append(("item", x, y, (item, qty, how)))
+            lv = {}
+            for sp, level, note in mons:  # one script, one Pokémon at several levels: one level range
+                lv.setdefault((sp, note), []).append(level)
+            for (sp, note), ls in lv.items():
+                f.append(("mon", x, y, (sp, min(ls), max(ls), note)))
+            for lst in marts:
+                f.append(("mart", x, y, lst))
+            if trainers and x is not None:  # the first battle an object or a step starts
+                f.append(("trainer", x, y, trainers[0]))
+        for b in m["bgs"]:
+            if b["kind"] == 7:  # BG_EVENT_HIDDEN_ITEM: item, flag, quantity in one word
+                f.append(("item", b["x"], b["y"], (b["arg"] & 0xFFFF, max(b["arg"] >> 24 & 0x7F, 1), "h")))
+        facts[c] = f
+    return facts
 
 
 # ---------- the guide ----------
@@ -662,22 +741,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     print(f"  {len(maps)} maps, {len(reach)} reachable from {start}")
     region = lambda m: "Kanto" if m["mapsec"] < SEVII_MAPSEC else sevii
 
-    # room labels: pret's, else the floor; maps that would still share a title are numbered (Inside 2, Part 2...)
-    room, same = {}, {}
-    for c in sorted(reach):
-        m = maps[c]
-        label = labels.get(c)
-        if label is None and m["type"] in (4, 8) and m["floor"]:
-            label = f"{m['floor']}F" if m["floor"] > 0 else f"B{-m['floor']}F"
-        room[c] = label or ""
-        same.setdefault((place.get(m["mapsec"]), room[c]), []).append(c)
-    for (_, label), cs in same.items():
-        if connected_first:  # the connected map keeps the plain title (Pallet Town, not "Part 3")
-            cs.sort(key=lambda c: not any(t in reach for _, _, t in maps[c]["conns"]))
-        for i, c in enumerate(cs[1:] if len(cs) > 1 else [], 2):
-            room[c] = f"{label or ('Inside' if maps[c]['type'] in (4, 8) else 'Part')} {i}"
-        if len(cs) > 1 and not label and maps[cs[0]]["type"] in (4, 8):
-            room[cs[0]] = "Inside"
+    room = room_labels(maps, reach, place, labels, connected_first)
 
     def title_parts(c):
         return place.get(maps[c]["mapsec"], "?"), room.get(c, "")
@@ -720,35 +784,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
                                  for s, rate in enumerate(rates)])] for rod, rates, first in FISH_RATES]
             rows.setdefault(c, []).append({"sub": "", "m": "Fish", "hm": "Old / Good / Super Rod", "d": {"fish": rods}, "n": "same"})
 
-    # everything the reachable maps' scripts and events hold
-    facts = {}  # map -> [(kind, x, y, data)]
-    for c in sorted(reach):
-        m, f = maps[c], []
-        sources = [(o["x"], o["y"], o["script"], o) for o in m["objects"]] + [(e["x"], e["y"], e["script"], None) for e in m["coords"]] \
-            + [(b["x"], b["y"], b["script"], None) for b in m["bgs"] if b["kind"] < 5] + [(None, None, s, None) for s in map_scripts(r, m)]
-        done = set()
-        for x, y, s, obj in sources:
-            if s in done and obj is None:  # one script on a row of step triggers (Route 1's Spearow flock): once
-                continue
-            done.add(s)
-            items, mons, marts, trainers, _ = script_facts(r, s)
-            if len({i for i, _, _ in items}) > 8:  # a random draw, not a place (Ash Gray's Rock Smash rocks: 47 items)
-                items = []
-            for item, qty, how in items:
-                f.append(("item", x, y, (item, qty, how)))
-            lv = {}
-            for sp, level, note in mons:  # one script, one Pokémon at several levels: one level range
-                lv.setdefault((sp, note), []).append(level)
-            for (sp, note), ls in lv.items():
-                f.append(("mon", x, y, (sp, min(ls), max(ls), note)))
-            for lst in marts:
-                f.append(("mart", x, y, lst))
-            if trainers and x is not None:  # the first battle an object or a step starts
-                f.append(("trainer", x, y, trainers[0]))
-        for b in m["bgs"]:
-            if b["kind"] == 7:  # BG_EVENT_HIDDEN_ITEM: item, flag, quantity in one word
-                f.append(("item", b["x"], b["y"], (b["arg"] & 0xFFFF, max(b["arg"] >> 24 & 0x7F, 1), "h")))
-        facts[c] = f
+    facts = map_facts(r, maps, reach)
     for c, f in facts.items():
         for kind, x, y, (sp, lo, hi, note) in (x for x in f if x[0] == "mon"):
             if sp in name_of:
@@ -822,11 +858,7 @@ def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey,
     @functools.lru_cache(maxsize=None)
     def tileset(ts):
         """(tile picture bytes, palettes ptr, metatiles ptr) of a tileset."""
-        tiles = r.ptr(ts + 4)
-        if r.d[ts] and r.d[tiles] != 0x10:
-            print(f"  tileset {ts + 0x08000000:#x} says compressed but its tiles aren't LZ77: drawn as stored")
-        data = r.lz77(tiles) if r.d[ts] and r.d[tiles] == 0x10 else r.d[tiles:tiles + 32 * 1024]
-        return data, r.ptr(ts + 8), r.ptr(ts + 12)
+        return r.tile_data(ts), r.ptr(ts + 8), r.ptr(ts + 12)
 
     @functools.lru_cache(maxsize=None)
     def tile(ts, t):
@@ -841,15 +873,16 @@ def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey,
     @functools.lru_cache(maxsize=None)
     def metatile(prim, sec, i):
         """16 rows of RGB bytes: the bottom layer, then the top one over it (colour 0 is see-through)."""
-        meta = tileset(prim)[2] + 16 * i if i < 640 else tileset(sec)[2] + 16 * (i - 640)
+        n, sz = r.NTILE, r.MTSIZE
+        meta = tileset(prim)[2] + sz * i if i < r.NMETA else tileset(sec)[2] + sz * (i - r.NMETA)
         back = palette(prim, 0)[0]
         px = [back] * 256
-        for layer in (0, 1):
+        for layer in range(sz // 8):
             for q in range(4):
                 v = r.u16(meta + 2 * (layer * 4 + q))
                 t, pal = v & 0x3FF, v >> 12
-                pix = tile(prim, t) if t < 640 else tile(sec, t - 640)
-                cols = palette(prim if pal < 7 else sec, pal)
+                pix = tile(prim, t) if t < n else tile(sec, t - n)
+                cols = palette(prim if pal < r.NPAL else sec, pal)
                 ox, oy = q % 2 * 8, q // 2 * 8
                 for y in range(8):
                     sy = 7 - y if v & 0x800 else y
@@ -864,7 +897,7 @@ def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey,
         prim, sec = m["ts"]
         out = []
         for by in range(m["h"]):
-            row = [metatile(prim, sec, r.u16(m["grid"] + 2 * (by * m["w"] + bx)) & 0x3FF) for bx in range(m["w"])]
+            row = [metatile(prim, sec, r.u16(m["grid"] + 2 * (by * m["w"] + bx)) & r.IDMASK) for bx in range(m["w"])]
             out += [b"".join(mt[y] for mt in row) for y in range(BLOCK)]
         return m["w"] * BLOCK, m["h"] * BLOCK, b"".join(out)
 
@@ -872,6 +905,8 @@ def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey,
     trainers, portraits, portrait_of, trainer_of = [], [], {}, {}
 
     def portrait(pic):
+        if "trainer_pics" not in r.at:  # a ROM whose portrait tables weren't found (tools/import_romatlas.py)
+            return None
         if pic not in portrait_of:
             p, pal = r.ptr(r.at["trainer_pics"] + 8 * pic), r.ptr(r.at["trainer_pals"] + 8 * pic)
             portrait_of[pic] = None
@@ -882,12 +917,13 @@ def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey,
 
     def trainer(tid):
         """(name, index in trainers) of a trainer id."""
-        o = r.at["trainers"] + 0x28 * tid
-        name = (r.name(r.at["trainer_class_names"] + 13 * r.d[o + 1], 13) + " " + r.name(o + 4, 12)).strip()
+        cid, pic, own, party = r.trainer_info(tid)
+        cn = r.at.get("trainer_class_names")  # the table, or {class: name} (tools/import_romatlas.py)
+        cls = cn.get(cid, "") if isinstance(cn, dict) else r.name(cn + 13 * cid, 13) if cn is not None else ""
+        name = (cls + " " + own).strip()
         if tid not in trainer_of:
-            size, party, step = r.d[o + 0x20], r.ptr(o + 0x24), 16 if r.d[o] & 1 else 8
-            mons = [[name_of.get(r.u16(party + step * j + 4), "?"), r.d[party + step * j + 2]] for j in range(min(size, 6))] if party else []
-            trainers.append({"mons": mons, "pic": portrait(r.d[o + 3])})
+            mons = [[name_of.get(sp, "?"), lv] for sp, lv in party]
+            trainers.append({"mons": mons, "pic": portrait(pic)})
             trainer_of[tid] = len(trainers) - 1
         return name, trainer_of[tid]
 
@@ -916,7 +952,7 @@ def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey,
             elif kind == "mon" and data[0] in name_of:
                 sp, lo, hi, note = data
                 pins.append(["pokemon", *at(x, y), name_of[sp], [], f"{note} · Lv. {lo}" + (f"–{hi}" if hi != lo else "")])
-            elif kind == "trainer" and data not in seen_tr and 0 < data < 0x400:
+            elif kind == "trainer" and data not in seen_tr and 0 < data < r.at.get("trainer_count", 0x400) and "trainers" in r.at:
                 seen_tr.add(data)
                 name, tr = trainer(data)
                 pins.append(["trainer", *at(x, y), name, [], "Trainer battle", tr])
