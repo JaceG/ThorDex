@@ -77,6 +77,19 @@ HACKS = {
              "credit": "Pokédex, encounters, items, maps and sprites read from the Gaia ROM (by Spherical Ice), "
                        "using the pret FireRed decompilation for its formats.",
              "date": "2018-11-08", "rev": 0, "connected_first": True, "kanto": "Orbtus", "evos": EVOS_EXPANDED},  # v3.2's release
+    "glazed": {"slug": "glazed", "name": "Glazed", "sha1": "cab1cb353deefc15498e7b37160aafe772d62776",
+               "credit": "Pokédex, encounters, items, maps and sprites read from the Glazed ROM (by Lucbui), "
+                         "using the pret Emerald decompilation for its formats.",
+               "date": "2022-05-12", "rev": 0, "connected_first": True, "kanto": "Tunod",  # 9.1's patch file date
+               # its map sections' names (gRegionMapEntries): Johto's among Tunod's, then Rankor's islands
+               "regions": [("Johto", [(0x29, 0x30), (0x33, 0x34), (0x54, 0x55), (0x5E, 0x93), (0x9B, 0xA1), (0xAD, 0xB0)]),
+                           ("Rankor", [(0x34, 0x35), (0xA1, 0xAB)])]},
+    "lightplatinum": {"slug": "light-platinum", "name": "Light Platinum", "sha1": "625fcf5859bef24a8b5bdff642e078a79b19ff2d",
+                      "credit": "Pokédex, encounters, items, maps and sprites read from the Light Platinum ROM (by WesleyFG; "
+                                "English by Ruka Prince, Ash493 and Snakebyte), using the pret Ruby decompilation for its formats.",
+                      "date": "2017-05-11", "rev": 0, "connected_first": True, "kanto": "Zhery",  # the English patch's upload
+                      # Lauren's map sections: its 500 routes, towns and road (gRegionMapEntries); the rest are Zhery's
+                      "regions": [("Lauren", [(0x1B, 0x1C), (0x29, 0x37), (0x3D, 0x3F), (0x42, 0x43), (0x50, 0x51)])]},
     "firered": {"sha1": "dd5945db9b930750cb39d00c84da8571feebf417"},  # vanilla FireRed (USA 1.1): the check only
 }
 # Where the game's code holds each table's address: literal pool offsets in FireRed (USA) 1.0, 1.1 (and the function
@@ -115,6 +128,53 @@ SITES = {
     "ferry": (0x1471B0, 0x147228),  # sWarpDestinations (seagallop.c): where the Seagallop ferry docks
     "new_game_warp": (0x054A04, 0x054A18),  # WarpToPlayersRoom's code itself (not a pointer): mov r0, #group / r1, #num
 }
+# Emerald and Ruby hacks (binary hacks keep the game's code): each table by its symbol in pret's decompilation
+# (data-src/syms, from pret's "symbols" branches: pokeemerald.sym, pokeruby.sym), read where the vanilla game's code
+# holds its address (vanilla ROMs in data-src/roms: emerald.gba, ruby.gba), as SITES does for FireRed. A number:
+# a table with no symbol, at its vanilla address (Ruby's TM moves). region_map: gRegionMapEntries, the places' names.
+GEN3 = {
+    "e": ("emerald.gba", "pokeemerald.sym", {
+        "species_info": "gSpeciesInfo", "species_names": "gSpeciesNames", "learnsets": "gLevelUpLearnsets",
+        "evolutions": "gEvolutionTable", "moves": "gBattleMoves", "move_names": "gMoveNames",
+        "move_descs": "gMoveDescriptionPointers", "items": "gItems", "item_icons": "gItemIconTable", "tm_moves": "sTMHMMoves",
+        "tutor_moves": "gTutorMoves", "tutor_compat": "sTutorLearnsets", "tm_compat": "gTMHMLearnsets", "egg_moves": "gEggMoves",
+        "dex_num": "sSpeciesToNationalPokedexNum", "dex_entries": "gPokedexEntries", "ability_names": "gAbilityNames",
+        "ability_descs": "gAbilityDescriptionPointers", "type_names": "gTypeNames", "front_pics": "gMonFrontPicTable",
+        "back_pics": "gMonBackPicTable", "palettes": "gMonPaletteTable", "shiny_palettes": "gMonShinyPaletteTable",
+        "wild": "gWildMonHeaders", "map_groups": "gMapGroups", "region_map": "gRegionMapEntries", "trainers": "gTrainers",
+        "trainer_class_names": "gTrainerClassNames", "trainer_pics": "gTrainerFrontPicTable",
+        "trainer_pals": "gTrainerFrontPicPaletteTable", "tile_flags": "sTileBitAttributes"}),
+    "r": ("ruby.gba", "pokeruby.sym", {
+        "species_info": "gBaseStats", "species_names": "gSpeciesNames", "learnsets": "gLevelUpLearnsets",
+        "evolutions": "gEvolutionTable", "moves": "gBattleMoves", "move_names": "gMoveNames",
+        "move_descs": "gMoveDescriptions", "items": "gItems", "tm_moves": 0x08376504, "tm_compat": "gTMHMLearnsets",
+        "egg_moves": "gEggMoves", "dex_num": "gSpeciesToNationalPokedexNum", "dex_entries": "gPokedexEntries",
+        "ability_names": "gAbilityNames", "ability_descs": "gAbilityDescriptions", "type_names": "gTypeNames",
+        "front_pics": "gMonFrontPicTable", "back_pics": "gMonBackPicTable", "palettes": "gMonPaletteTable",
+        "shiny_palettes": "gMonShinyPaletteTable", "wild": "gWildMonHeaders", "map_groups": "gMapGroups",
+        "region_map": "gRegionMapEntries", "trainers": "gTrainers", "trainer_class_names": "gTrainerClassNames",
+        "trainer_pics": "gTrainerFrontPicTable", "trainer_pals": "gTrainerFrontPicPaletteTable",
+        "tile_flags": "sTileBitAttributes"}),
+}
+SYMS = os.path.join(ROOT, "data-src", "syms")
+
+
+@functools.lru_cache(maxsize=None)
+def gen3_sites(game):
+    """{table: (its vanilla address, [where the vanilla code holds it])}, and where WarpToTruck sets the new game's map."""
+    rom, symfile, names = GEN3[game]
+    v = open(os.path.join(ROMS, rom), "rb").read()
+    sym = {}
+    for line in open(os.path.join(SYMS, symfile)):
+        a, _, _, name = line.split()[:4]
+        sym.setdefault(name, int(a, 16))
+    out = {}
+    for key, s in names.items():
+        a = s if isinstance(s, int) else sym[s]
+        out[key] = (a - 0x08000000, [m.start() for m in re.finditer(re.escape(struct.pack("<I", a)), v) if m.start() % 4 == 0])
+    return out, sym["WarpToTruck"] - 0x08000000 + 10  # movs r0, #group; movs r1, #num (Emerald and Ruby alike)
+
+
 NUM_SPECIES, NUM_TMHM, NUM_TUTOR = 412, 58, 15  # FireRed's sizes; species, items, moves and abilities are counted
 # (count_names()) where a hack has more. shortcut: FireRed's TM and tutor counts (Unbound's 120 TMs need its own reader)
 KANTO_MAPSEC, MAPSEC_NONE, SEVII_MAPSEC = 0x58, 0xC5, 0x8F  # region_map_sections.json: names cover KANTO..NONE
@@ -156,13 +216,28 @@ class Rom:
     NMETA, NTILE, NPAL, MTSIZE, IDMASK = 640, 640, 7, 16, 0x3FF
     new_battle = False  # pokeemerald-expansion's trainerbattle (tools/import_romatlas.py)
 
+    game = "fr"
+
     def __init__(self, path, rev=None):
         self.d = open(path, "rb").read()
         # Game Freak's header (rom_header_gf.c) names the game, whatever game code a hack gives itself (Ultra Violet: PUVV)
-        assert self.d[0x108:0x11C] == b"pokemon red version\0", f"{path}: not built on FireRed"
+        gf = self.d[0x108:0x120]
+        self.game = "fr" if gf.startswith(b"pokemon red version\0") else "e" if gf.startswith(b"pokemon emerald version") \
+            else "r" if self.d[0xAC:0xAF] in (b"AXV", b"AXP") else None  # Ruby, Sapphire: no Game Freak header yet, their game code
+        assert self.game, f"{path}: not built on FireRed, Emerald or Ruby"
+        self.at = {}
+        if self.game != "fr":
+            # each table where the most of the vanilla code's places for it now point (a table the code doesn't name
+            # where it was); Emerald's and Ruby's maps and tilesets: tools/import_romatlas.py tileset_format()
+            self.rev = 0
+            sites, self.start_site = gen3_sites(self.game)
+            for name, (a, where) in sites.items():
+                vals = [self.u32(o) - 0x08000000 for o in where if 0x08000000 <= self.u32(o) < 0x08000000 + len(self.d)]
+                self.at[name] = max(set(vals), key=vals.count) if vals else a
+            return
         self.rev = self.d[0xBC] if rev is None else rev
         assert self.rev in (0, 1), self.rev
-        self.at = {}
+        self.start_site = SITES["new_game_warp"][self.rev]
         for name, offs in SITES.items():
             if name != "new_game_warp":
                 self.at[name] = self.ptr(offs[self.rev])
@@ -494,8 +569,8 @@ def reachable(r, maps, ferry=False):
     """The maps a new game reaches from its first map by warps, connections and the warps its scripts make. ferry: a
     script starting the Seagallop ferry reaches its docks too (Vermilion, One to Seven Island, Cinnabar; not Navel Rock
     or Birth Island, which take event tickets): Ultra Violet's 4-Points Isle is a ride from One Island's harbor."""
-    site = SITES["new_game_warp"][r.rev]
-    assert r.d[site + 1] == 0x20 and r.d[site + 3] == 0x21, "WarpToPlayersRoom: not mov r0, #group; mov r1, #num"
+    site = r.start_site
+    assert r.d[site + 1] == 0x20 and r.d[site + 3] == 0x21, "the new game's warp: not mov r0, #group; mov r1, #num"
     start = (r.d[site], r.d[site + 2])
     seen, todo = {start}, [start]
     while todo:
@@ -586,6 +661,8 @@ def map_facts(r, maps, reach):
                 items = []
             for item, qty, how in items:
                 f.append(("item", x, y, (item, qty, how)))
+            if len({sp for sp, _, note in mons if note == "One-time battle"}) >= 3:  # a random battle: Glazed's headbutt trees
+                mons = [x for x in mons if x[2] != "One-time battle"]
             lv = {}
             for sp, level, note in mons:  # one script, one Pokémon at several levels: one level range
                 lv.setdefault((sp, note), []).append(level)
@@ -604,14 +681,20 @@ def map_facts(r, maps, reach):
 
 # ---------- the guide ----------
 
-def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connected_first=False, ferry=False, kanto="Kanto", evos=None):
+def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connected_first=False, ferry=False, kanto="Kanto", evos=None,
+          regions=None):
     """Every constant import_guide reads, as a dict. Without atlas / sprites, the quick read the vanilla check uses.
     sevii: what the hack calls the region of the map sections after Kanto's; names: {dex number: name} for a hack's
     own forms that share a species' name, named by hand."""
     names, evos = names or {}, evos or {}
     for k, v in r.at.items():
         print(f"  {k:20s} {v + 0x08000000:#09x}")
-    place = {s: tidy(r.text(r.ptr(r.at["map_names"] + 4 * (s - KANTO_MAPSEC)))) for s in range(KANTO_MAPSEC, MAPSEC_NONE)}
+    if r.game == "fr":
+        place = {s: tidy(r.text(r.ptr(r.at["map_names"] + 4 * (s - KANTO_MAPSEC)))) for s in range(KANTO_MAPSEC, MAPSEC_NONE)}
+    else:  # Emerald's and Ruby's region map entries: x, y, width, height, the name
+        rm, place = r.at["region_map"], {}
+        while len(place) < 0xFF and r.ptr(rm + 8 * len(place) + 4) is not None:
+            place[len(place)] = tidy(r.text(r.ptr(rm + 8 * len(place) + 4)))
 
     # ---------- moves ----------
     mv, MV = r.at["moves"], {}
@@ -632,7 +715,9 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
                        "pp": r.d[o + 4], "d": r.text(r.ptr(r.at["move_descs"] + 4 * (i - 1))),
                        "x": f"{chance}% chance of the extra effect." if chance and chance < 100 else ""}
     tm_moves = [r.u16(r.at["tm_moves"] + 2 * i) for i in range(NUM_TMHM)]
-    tutor_moves = [r.u16(r.at["tutor_moves"] + 2 * i) for i in range(NUM_TUTOR)]
+    # move tutors: FireRed's 15 (2 bytes of flags a species), Emerald's 30 (4 bytes), none in Ruby
+    ntutor, tsize = {"fr": (NUM_TUTOR, 2), "e": (30, 4), "r": (0, 0)}[r.game]
+    tutor_moves = [r.u16(r.at["tutor_moves"] + 2 * i) for i in range(ntutor)]
 
     # ---------- items ----------
     it0 = r.at["items"]
@@ -654,7 +739,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
             it["pr"] = r.u16(o + 0x10)
         if mv_key:
             it["mv"] = mv_key
-        if sprites:
+        if sprites and "item_icons" in r.at:  # (Ruby's bag has no item pictures)
             ic, pal = r.ptr(r.at["item_icons"] + 8 * i), r.ptr(r.at["item_icons"] + 8 * i + 4)
             if ic is not None and pal is not None and r.d[ic] == 0x10:
                 if (ic, pal) not in icon_of:
@@ -703,10 +788,11 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     first, used = {}, set()
     # the header's dex count (FireRed's 386), or as many entries as have a category name: an expanded Pokédex that
     # kept the header (Gaia's 721, Unbound's 800 and more)
-    ndex = max(r.u32(0x170), count_names(r, r.at["dex_entries"], 12, 0x24) - 1)
+    dexsize = 0x20 if r.game == "e" else 0x24  # Emerald's entries drop Ruby's and FireRed's second description
+    ndex = max(r.u32(0x170) if r.game == "fr" else 386, count_names(r, r.at["dex_entries"], 12, dexsize) - 1)
     for sp, no, n in species:
         b = r.d[si + 28 * sp:si + 28 * sp + 28]
-        d = r.at["dex_entries"] + 0x24 * no if 0 < no <= ndex else None  # past the Pokédex's entries, no entry
+        d = r.at["dex_entries"] + dexsize * no if 0 < no <= ndex else None  # past the Pokédex's entries, no entry
         types, orig = "/".join(type_of(x).title() for x in dict.fromkeys(b[6:8])), n
         if no in names:
             n = names[no]
@@ -743,8 +829,8 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
         e["lv"] = lv
         bits = int.from_bytes(r.d[r.at["tm_compat"] + 8 * sp:r.at["tm_compat"] + 8 * sp + 8], "little")
         e["tm"] = [[f"TM{j + 1:02d}" if j < 50 else f"HM{j - 49:02d}", f"m{tm_moves[j]}"] for j in range(NUM_TMHM) if bits >> j & 1]
-        tbits = r.u16(r.at["tutor_compat"] + 2 * sp)
-        e["tu"] = [f"m{tutor_moves[j]}" for j in range(NUM_TUTOR) if tbits >> j & 1]
+        tbits = int.from_bytes(r.d[r.at["tutor_compat"] + tsize * sp:r.at["tutor_compat"] + tsize * sp + tsize], "little") if tsize else 0
+        e["tu"] = [f"m{tutor_moves[j]}" for j in range(ntutor) if tbits >> j & 1]
         e["eggm"] = egg_moves.get(sp, [])
         common, rare = struct.unpack_from("<HH", b, 12)
         if common and common == rare:
@@ -791,13 +877,21 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
             EDGES.append({"a": key[sp], "b": key[to], "t": text, "mg": 0})
 
     # ---------- maps: what a new game reaches ----------
+    global PRET
+    PRET = os.path.join(ROOT, "data-src", {"fr": "pokefirered", "e": "pokeemerald", "r": "pokeruby"}[r.game])
     maps = read_maps(r)
+    if r.game != "fr":  # Emerald's and Ruby's metatile counts and layers (a hack may grow them)
+        import import_romatlas
+        r.NMETA, r.NTILE, r.NPAL, r.MTSIZE, r.IDMASK = import_romatlas.tileset_format(r, maps)
     start, reach = reachable(r, maps, ferry)
     labels = pret_labels(maps, place)
     print(f"  {len(maps)} maps, {len(reach)} reachable from {start}")
-    region = lambda m: kanto if m["mapsec"] < SEVII_MAPSEC else sevii  # kanto: a new region on Kanto's sections (Gaia's Orbtus)
+    if r.game == "fr":
+        region = lambda m: kanto if m["mapsec"] < SEVII_MAPSEC else sevii  # kanto: a new region on Kanto's sections (Gaia's Orbtus)
+    else:  # Emerald, Ruby: kanto names the hack's region; regions: [(name, [(first, after last map section)...])] for others
+        region = lambda m: next((n for n, rs in regions or [] if any(a <= m["mapsec"] < b for a, b in rs)), kanto)
 
-    room = room_labels(maps, reach, place, labels, connected_first)
+    room = room_labels(maps, reach, place, labels, connected_first, floors=r.game == "fr")
 
     def title_parts(c):
         return place.get(maps[c]["mapsec"], "?"), room.get(c, "")
@@ -807,10 +901,16 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     def tile_kinds(c):
         m, ts = maps[c], maps[c]["ts"]
         found = set()
-        for i in set(r.u16(m["grid"] + 2 * j) & 0x3FF for j in range(m["w"] * m["h"])):
-            base, k = (ts[0], i) if i < 640 else (ts[1], i - 640)
-            if base is not None and r.ptr(base + 20) is not None:
+        for i in set(r.u16(m["grid"] + 2 * j) & r.IDMASK for j in range(m["w"] * m["h"])):
+            base, k = (ts[0], i) if i < r.NMETA else (ts[1], i - r.NMETA)
+            if base is None:
+                continue
+            if r.game == "fr" and r.ptr(base + 20) is not None:  # FireRed: each metatile's encounter type (1 land, 2 water)
                 found.add(r.u32(r.ptr(base + 20) + 4 * k) >> 24 & 7)
+            elif r.game != "fr" and r.ptr(base + 16) is not None:  # Emerald, Ruby: its behavior's flags (encounters, surfable)
+                f = r.d[r.at["tile_flags"] + (r.u16(r.ptr(base + 16) + 2 * k) & 0xFF)]
+                if f & 1:
+                    found.add(2 if f & 2 else 1)
         return found
 
     rows = {}
@@ -1100,12 +1200,13 @@ def main(args):
     if sha != hack["sha1"]:
         print(f"warning: {path} is not the ROM this was checked against (SHA-1 {sha})")
     r = Rom(path)
-    print(f"{path}: {r.d[0xA0:0xAC].decode('ascii', 'replace').strip(chr(0))} ({r.d[0xAC:0xB0].decode('ascii', 'replace')}), FireRed (USA) 1.{r.rev} layout")
+    print(f"{path}: {r.d[0xA0:0xAC].decode('ascii', 'replace').strip(chr(0))} ({r.d[0xAC:0xB0].decode('ascii', 'replace')}), "
+          + (f"FireRed (USA) 1.{r.rev} layout" if r.game == "fr" else {"e": "Emerald", "r": "Ruby"}[r.game] + " (USA) layout"))
     if "slug" not in hack:
         check_vanilla(build(r, atlas=False, sprites=False))
         return
     c = build(r, sevii=hack.get("sevii", "Sevii Islands"), names=hack.get("names"), connected_first=hack.get("connected_first", False),
-              ferry=hack.get("ferry", False), kanto=hack.get("kanto", "Kanto"), evos=hack.get("evos"))
+              ferry=hack.get("ferry", False), kanto=hack.get("kanto", "Kanto"), evos=hack.get("evos"), regions=hack.get("regions"))
     globals()["check_" + args[0]](c)
     vanilla = os.path.join(ROMS, "firered.gba")
     if os.path.isfile(vanilla):  # the same reader on the vanilla ROM must give vanilla values
@@ -1318,6 +1419,25 @@ def common_checks(c):
     keys = {i["k"] for i in c["ITEMS"]}
     assert all(p[3] in keys for m in atlas.values() for p in m["pins"] if p[0] == "item")
     assert len(c["ATLASIMGS"]) == len(atlas)
+
+
+def check_glazed(c):
+    """Glazed 9.1: read on Emerald's code sites; its places are Tunod's and Johto's (gRegionMapEntries)."""
+    common_checks(c)
+    areas = {a["name"] for a in c["DATA"]}
+    assert {"Glenwood Town", "Temporal Tower", "New Bark Town", "Ilex Forest"} <= areas
+    assert {m.get("region") for m in c["ATLASDATA"]["maps"]} >= {"Tunod", "Johto"} and len({e["k"] for e in c["DX"]}) == len(c["DX"])
+    print("  Glazed checks passed")
+
+
+def check_lightplatinum(c):
+    """Light Platinum (English): read on Ruby's code sites; Gen 4 and 5 Pokémon in Gen 3's slots, two regions."""
+    common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    assert {"turtwig", "chimchar", "piplup"} <= set(dx) and len(dx) == len(c["DX"])
+    assert {m.get("region") for m in c["ATLASDATA"]["maps"]} >= {"Zhery", "Lauren"}
+    assert {"Yellow Town", "Route 401"} <= {a["name"] for a in c["DATA"]}
+    print("  Light Platinum checks passed")
 
 
 def check_vanilla(c):
