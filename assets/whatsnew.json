@@ -1,6 +1,18 @@
 {
  "releases": [
   {
+   "version": "1.1.0",
+   "date": "2026-12-02",
+   "notes": [
+    "Report a problem from Options: opens a GitHub issue that already names your guide and versions (needs a GitHub account)",
+    "Catch odds in the downloadable guides, worked out the way each game does it, for the balls that game has",
+    "Compare layout in the downloadable guides: where a Pokémon lives and its catch odds, side by side",
+    "Hunt layout for guides with an Atlas: open a map and its Pokémon are listed beside it",
+    "New guides to download: Gaia, Glazed, Light Platinum and Unbound",
+    "Atlas maps in many guides now show their wild Pokémon, and more caves and towers are on the maps (update your guides when asked)"
+   ]
+  },
+  {
    "version": "1.0.0",
    "date": "2026-12-01",
    "notes": [
