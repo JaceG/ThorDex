@@ -441,16 +441,25 @@ def read(slug, game):
     # tables: what it finds, it uses
     wild = find_wild(r)
     rows = {}
-    # indoors: map type 8; Brisk and Crestfall don't keep map types (every map reads 0), so there it's a primary tileset
-    # no outdoor map uses, in an area that has an outdoor map (a town's houses; Pokémon Tower is all indoor and keeps them)
+    # a room: map type 8 (Brisk and Crestfall don't keep map types, every map reads 0: there a primary tileset no outdoor
+    # map uses), in an area that has an outdoor map. A town's houses are rooms; Pokémon Tower, Power Plant and the Tanoby
+    # chambers are all indoor and keep their tables
     outdoor = {m["ts"][0] for m in maps.values() if m["conns"]}
-    out_areas = {place[maps[c]["mapsec"]] for c in reach if maps[c]["ts"][0] in outdoor}
     typed = sum(m["type"] == 8 for m in maps.values()) >= 10
-    indoor = lambda nm, m: m["type"] == 8 if typed else m["ts"][0] not in outdoor and nm in out_areas
+    inside = (lambda m: m["type"] == 8) if typed else (lambda m: m["ts"][0] not in outdoor)
+    out_areas = {place[maps[c]["mapsec"]] for c in reach if not inside(maps[c])}
+    indoor = lambda nm, m: inside(m) and nm in out_areas
     for c in reach:
         nm, m = place[maps[c]["mapsec"]], maps[c]
         if wild is not None and c in wild or wild is None and nm in areas and not indoor(nm, m):
             rows[c] = [{"m": "Walk", "sub": ""}]
+    # an all-indoor area with only water tables (S.S. Anne): the water is by its biggest map (the deck), not in the cabins
+    water = {a["name"] for a in DATA if a["rows"] and all(x["m"] in ("Surf", "Fish", "Static") for x in a["rows"])}
+    for nm in water - out_areas:
+        mine = [c for c in rows if place[maps[c]["mapsec"]] == nm]
+        for c in mine:
+            if c != max(mine, key=lambda c: maps[c]["w"] * maps[c]["h"]):
+                del rows[c]
     if game.get("trainers"):
         r.layout = game["trainers"]
         t = expansion_trainers(r, r.layout)
