@@ -30,7 +30,13 @@ ROMS = os.path.join(ROOT, "data-src", "roms", "romdocs")
 OUT = os.path.join(ROOT, "data-src", "romatlas")
 BLOCK, STEP = 32, 16
 GAMES = {
-    "silver-mirror": {"rom": "silvermirror.gbc", "engine": "crystal"},
+    # areas: the guide's areas no map is named for, on the maps whose own grass tables are theirs (R.alias_areas()):
+    # Dark Cave's Violet entrance (doors to Routes 31 and 46), the Mansion's three floors that share the 1F-3F table
+    # (26.103 by Cinnabar's door; 26.106 is B1F, with Ditto and Magmar), Mt. Mortar's 20x18 outside cave (no Slugma)
+    # and the contest's copy of the National Park (pokecrystal's NATIONAL_PARK_BUG_CONTEST, no wild table of its own)
+    "silver-mirror": {"rom": "silvermirror.gbc", "engine": "crystal",
+                      "areas": {"Dark Cave (Route 31+46)": ["26.60"], "Mount Mortar Outside": ["26.46"], "Bug Catching Contest": ["26.8"],
+                                "Pokémon Mansion": {"26.103": "", "26.104": "1F, 2F, 3F", "26.105": "1F, 2F, 3F"}}},
     # src: the hack's own source, for its charmap and script commands (git clone --depth 1 --filter=blob:none --sparse
     # https://github.com/dwg-and-dogs/PLC_Polished data-src/crystal-inheritance, then sparse-checkout set --no-cone
     # '/constants/*' '/macros/*' '/charmap.asm'): it's on an older Polished Crystal than data-src/polishedcrystal
@@ -866,8 +872,11 @@ def read(slug, game):
         for p in pins:
             pin_count[p[0]] = pin_count.get(p[0], 0) + 1
         e = {"id": ids[c], "key": f"{c[0]}.{c[1]}", "name": names[c], "w": m["w"] * BLOCK, "h": m["h"] * BLOCK, "crop": [0, 0],
-             "part": 0, "links": [[d, title(t), [ids[t]]] for d, t, _ in m["conns"] if t in ids], "wl": 1 if names[c] in areas and (c in wild or m["env"] not in (3, 6)) else 0,  # not its houses and gates (INDOOR, GATE)
+             "part": 0, "links": [[d, title(t), [ids[t]]] for d, t, _ in m["conns"] if t in ids], "wl": 1 if names[c] in areas and (c in wild or outdoor(c) or game["engine"] != "crystal" and m["env"] not in (3, 6)) else 0,
              "pins": pins, "im": ids[c]}
+        # wl: indoors only with grass or water tables of its own in Crystal's engine (Olivine's lighthouse, Ruins of Alph's
+        # puzzle rooms: none; Silver Mirror's rooms checked one by one). Not its houses and gates (INDOOR, GATE) in Polished
+        # Crystal's, whose rooms can hold tables kept outside those records (Crystal Inheritance's Ancestral Glacier B2F Rock Smash)
         if room.get(c):
             e["roomLabel"] = room[c]
         if c in subs and e["wl"]:
@@ -928,6 +937,7 @@ def read(slug, game):
           f"{', '.join(sorted({e['region'] for e in out_maps if 'region' in e}))}), pins {pin_count}, {len(trainers)} trainers, "
           f"{sum(len(i) * 3 // 4 for i in imgs) / 1e6:.1f} MB of pictures; areas with maps: {len(have & set(areas))} of {len(areas)}, "
           f"missing {sorted(set(areas) - have)}")
+    R.alias_areas(out_maps, game.get("areas"))
     return {"maps": out_maps, "trainers": trainers, "portraits": [], "other": [e["id"] for e in out_maps if e["id"] not in reached]}, imgs
 
 

@@ -41,6 +41,11 @@ GUIDE = {
     "silver-mirror": {"modes": {"title": "Encounter mode", "swap": {"DATA": "DATA_G"}, "versions": [
         ["", "Classic", "Wild encounters as Classic mode has them"],
         ["g", "Alternate Gen 2", "Wild encounters as Alternate Gen 2 mode has them"]]}},
+    # the page flags its gyms and Oak's lab for their town's Surf and fishing tables: no Gen 3 gym has a wild header
+    # (pret's FireRed has none) and the guide lists none (a hack that adds one names it, Phoenix Red's Cerulean City Gym)
+    "aesthetic-red": {"no_wild": ["10-16", "7-5", "12-0", "11-3", "9-6", "5-1", "4-3"]},
+    # the contest is held in the National Park, which has no map of its own for it here: the park shows both
+    "mystic-crystal": {"areas": {"National Park": ["3-15"], "Bug Catching Contest": ["3-15"]}},
 }
 DEFAULT = {"filters": ["method", "time", "type", "ev"]}  # the filters ROMDocs' guides have; time only with times of day
 TYPE_ORDER = ["normal", "fire", "water", "grass", "electric", "ice", "fighting", "poison", "ground", "flying", "psychic",
@@ -149,6 +154,17 @@ def script_json(html, tag_id):
     return json.loads(m.group(1)) if m else None
 
 
+def alias_areas(maps, table):
+    """A guide's areas that no map is named for, put on the maps that have their tables, as found in the game's own
+    data: {area: [map key, ...]} (the area's whole table) or {area: {map key: one of its subs}} ("1F"). Such a map
+    shows those areas' tables instead of the area it's named for (list that one too to keep it)."""
+    for name, where in (table or {}).items():
+        for k in where:
+            hit = [m for m in maps if m.get("key") == k]
+            assert len(hit) == 1, f"{name}: {len(hit)} maps with key {k}"
+            hit[0].setdefault("areas", []).append([name, where[k] if isinstance(where, dict) else ""])
+
+
 def import_atlas(html, dest, DATA, ITEMS, const=None):
     """The guide's Atlas: its maps and pins as the page shows them, with each map's wild tables and items worked out
     here the way the page works them out (wildFor, itemPins, renderItems in its script), so the app only draws."""
@@ -171,31 +187,40 @@ def import_atlas(html, dest, DATA, ITEMS, const=None):
                       if m.group(0).upper() in tm_names else m.group(0), str(text), flags=re.I)
 
     maps = ad["maps"]
+    guide = GUIDE.get(os.path.basename(dest), {})
+    alias_areas(maps, guide.get("areas"))
     out = []
     for m in maps:
         # wild tables (wildFor)
-        wild = []
+        wild, picked = [], []
         area = next((a for a in DATA if a["name"] == m["name"]), None)
-        if area and m.get("wl"):
-            used = {sub for x in maps if x["name"] == m["name"] for sub in x.get("ws") or []}
+        if m.get("areas"):  # alias_areas(): the areas this map shows, instead of the one it's named for
+            for name, only in m["areas"]:
+                for r in next(a for a in DATA if a["name"] == name)["rows"]:
+                    if not only or r.get("sub") == only:
+                        tag = " · ".join(x for x in (name if name != m["name"] else "", "" if only else r.get("sub", "")) if x)
+                        picked.append((r, tag + " · " if tag else ""))
+        elif area and m.get("wl") and m.get("key") not in guide.get("no_wild", []):
+            used = {sub for x in maps if x["name"] == m["name"] and not x.get("areas") for sub in x.get("ws") or []}
             mine = set(m.get("ws") or [])
             for r in area["rows"]:
                 if r.get("sub") in used and r.get("sub") not in mine:
                     continue
                 sub = "" if r.get("sub") in used else r.get("sub", "")
-                tag = sub + " · " if sub else ""
-                variants = [(" · " + " / ".join(parts), d) for parts, d in r["g"]] if "g" in r else [("", r.get("d"))]
-                for when, d in variants:
-                    if not d:
-                        continue
-                    rows = lambda xs: [[e[0], e[1], str(e[2]).lstrip("L").replace("-", "–")] for e in xs]
-                    if r["m"] in WALK_WORDS:
-                        wild.append([tag + WALK_WORDS[r["m"]] + when, rows(d)])
-                    elif r["m"] == "Fish" and isinstance(d, dict):
-                        for rod, rr in d["fish"]:
-                            wild.append([tag + RODS.get(rod, rod) + when, rows(rr)])
-                    elif r["m"] != "Static" and isinstance(d, list) and d and isinstance(d[0][1], (int, float)):
-                        wild.append([tag + r["m"] + when, rows(d)])
+                picked.append((r, sub + " · " if sub else ""))
+        for r, tag in picked:
+            variants = [(" · " + " / ".join(parts), d) for parts, d in r["g"]] if "g" in r else [("", r.get("d"))]
+            for when, d in variants:
+                if not d:
+                    continue
+                rows = lambda xs: [[e[0], e[1], str(e[2]).lstrip("L").replace("-", "–")] for e in xs]
+                if r["m"] in WALK_WORDS:
+                    wild.append([tag + WALK_WORDS[r["m"]] + when, rows(d)])
+                elif r["m"] == "Fish" and isinstance(d, dict):
+                    for rod, rr in d["fish"]:
+                        wild.append([tag + RODS.get(rod, rod) + when, rows(rr)])
+                elif r["m"] != "Static" and isinstance(d, list) and d and isinstance(d[0][1], (int, float)):
+                    wild.append([tag + r["m"] + when, rows(d)])
         # pins, with items at one spot grouped (itemPins)
         pins, spot = [], {}
         for pin in m["pins"]:
@@ -246,7 +271,7 @@ def import_atlas(html, dest, DATA, ITEMS, const=None):
                 items.append([it["n"], ATLAS_HOW.get(kd, kd) + " · " + (note + " · no fixed spot" if note else "No fixed spot"), k, -1])
         for p in pins:
             p.pop("keys", None)
-        keep = {k: m[k] for k in ("id", "name", "w", "h", "links", "part", "im", "world", "region", "roomLabel", "scene", "floorPos", "annex") if k in m}
+        keep = {k: m[k] for k in ("id", "name", "w", "h", "links", "part", "im", "world", "region", "roomLabel", "scene", "floorPos", "annex", "areas") if k in m}
         keep.update({"wild": wild, "pins": pins, "items": items, "inWild": area is not None})
         out.append(keep)
     json.dump({"maps": out, "trainers": ad.get("trainers") or [], "other": ad.get("other") or [],

@@ -40,28 +40,47 @@ OUT = os.path.join(ROOT, "data-src", "romatlas")
 # (Sawyer a Hiker, Calvin a Youngster, Roxanne, Wally, Brendan). Brisk Emerald and Crestfall have none: their trainers
 # number pictures as current pokeemerald-expansion does (Hiker 11 or 17, Roxanne 40 after it), but their one table of
 # 20-byte picture records (0x8324E4, 0xAFF2B4) is in another order, so they'd show the wrong faces.
+# areas: the guide's areas no map is named for, on the maps the hack's wild headers give their tables to
+# (R.alias_areas()), each found by the area's species and levels in a header's tables: the header names the map.
+# labels: room labels where pret's are wrong for the hack (Phoenix Red's Pokémon Tower: its crypt sits in FireRed's 3F
+# map, 1.90, whose header has the crypt's Gastly, Haunter and Gengar; each floor above holds the next floor's table)
 GAMES = {
-    "bills-secret-garden-dx": {"rom": "bills.gba"},
+    "bills-secret-garden-dx": {"rom": "bills.gba", "areas": {"Amarillo Grove": ["3.69"], "Five Island Meadow": ["3.56"],
+                                                         "Bill's Garden": {"30.2": "Front", "30.3": "Back"}}},
     "brisk-emerald": {"rom": "brisk.gba", "format": (512, 512, 6, 24, 0x3FF), "rename": {"Other": "Orange Islands"},
                       "trainers": {"anchor": "CALVIN", "stride": 52, "party": -25, "size": (-3, 5), "class": -5, "pic": -1,
                                    "mon": (36, 20, 26)}},  # 3-layer metatiles (its attributes come first)
     "ceruleum": {"rom": "ceruleum.gba", "regions": [(0x100, "Ceruleum")],  # one new region, on Hoenn's and Kanto's sections
                  "trainers": {"anchor": "CALVIN", "stride": 48, "party": -15, "size": 13, "class": -3, "pic": -1, "mon": (36, 20, 26)},
-                 "portraits": {"pics": 0x6796B4, "pals": 0x6796BC, "stride": 32}},
+                 "portraits": {"pics": 0x6796B4, "pals": 0x6796BC, "stride": 32},
+                 "areas": {"Altering Cave": ["24.106"], "Blackstone Rd. West": ["0.121"], "Blackstone Rd. East": ["0.123"]}},
     "classic": {"rom": "classic.gba"},
     "crestfall": {"rom": "crestfall.gba", "regions": [(0x100, "Crestfall")],  # one new region, on Hoenn's and Kanto's sections
                   "trainers": {"anchor": "Calvin", "stride": 52, "party": -24, "size": (-2, 3), "class": -4, "pic": -1,
-                               "mon": (36, 20, 26)}},
-    "elysium": {"parts": [{"rom": "elysiumA.gba", "regions": [(0x100, "Part A")]},  # two ROMs, one guide: one Atlas
-                          {"rom": "elysiumB.gba", "regions": [(0x100, "Part B")], "prefer": "Part B"}]},
+                               "mon": (36, 20, 26)},
+                  "areas": {"Delmark City West": ["0.72"], "Delmark City East": ["0.76"], "Delmark City South": ["0.77"],
+                            "Wallar Bell Tower": ["24.119", "24.120", "24.121", "24.122"],
+                            "Grant Cave": {"24.124": "1F & B1F", "24.126": "1F & B1F", "24.125": "2F"}}},
+    "elysium": {"parts": [{"rom": "elysiumA.gba", "regions": [(0x100, "Part A")],  # two ROMs, one guide: one Atlas
+                           "areas": {"Amira Seas (near Fytopia Isle)": ["8.10"], "Amira Volcano (part 2)": ["1.72"],
+                                     "Amira Volcano (part 3)": ["1.74"]}},
+                          {"rom": "elysiumB.gba", "regions": [(0x100, "Part B")], "prefer": "Part B",
+                           "areas": {"Mt. Aterra (near Central Elysium)": ["1.44"], "Shady Sea (near Aterra Feet)": ["20.4"],
+                                     "Mt. Aterra (near Aterra Caves)": {"3.67": "Mt Aterra", "10.22": "Floor 1"}}}]},
     "emerald-adventure": {"rom": "emadv.gba", "trainers": {"anchor": "CALVIN", "stride": 36, "party": -15, "size": 13, "class": -3,
                                                           "pic": -1, "mon": (32, 20, 26)},
-                          "portraits": {"pics": 0x3CFEC8, "pals": 0x3CFED0, "stride": 32}},
-    "phoenix-red": {"rom": "phoenix.gba"},
+                          "portraits": {"pics": 0x3CFEC8, "pals": 0x3CFED0, "stride": 32},
+                          "areas": {"Verdan Tind Passage": ["24.109"], "Frigid Cave": {"24.110": "1F", "24.113": "2F"},
+                                    "Overlook Path": ["24.112"], "Secret Shore": ["24.117"]}},
+    "phoenix-red": {"rom": "phoenix.gba", "labels": {"1.90": "B1F (Crypt)", "1.91": "3F", "1.92": "4F", "1.93": "5F", "1.94": "6F"},
+                    "areas": {"Cerulean City Gym": ["7.5"],  # its pool's fishing table
+                              "Seven Island Chambers": ["2.28", "2.29", "2.30", "2.31", "2.32", "2.33"]}},
     "riverteal": {"rom": "riverteal.gba", "rename": {"Hoenn": "RiverTeal"}},
     "rowe": {"rom": "rowe.gba", "trainers": {"anchor": "Calvin", "stride": 64, "party": -28, "size": -8, "class": -3, "pic": -1,
-                                             "mon": None},
-             "portraits": {"pics": 0x3DF584, "pals": 0x3DFA14, "stride": 8}},  # no teams: R.O.W.E. scales and swaps them (one has six Ditto)
+                                             "mon": None},  # no teams: R.O.W.E. scales and swaps them (one has six Ditto)
+             "portraits": {"pics": 0x3DF584, "pals": 0x3DFA14, "stride": 8},
+             "areas": {"Route 101 Hole": ["33.12"], "Fiery Path 2": ["1.17"], "Relic Cave": ["33.1"], "Primeval Forest": ["0.85"],
+                       "Dunsparce Tunnel": ["0.80"], "Oldale Town Ruins": {"2.5": "1F", "1.21": "2F"}}},
 }
 FR_REGIONS = [(0x8F, "Kanto"), (0x100, "Sevii")]  # FireRed's map sections: Kanto's, then the Sevii Islands'
 E_REGIONS = [(0x58, "Hoenn"), (0x8F, "Kanto"), (0xC5, "Sevii"), (0xD5, "Hoenn"), (0x100, "Other")]  # FireRed's after Hoenn's, then Emerald's own
@@ -437,6 +456,7 @@ def read(slug, game):
 
     F.PRET = os.path.join(ROOT, "data-src", "pokefirered" if r.game == "fr" else "pokeemerald")
     room = F.room_labels(maps, reach, place, F.pret_labels(maps, place), True, floors=r.game == "fr")
+    room.update({tuple(map(int, k.split("."))): v for k, v in game.get("labels", {}).items()})
 
     # tables: what it finds, it uses
     wild = find_wild(r)
@@ -491,6 +511,7 @@ def read(slug, game):
         mine = [s for s in dict.fromkeys(subs.get(e["name"], [])) if e.get("roomLabel") and F.key_of(s) == F.key_of(e["roomLabel"])]
         if e["wl"] and mine:
             e["ws"] = mine
+    R.alias_areas(ad["maps"], game.get("areas"))
     unnamed = sorted({e["name"] for e in ad["maps"]} - set(areas))
     print(f"  areas with maps: {len({e['name'] for e in ad['maps']} & set(areas))} of {len(areas)}; "
           f"places not among the guide's areas: {len(unnamed)}")
