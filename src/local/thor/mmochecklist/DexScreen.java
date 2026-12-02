@@ -103,7 +103,7 @@ final class DexScreen {
         scopeTitle.setText(title);
         scopeTitle.setVisibility(View.VISIBLE);
         search.setVisibility(View.GONE);
-        for (View v : new View[]{listBtn, carouselBtn, grid, carouselCol}) v.setVisibility(View.GONE);
+        for (View v : new View[]{listBtn, carouselBtn, grid, carouselCol, sortBtn, sortDir}) if (v != null) v.setVisibility(View.GONE); // sorts: a guide's
         empty.setText(locKey == null ? "No wild Pokémon are listed for this place." : "No Pokémon here match your filters.");
         refresh();
     }
@@ -507,7 +507,9 @@ final class DexScreen {
             left.addView(catchRates(m));
             right.addView(halfTitle("LOCATIONS"));
             right.addView(guide != null ? guide.places(m) : locations(m), new LinearLayout.LayoutParams(MATCH, 0, 1));
-            both.addView(left, new LinearLayout.LayoutParams(0, MATCH, 2));
+            android.widget.ScrollView leftScroll = new android.widget.ScrollView(a); // a guide's extra balls run past the bottom
+            leftScroll.addView(left);
+            both.addView(leftScroll, new LinearLayout.LayoutParams(0, MATCH, 2));
             both.addView(right, new LinearLayout.LayoutParams(0, MATCH, 3));
             col.addView(both, new LinearLayout.LayoutParams(MATCH, 0, 1));
         } else {
