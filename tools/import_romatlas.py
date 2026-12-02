@@ -44,6 +44,8 @@ OUT = os.path.join(ROOT, "data-src", "romatlas")
 # (R.alias_areas()), each found by the area's species and levels in a header's tables: the header names the map.
 # labels: room labels where pret's are wrong for the hack (Phoenix Red's Pokémon Tower: its crypt sits in FireRed's 3F
 # map, 1.90, whose header has the crypt's Gastly, Haunter and Gengar; each floor above holds the next floor's table)
+# sections: names for map sections the ROM leaves unnamed (Emerald Adventure's Round Island, joined to Hoenn by a
+# connection); seeds: maps to draw that only a script leads into (Phoenix Red's Monean Chamber, from the Tanoby Ruins)
 GAMES = {
     "bills-secret-garden-dx": {"rom": "bills.gba", "areas": {"Amarillo Grove": ["3.69"], "Five Island Meadow": ["3.56"],
                                                          "Bill's Garden": {"30.2": "Front", "30.3": "Back"}}},
@@ -71,10 +73,12 @@ GAMES = {
                                                           "pic": -1, "mon": (32, 20, 26)},
                           "portraits": {"pics": 0x3CFEC8, "pals": 0x3CFED0, "stride": 32},
                           "areas": {"Verdan Tind Passage": ["24.109"], "Frigid Cave": {"24.110": "1F", "24.113": "2F"},
-                                    "Overlook Path": ["24.112"], "Secret Shore": ["24.117"]}},
+                                    "Overlook Path": ["24.112"], "Secret Shore": ["24.117"]},
+                          "sections": {0xDB: "Round Island"}},  # map 24.111, whose wild header has its table
     "phoenix-red": {"rom": "phoenix.gba", "labels": {"1.90": "B1F (Crypt)", "1.91": "3F", "1.92": "4F", "1.93": "5F", "1.94": "6F"},
                     "areas": {"Cerulean City Gym": ["7.5"],  # its pool's fishing table
-                              "Seven Island Chambers": ["2.28", "2.29", "2.30", "2.31", "2.32", "2.33"]}},
+                              "Seven Island Chambers": ["2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33"]},
+                    "seeds": ["2.27"]},
     "riverteal": {"rom": "riverteal.gba", "rename": {"Hoenn": "RiverTeal"}},
     "rowe": {"rom": "rowe.gba", "trainers": {"anchor": "Calvin", "stride": 64, "party": -28, "size": -8, "class": -3, "pic": -1,
                                              "mon": None},  # no teams: R.O.W.E. scales and swaps them (one has six Ditto)
@@ -429,12 +433,14 @@ def read(slug, game):
         hits.sort(key=lambda a: (a.isupper(), F.key_of(game.get("prefer", "")) not in F.key_of(a),  # "SHOAL CAVE": a second table
                                  F.key_of(region_of(s)) not in F.key_of(a)))
         return hits[0] if hits else n
+    place_raw.update(game.get("sections", {}))
     place = {s: guide_name(s) for s in place_raw}
 
     # reachable(), from every map of the guide's areas; a hack on a new region keeps the original's maps, reached by
     # stray doors and scripts (Crestfall: all of Hoenn), so a place outside the guide's areas is reached only through
     # doors and connections, and an outdoor one only from a map of the guide's (a town with no wild Pokémon)
-    seeds = [c for c, m in maps.items() if place.get(m["mapsec"]) in areas]
+    seeds = [c for c, m in maps.items() if place.get(m["mapsec"]) in areas] \
+        + [tuple(int(x) for x in k.split(".")) for k in game.get("seeds", [])]
     reach, todo = set(seeds), list(seeds)
     while todo:
         c = todo.pop()
