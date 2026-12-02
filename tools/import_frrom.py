@@ -45,6 +45,17 @@ EVOS_EXPANDED = {16: "Level up with high friendship, knowing a Fairy-type move",
                  18: "Lv. {p} with a Dark-type Pokémon in the party", 19: "Lv. {p} (male)", 20: "Lv. {p} (female)",
                  21: "Level up knowing {move}", 22: "Level up with {species} in the party", 23: "Level up in {map}",
                  24: "Use {item} (male)", 25: "Use {item} (female)", 254: "Mega Evolution, holding {item}"}
+# CFRU's (Complete Fire Red Upgrade: Unbound), its include/pokemon.h EvolutionMethods. {u}: the entry's fourth field
+# (a held item, a time range, the map in EVO_MAP); 253 Gigantamax and 254 Mega Evolution make forms
+EVOS_CFRU = {16: "Level up in rain or fog", 17: "Level up knowing a {type}-type move", 18: "Lv. {p} with a {utype}-type Pokémon in the party",
+             19: "Level up in {bankmap}", 20: "Lv. {p} (male)", 21: "Lv. {p} (female)", 22: "Lv. {p} at night", 23: "Lv. {p} during the day",
+             24: "Level up holding {item} at night", 25: "Level up holding {item} during the day", 26: "Level up knowing {move}",
+             27: "Level up with {species} in the party", 28: "Lv. {p} between {hours}", 29: "Level up after a story event",
+             30: "Land 3 critical hits in one battle", 31: "Lv. {p} with a high-key nature", 32: "Lv. {p} with a low-key nature",
+             33: "Take 49 or more damage in one battle without fainting, then walk to a special place",
+             34: "Use {item} on a special tile", 35: "Lv. {p} holding {uitem}", 36: "Use {item} while it holds {uitem}",
+             37: "Level up knowing {move} (male)", 38: "Level up knowing {move} (female)", 39: "Use {item} at night",
+             253: "Gigantamax", 254: "Mega Evolution, holding {item}"}
 HACKS = {
     "ashgray": {"slug": "ash-gray", "name": "Ash Gray", "sha1": "1ee1557db1e4c2e0e94c6306efcc40506bc40cc9",
                 "credit": "Pokédex, encounters, items, maps and sprites read from the Ash Gray ROM (by metapod23), "
@@ -90,6 +101,14 @@ HACKS = {
                       "date": "2017-05-11", "rev": 0, "connected_first": True, "kanto": "Zhery",  # the English patch's upload
                       # Lauren's map sections: its 500 routes, towns and road (gRegionMapEntries); the rest are Zhery's
                       "regions": [("Lauren", [(0x1B, 0x1C), (0x29, 0x37), (0x3D, 0x3F), (0x42, 0x43), (0x50, 0x51)])]},
+    "unbound": {"slug": "unbound", "name": "Unbound", "sha1": "b4776b82a4c7915d0fadeaa27e013523f99dfd94",
+                "credit": "Pokédex, encounters, items, maps and sprites read from the Unbound ROM (by Skeli Games), "
+                          "using the pret FireRed decompilation and CFRU's source for its formats.",
+                "date": "2023-03-30", "rev": 0, "connected_first": True, "kanto": "Borrius", "sevii": "Borrius",
+                "evos": EVOS_CFRU, "tutors": False,  # its tutor table runs into the TM list in a format not worked out
+                # its map table, each group's address XORed with a key: what its Overworld_GetMapHeaderByGroupAndId
+                # (replaced: ldr r2, =0x09ED15D5; bx r2) reads, ldr r3, =0x08B70498 ... ldr r3, =0x00B749DE; eors
+                "map_groups": (0xB70498, 0xB749DE)},  # the ROM file's date: the ROM shows no version
     "firered": {"sha1": "dd5945db9b930750cb39d00c84da8571feebf417"},  # vanilla FireRed (USA 1.1): the check only
 }
 # Where the game's code holds each table's address: literal pool offsets in FireRed (USA) 1.0, 1.1 (and the function
@@ -215,6 +234,7 @@ class Rom:
     # grid's metatile bits: FireRed's; Emerald and its hacks differ (tools/import_romatlas.py)
     NMETA, NTILE, NPAL, MTSIZE, IDMASK = 640, 640, 7, 16, 0x3FF
     new_battle = False  # pokeemerald-expansion's trainerbattle (tools/import_romatlas.py)
+    group_xor = 0  # a hack that stores its map groups' addresses XORed with a key (HACKS "map_groups")
 
     game = "fr"
 
@@ -266,6 +286,9 @@ class Rom:
         if self.d[ts] and self.d[tiles] != 0x10:
             print(f"  tileset {ts + 0x08000000:#x} says compressed but its tiles aren't LZ77: drawn as stored")
         return self.lz77(tiles) if self.d[ts] and self.d[tiles] == 0x10 else self.d[tiles:tiles + 32 * 1024]
+
+    def ok(self, o, n=4):
+        return 0 <= o <= len(self.d) - n
 
     def u8(self, o):
         return self.d[o]
@@ -502,9 +525,11 @@ def script_facts(r, start):
 def read_maps(r):
     """{(group, num): map} for every map header the game's map table lists."""
     mg, maps = r.at["map_groups"], {}
-    groups = []
-    while r.ptr(mg + 4 * len(groups)) is not None:
-        groups.append(r.ptr(mg + 4 * len(groups)))
+    groups, x = [], r.group_xor
+    group = lambda i: r.ptr(mg + 4 * i) if not x else (r.u32(mg + 4 * i) ^ x) - 0x08000000 \
+        if 0x08000000 <= r.u32(mg + 4 * i) ^ x < 0x08000000 + len(r.d) else None
+    while group(len(groups)) is not None:
+        groups.append(group(len(groups)))
     starts = set(groups) | {mg}
     for g, base in enumerate(groups):
         n = 0
@@ -650,10 +675,13 @@ def map_facts(r, maps, reach):
     for c in sorted(reach):
         m, f = maps[c], []
         sources = [(o["x"], o["y"], o["script"], o) for o in m["objects"]] + [(e["x"], e["y"], e["script"], None) for e in m["coords"]] \
-            + [(b["x"], b["y"], b["script"], None) for b in m["bgs"] if b["kind"] < 5] + [(None, None, s, None) for s in map_scripts(r, m)]
+            + [(b["x"], b["y"], b["script"], "bg") for b in m["bgs"] if b["kind"] < 5] + [(None, None, s, None) for s in map_scripts(r, m)]
         done = set()
         for x, y, s, obj in sources:
-            if s in done and obj is None:  # one script on a row of step triggers (Route 1's Spearow flock): once
+            if s in done and obj in (None, "bg"):  # one script on a row of step triggers (Route 1's Spearow flock): once
+                continue
+            if obj == "bg" and len({i for i, _, _ in script_facts(r, s)[0]}) > 3:  # a sign or bin handing out one of
+                # several: a draw (Unbound's bins: six berries or Leftovers)
                 continue
             done.add(s)
             items, mons, marts, trainers, _ = script_facts(r, s)
@@ -682,7 +710,7 @@ def map_facts(r, maps, reach):
 # ---------- the guide ----------
 
 def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connected_first=False, ferry=False, kanto="Kanto", evos=None,
-          regions=None):
+          regions=None, tutors=True):
     """Every constant import_guide reads, as a dict. Without atlas / sprites, the quick read the vanilla check uses.
     sevii: what the hack calls the region of the map sections after Kanto's; names: {dex number: name} for a hack's
     own forms that share a species' name, named by hand."""
@@ -698,7 +726,9 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
 
     # ---------- moves ----------
     mv, MV = r.at["moves"], {}
-    NUM_MOVES, NUM_ABILITIES = count_names(r, r.at["move_names"], 13), count_names(r, r.at["ability_names"], 13)
+    # ability names of 13 bytes, or 17 (CFRU: Unbound): the size whose table holds names past the first few
+    absize = max((13, 17), key=lambda z: count_names(r, r.at["ability_names"], z))
+    NUM_MOVES, NUM_ABILITIES = count_names(r, r.at["move_names"], 13), count_names(r, r.at["ability_names"], absize)
     print(f"  {NUM_MOVES - 1} moves, {NUM_ABILITIES - 1} abilities")
     cats = {r.d[mv + 12 * i + 10] for i in range(1, NUM_MOVES)}
     split = cats <= {0, 1, 2} and len(cats) > 1  # a physical/special split patch: the spare byte holds each move's kind
@@ -714,23 +744,32 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
                        "p": "—" if power <= 1 else str(power), "a": "—" if r.d[o + 3] == 0 else str(r.d[o + 3]),
                        "pp": r.d[o + 4], "d": r.text(r.ptr(r.at["move_descs"] + 4 * (i - 1))),
                        "x": f"{chance}% chance of the extra effect." if chance and chance < 100 else ""}
-    tm_moves = [r.u16(r.at["tm_moves"] + 2 * i) for i in range(NUM_TMHM)]
+    # FireRed's 50 TMs and 8 HMs (8 bytes of flags a species), or an engine's more (Unbound: 120 TMs, 16 bytes):
+    # the TMs end where HM01, Cut, is
+    ntm = next((i for i in range(50, 256) if r.u16(r.at["tm_moves"] + 2 * i) == 15), 50)
+    ntmhm, tmsize = ntm + 8, 8 if ntm + 8 <= 64 else 16
+    tm_moves = [r.u16(r.at["tm_moves"] + 2 * i) for i in range(ntmhm)]
     # move tutors: FireRed's 15 (2 bytes of flags a species), Emerald's 30 (4 bytes), none in Ruby
-    ntutor, tsize = {"fr": (NUM_TUTOR, 2), "e": (30, 4), "r": (0, 0)}[r.game]
+    ntutor, tsize = {"fr": (NUM_TUTOR, 2), "e": (30, 4), "r": (0, 0)}[r.game] if tutors else (0, 0)
     tutor_moves = [r.u16(r.at["tutor_moves"] + 2 * i) for i in range(ntutor)]
 
     # ---------- items ----------
     it0 = r.at["items"]
-    item_name = {i: r.name(it0 + 44 * i, 14) for i in range(1, max(375, count_names(r, it0, 14, 44)))}  # FireRed's 375, or a hack's more
+    # FireRed's 375 items, or a hack's more: to the last name before 16 empty slots in a row (Unbound's have gaps)
+    nitems, gap = 375, 0
+    while gap < 16 and nitems < 4096:
+        gap = 0 if count_names(r, it0 + 44 * nitems, 14) else gap + 1
+        nitems += 1
+    item_name = {i: r.name(it0 + 44 * i, 14) for i in range(1, nitems - gap)}
     ITEMS, ITIMG, ikey, icon_of = [], [], {}, {}
     for i, n in item_name.items():
         o = it0 + 44 * i
-        if n in ("????????", "") or r.u16(o + 14) != i:
+        if n in ("????????", "") or r.u16(o + 14) != i and len(item_name) < 375:  # (an expanded table's own ids: Unbound's)
             continue
         tm = re.fullmatch(r"(TM|HM)(\d+)", n)
         mv_key = None
         if tm:
-            mv_key = f"m{tm_moves[int(tm.group(2)) - 1 + (50 if tm.group(1) == 'HM' else 0)]}"
+            mv_key = f"m{tm_moves[int(tm.group(2)) - 1 + (ntm if tm.group(1) == 'HM' else 0)]}"
             n = f"{n} {MV[mv_key]['n']}"
         it = {"k": key_of(n.split()[0] if tm else n), "n": n, "c": max(r.d[o + 0x1A] - 1, 0), "d": r.text(r.ptr(o + 0x14)) if r.ptr(o + 0x14) else "", "loc": []}
         if any(x["k"] == it["k"] for x in ITEMS):
@@ -744,14 +783,14 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
             if ic is not None and pal is not None and r.d[ic] == 0x10:
                 if (ic, pal) not in icon_of:
                     icon_of[(ic, pal)] = len(ITIMG)
-                    ITIMG.append(base64.b64encode(png(24, 24, tiled(r.lz77(ic), 3, 3), r.colors(pal, compressed=True))).decode())
+                    ITIMG.append(base64.b64encode(png(24, 24, tiled(r.lz77(ic), 3, 3), r.colors(pal, compressed=r.d[pal] == 0x10))).decode())
                 it["im"] = icon_of[(ic, pal)]
         ITEMS.append(it)
         ikey[i] = it
 
     # ---------- Pokédex ----------
     si, dexnum = r.at["species_info"], r.at["dex_num"]
-    ab_name = [r.name(r.at["ability_names"] + 13 * i, 13) for i in range(NUM_ABILITIES)]
+    ab_name = [r.name(r.at["ability_names"] + absize * i, absize) for i in range(NUM_ABILITIES)]
     ab_desc = [r.text(r.ptr(r.at["ability_descs"] + 4 * i)) for i in range(NUM_ABILITIES)]
     egg_moves, p = {}, r.at["egg_moves"]
     while r.u16(p) != 0xFFFF:
@@ -782,9 +821,10 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     # evolving into Ivysaur at Lv. 16
     evo = r.at["evolutions"]
     stride = next((s for s in (40, 128) if (r.u16(evo + s), r.u16(evo + s + 2), r.u16(evo + s + 4)) == (4, 16, 2)), 40)
-    megas = {r.u16(o + 4): item_name.get(r.u16(o + 2), "") for sp, _, _ in species for o in range(evo + stride * sp, evo + stride * sp + stride, 8)
-             if r.u16(o) == 254 and 254 in evos and r.u16(o + 4) > sp}  # EVO_MEGA: the Mega form's slot (after its
-    # species; the form's own entry back to it is the battle's revert), its Mega Stone
+    megas = {r.u16(o + 4): ("Mega" if r.u16(o) == 254 else "Gigantamax", item_name.get(r.u16(o + 2), "") if r.u16(o) == 254 else "")
+             for sp, _, _ in species for o in range(evo + stride * sp, evo + stride * sp + stride, 8)
+             if r.u16(o) in (253, 254) and r.u16(o) in evos and r.u16(o + 4) > sp}  # EVO_MEGA, EVO_GIGANTAMAX: the form's
+    # slot (after its species; the form's own entry back to it is the battle's revert), its Mega Stone
     first, used = {}, set()
     # the header's dex count (FireRed's 386), or as many entries as have a category name: an expanded Pokédex that
     # kept the header (Gaia's 721, Unbound's 800 and more)
@@ -796,13 +836,15 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
         types, orig = "/".join(type_of(x).title() for x in dict.fromkeys(b[6:8])), n
         if no in names:
             n = names[no]
-        elif sp in megas:  # "Mega Charizard X", by its stone
-            n = f"Mega {n}" + (megas[sp][-2:] if re.search(r" [XY]$", megas[sp]) else "")
+        elif sp in megas:  # "Mega Charizard X", by its stone; "Gigantamax Charizard"
+            n = f"{megas[sp][0]} {n}" + (megas[sp][1][-2:] if re.search(r" [XY]$", megas[sp][1]) else "")
         elif (no, n) in first:  # a form under its species' name and number (Rotom's, Pumpkaboo's sizes): by its types
             n = f"{n} ({types})" if f"{n} ({types})" not in used and types != first[(no, n)] else \
                 next(f"{n} (Form {j})" for j in range(2, 99) if f"{n} (Form {j})" not in used)
         elif count[n] > 1 and d is None and any(x == n and y != no for _, y, x in species):
             n = f"{n} (No. {no})"  # a hack's own species under another's name (Ash Gray's No. 388 Onix)
+        if n in used:  # two forms of one name (Gigantamax Urshifu's two styles)
+            n = next(f"{n} (Form {j})" for j in range(2, 99) if f"{n} (Form {j})" not in used)
         first.setdefault((no, orig), types)
         used.add(n)
         k = key_of(n)
@@ -827,8 +869,8 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
             lv.append([r.u16(p) >> 9, f"m{r.u16(p) & 0x1FF}"])
             p += 2
         e["lv"] = lv
-        bits = int.from_bytes(r.d[r.at["tm_compat"] + 8 * sp:r.at["tm_compat"] + 8 * sp + 8], "little")
-        e["tm"] = [[f"TM{j + 1:02d}" if j < 50 else f"HM{j - 49:02d}", f"m{tm_moves[j]}"] for j in range(NUM_TMHM) if bits >> j & 1]
+        bits = int.from_bytes(r.d[r.at["tm_compat"] + tmsize * sp:r.at["tm_compat"] + tmsize * sp + tmsize], "little")
+        e["tm"] = [[f"TM{j + 1:02d}" if j < ntm else f"HM{j - ntm + 1:02d}", f"m{tm_moves[j]}"] for j in range(ntmhm) if bits >> j & 1]
         tbits = int.from_bytes(r.d[r.at["tutor_compat"] + tsize * sp:r.at["tutor_compat"] + tsize * sp + tsize], "little") if tsize else 0
         e["tu"] = [f"m{tutor_moves[j]}" for j in range(ntutor) if tbits >> j & 1]
         e["eggm"] = egg_moves.get(sp, [])
@@ -865,8 +907,12 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
             if not how or to not in key:
                 continue
             if how in evos:
-                text = evos[how].format(p=prm, item=item_name.get(prm, prm), move=MV.get(f"m{prm}", {}).get("n", prm),
-                                        species=name_of.get(prm, prm), map=mapsec_of(prm) if "{map}" in evos[how] else "")
+                u = r.u16(o + 6)
+                text = evos[how].format(p=prm, u=u, item=item_name.get(prm, prm), uitem=item_name.get(u, u),
+                                        move=MV.get(f"m{prm}", {}).get("n", prm), species=name_of.get(prm, prm),
+                                        type=type_of(prm).title(), utype=type_of(u).title(), hours=f"{u >> 8}:00 and {u & 0xFF}:00",
+                                        map=mapsec_of(prm) if "{map}" in evos[how] else "",
+                                        bankmap=mapsec_of(prm | u << 8) if "{bankmap}" in evos[how] else "")
                 EDGES.append({"a": key[sp], "b": key[to], "t": text, "mg": 0})
                 continue
             text = evo_words.get(how) or {
@@ -880,6 +926,10 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     global PRET
     PRET = os.path.join(ROOT, "data-src", {"fr": "pokefirered", "e": "pokeemerald", "r": "pokeruby"}[r.game])
     maps = read_maps(r)
+    if len(maps) < 20:  # the code site no longer holds the map table: found by its shape instead
+        import import_romatlas
+        r.at["map_groups"] = import_romatlas.find_map_groups(r)
+        maps = read_maps(r)
     if r.game != "fr":  # Emerald's and Ruby's metatile counts and layers (a hack may grow them)
         import import_romatlas
         r.NMETA, r.NTILE, r.NPAL, r.MTSIZE, r.IDMASK = import_romatlas.tileset_format(r, maps)
@@ -1205,8 +1255,11 @@ def main(args):
     if "slug" not in hack:
         check_vanilla(build(r, atlas=False, sprites=False))
         return
+    if "map_groups" in hack:
+        r.at["map_groups"], r.group_xor = hack["map_groups"]
     c = build(r, sevii=hack.get("sevii", "Sevii Islands"), names=hack.get("names"), connected_first=hack.get("connected_first", False),
-              ferry=hack.get("ferry", False), kanto=hack.get("kanto", "Kanto"), evos=hack.get("evos"), regions=hack.get("regions"))
+              ferry=hack.get("ferry", False), kanto=hack.get("kanto", "Kanto"), evos=hack.get("evos"), regions=hack.get("regions"),
+              tutors=hack.get("tutors", True))
     globals()["check_" + args[0]](c)
     vanilla = os.path.join(ROMS, "firered.gba")
     if os.path.isfile(vanilla):  # the same reader on the vanilla ROM must give vanilla values
@@ -1438,6 +1491,18 @@ def check_lightplatinum(c):
     assert {m.get("region") for m in c["ATLASDATA"]["maps"]} >= {"Zhery", "Lauren"}
     assert {"Yellow Town", "Route 401"} <= {a["name"] for a in c["DATA"]}
     print("  Light Platinum checks passed")
+
+
+def check_unbound(c):
+    """Unbound (CFRU): its evolutions, forms and map table read as CFRU's source and its own code have them."""
+    common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    assert len(dx) == len(c["DX"]) and {"mega-charizard-x", "gigantamax-charizard", "sylveon", "toxtricity"} <= set(dx)
+    edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
+    assert edges[("rockruff", "lycanroc")] == "Lv. 25 during the day" and edges[("eevee", "sylveon")] == "Level up knowing a Fairy-type move"
+    assert edges[("sneasel", "weavile")] == "Level up holding Razor Claw at night" and not any("method" in e["t"] for e in c["EDGES"])
+    assert len(dx["bulbasaur"]["tm"]) > 20 and {"Dresco Town", "Route 1"} <= {a["name"] for a in c["DATA"]}
+    print("  Unbound checks passed")
 
 
 def check_vanilla(c):
