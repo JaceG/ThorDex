@@ -2,9 +2,9 @@
 
 **Guides for Pokémon fan games and ROM hacks, made for the AYN Thor's two screens.**
 
-Play your game on one screen and keep its guide on the other: the Pokédex, what you can catch where, where every item
-is, and a map of every area with its doors, items and trainers. ThorDex has guides for 27 fan games and ROM hacks you
-download as you need them, and PokeMMO built in.
+Game Boy, Game Boy Color and GBA games only need one of the Thor's screens. ThorDex fills the other with a full guide
+to the game: the Pokédex, what you can catch where, where every item is, and a map of every area with its doors, items
+and trainers. It has guides for 27 fan games and ROM hacks you download as you need them, and PokeMMO built in.
 
 **[⬇ Download the latest APK](https://github.com/JaceG/ThorDex/releases/latest/download/ThorDex.apk)** ·
 **[🌐 getthordex.com](https://getthordex.com)**
@@ -38,10 +38,15 @@ and its chance in each part of the day where the game has a clock.
 
 ![Info](docs/screenshots-dex/info.jpg)
 
-### Filters and both screens
-Filter the Pokédex and encounters by type, how you meet a Pokémon, time of day and EV yield. On the Thor, **Swap
-screens** trades the game and ThorDex between the screens in one tap; tell it which emulator you play in under
-Options → Swap screens with.
+### Filters
+Filter the Pokédex and encounters by type, how you meet a Pokémon, time of day and EV yield.
+
+### Both screens
+Companion apps usually keep to the small screen and show one thing at a time. ThorDex is laid out for both: open a
+layout and the guide takes the Thor's big screen with two panes side by side (a map beside the Pokémon that live there,
+or the Pokédex list beside an entry) while your game keeps running on the small one. Every guide has the Area and
+Browse layouts; PokeMMO adds Hunt, Story and Compare. **Swap screens** trades the game and ThorDex between the screens
+in one tap; tell it which emulator you play in under Options → Swap screens with.
 
 ## The guides
 
@@ -66,6 +71,20 @@ seasons, and region maps with every route.
 |---|---|
 | ![Story checklist](docs/screenshots/checklist.jpg) | ![Region map](docs/screenshots/show-on-map.jpg) |
 | ![Pokédex list](docs/screenshots/dex-list.jpg) | ![Where a Pokémon lives](docs/screenshots/entry-locations.jpg) |
+
+## How it's different
+
+ThorDex is a guide, not a tracker. It never reads your screen or your game; it tells you what's ahead.
+
+- **[PokeDaisy](https://pokedaisy.com)** is an emulator with a live companion: you play inside it, and it shows your
+  party, bag and battles as they happen. ThorDex runs beside the emulator you already use and shows every route, item,
+  door and trainer before you get there. PokeDaisy shows what's happening; ThorDex shows what's ahead.
+- **[DualScreenDex](https://github.com/enrique-paulino/DualScreenDex)** is a battle helper: it recognizes the Pokémon
+  you're fighting and shows its weaknesses and resistances. ThorDex is for everything around the battles.
+- **No DS games:** ThorDex is built around the screen your game leaves free. Game Boy-era games use one screen; DS games
+  need both, so a guide would always be in the way of half the game.
+
+They do different jobs, and they work well together.
 
 ## Install
 
