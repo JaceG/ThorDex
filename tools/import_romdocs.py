@@ -43,9 +43,9 @@ GUIDE = {
         ["g", "Alternate Gen 2", "Wild encounters as Alternate Gen 2 mode has them"]]}},
     # the page flags its gyms and Oak's lab for their town's Surf and fishing tables: no Gen 3 gym has a wild header
     # (pret's FireRed has none) and the guide lists none (a hack that adds one names it, Phoenix Red's Cerulean City Gym)
-    "aesthetic-red": {"no_wild": ["10-16", "7-5", "12-0", "11-3", "9-6", "5-1", "4-3"]},
+    "aesthetic-red": {"rev": 1, "no_wild": ["10-16", "7-5", "12-0", "11-3", "9-6", "5-1", "4-3"]},
     # the contest is held in the National Park, which has no map of its own for it here: the park shows both
-    "mystic-crystal": {"areas": {"National Park": ["3-15"], "Bug Catching Contest": ["3-15"]}},
+    "mystic-crystal": {"rev": 1, "areas": {"National Park": ["3-15"], "Bug Catching Contest": ["3-15"]}},
 }
 DEFAULT = {"filters": ["method", "time", "type", "ev"]}  # the filters ROMDocs' guides have; time only with times of day
 TYPE_ORDER = ["normal", "fire", "water", "grass", "electric", "ice", "fighting", "poison", "ground", "flying", "psychic",
@@ -476,10 +476,11 @@ def import_guide(slug, names, ver="", page=None):
         updates = json.load(open(os.path.join(SRC, "updates.json")))
         dates = [e["date"] for e in updates.get("entries", []) if slug in e.get("hacks", [])]
     # shortcut: two ROMDocs updates on the same day give the same version; bump FORMAT to force a new one
-    # PACKREV: a guide from elsewhere (import_pc.py) bumps it when its own output changes
+    # PACKREV: a guide from elsewhere (import_pc.py) bumps it when its own output changes; GUIDE "rev": one ROMDocs
+    # guide whose pack changed here (Aesthetic Red: its gyms' tables), so installed copies update
     from_rom = not raw and not script_json(html, "atlasdata") and os.path.isfile(os.path.join(ROMATLAS, slug + ".json"))
     version = int(max(dates, default="2026-01-01").replace("-", "")) * 100 + FORMAT + (const("PACKREV") or 0) \
-        + (ROMATLAS_REV if from_rom else 0)
+        + (ROMATLAS_REV if from_rom else 0) + GUIDE.get(slug, {}).get("rev", 0)
     guide = {**DEFAULT, **GUIDE.get(slug, {})}
     info = const("INFO") or info_doc.build(html, dest)  # Info as data (Gen 3 Evolved) or as a written page (RiverTeal)
     if isinstance(info, list):  # Info as data sections (Lazarus): drawn like a written page
