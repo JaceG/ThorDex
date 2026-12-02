@@ -11,6 +11,8 @@ and trainers. It has guides for 27 fan games and ROM hacks you download as you n
 
 ![The Atlas: Azalea Town's map with its doors and items, and the Pokémon in its trees](docs/screenshots-dex/atlas-map.jpg)
 
+**[▶ Watch a ROM hack guide in 43 seconds](https://getthordex.com/media/atlas.mp4)** (Crystal Legacy: Add a guide, the Atlas, a door, a trainer's team, Swap screens)
+
 ## What's in a guide
 
 Each guide shows the tabs its game's data supports.

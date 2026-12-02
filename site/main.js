@@ -31,9 +31,8 @@ if (tabs) {
   tabs.classList.add('ready');
 }
 
-// the tour: the poster and a glass play button until it's asked for, then the browser's own controls
-const player = document.querySelector('.player');
-if (player) {
+// the videos: the poster and a glass play button until it's asked for, then the browser's own controls
+for (const player of document.querySelectorAll('.player')) {
   const video = player.querySelector('video');
   player.querySelector('.play').addEventListener('click', () => {
     player.classList.add('playing');
