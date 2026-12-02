@@ -34,12 +34,16 @@ box.setAttribute('aria-label', 'Enlarged image');
 box.innerHTML = `<button class="lightbox-close" type="button" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button><img alt="">`;
 document.body.append(box);
 const big = box.querySelector('img');
-const zoom = (img) => {
+let byKey = false;
+const zoom = (img, key = false) => {
+  byKey = key;
   big.src = img.currentSrc || img.src;
   big.alt = img.alt;
   box.showModal();
 };
 box.querySelector('.lightbox-close').addEventListener('click', () => box.close());
+// closing hands focus back to the tapped image; only keyboard users need its ring
+box.addEventListener('close', () => { if (!byKey) document.activeElement?.blur(); });
 box.addEventListener('click', (e) => { if (e.target !== big) box.close(); }); // the backdrop and the space around the image
 let downAt = null;
 document.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; }, true);
@@ -57,7 +61,7 @@ for (const img of document.querySelectorAll('.hero-art, .shot')) {
   img.setAttribute('role', 'button');
   img.setAttribute('aria-label', `Enlarge: ${img.alt}`);
   img.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); zoom(img); }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); zoom(img, true); }
   });
 }
 
