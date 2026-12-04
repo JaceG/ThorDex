@@ -74,6 +74,20 @@ ELITEREDUX = {"er": True, "species": 44, "types": (6, 7), "catch": 8, "exp": 10,
 VANILLA = {"vanilla": True, "species": 28, "move": 12, "power": (1, 1), "nlen": 11, "mlen": 13, "alen": 13, "learn": "packed",
            "teach": "bits", "ntm": 50, "evo": (5, 8), "dex": (0x20, 12, 12, 14, 16)}
 
+# Quetzal's: Run and Bun's species records; species names 13 bytes; moves 24 bytes (0 effect, 2 power, 3 type, 4 accuracy,
+# 5 PP, 6 effect chance, 11 split); items 28 bytes (0 id, 4 price (u32), 12 description, 18 its own pocket numbers), their
+# names in a table of their own, 20 bytes each (beside a Spanish one)
+QUETZAL = {**RUNANDBUN, "nlen": 13, "move": 24, "power": (2, 1), "type": 3, "acc": 4, "pp": 5, "chance": 6, "split": 11,
+           "item_rec": 28, "evo": (11, 8),
+           # its own flag bits (by the species carrying them): 4 Mega, 8 Primal, 0x20 Alolan, 0x40 Galarian; no Mega
+           # Evolution in its evolution table (the forms are listed, not linked to their species)
+           "flag_bits": {4: "mega", 8: "primal", 0x20: "alolan", 0x40: "galarian"},
+           "dex": (12, None, 4, 6, 8),  # Pokédex entries 12 bytes: category 0 (pointer), height 4, weight 6, description 8
+           # trainers: 32 bytes, class 0, picture 2, name 3, party size 15, flags 16, party 20 (qz_trainers())
+           "trainer_rec": 32, "smol": True,
+           "region_langs": True}  # region map entries {x, y, w, h, pointer to 4 names: English, Spanish...}  # its Pokémon and trainer pictures smol-compressed (smol())
+QUETZAL.pop("trainers")
+
 PERFECTEMERALD = {**VANILLA, "species": 40, "evo": (8, 8), "dup_wild": True}  # Emerald's species records with 12 bytes more, 8 evolutions a species
 
 HACKS = {
@@ -99,6 +113,10 @@ HACKS = {
                    "credit": "Pokédex, encounters, items, maps and sprites read from the Elite Redux ROM, using the pret "
                              "Emerald decompilation and Elite Redux's own source for its formats.",
                    "date": "2026-12-03", "rev": 0, "region": "Hoenn", "layout": ELITEREDUX},  # the Thor file's date: the ROM shows no version
+    "quetzal": {"slug": "quetzal", "name": "Quetzal", "sha1": "c108cec750a35775084c0806cc704d8abd1994e7",
+                "credit": "Pokédex, encounters, items, maps and sprites read from the Pokémon Quetzal ROM, using the pret "
+                          "Emerald decompilation and pokeemerald-expansion's source for its formats.",
+                "date": "2026-10-12", "rev": 0, "region": "Hoenn", "layout": QUETZAL},  # the Thor file's date: the ROM shows no version
 }
 
 
@@ -120,6 +138,19 @@ class Rom(A.Rom):
             self.ITEM, self.TUTORS, self.DEX = F.Rom.ITEM, None, None
             self.SPECIES_SIZE = self.L["species"]
 
+    def packed(self, o):
+        """Compressed data at o: LZ77, or smol where the layout uses it."""
+        return self.d[o] == 0x10 or bool(self.L.get("smol")) and smol_header(self.d, o) is not None
+
+    def lz77(self, o):
+        return super().lz77(o) if self.d[o] == 0x10 or not self.L.get("smol") else smol(self.d, o)
+
+    def portrait(self, pic):
+        if not self.L.get("smol") or "trainer_pics" not in self.at:
+            return super().portrait(pic)
+        p, pal = self.ptr(self.at["trainer_pics"] + 8 * pic), self.ptr(self.at["trainer_pals"] + 8 * pic)
+        return None if p is None or pal is None or not self.packed(p) else (self.lz77(p), self.colors(pal, compressed=True))
+
     def colors(self, o, n=16, compressed=False):
         """As import_frrom's, a short palette (Elite Redux's Gen 9 species: 13 to 15 colours) padded with black."""
         raw = self.lz77(o) if compressed else self.d[o:o + 2 * n]
@@ -127,6 +158,17 @@ class Rom(A.Rom):
         return [bytes(((v >> s) & 31) * 255 // 31 for s in (0, 5, 10)) for v in struct.unpack_from(f"<{n}H", raw)]
 
     def trainer_info(self, tid):
+        if self.L.get("trainer_rec"):  # Quetzal's 32-byte records
+            o = self.at["trainers"] + 32 * tid
+            n, p = min(self.d[o + 15], 6), self.ptr(o + 20)
+            # its party members: 8 bytes (level 2, species 4), 16 (with moves) or 28 (flag 4: level 8, species 10), and the
+            # flags don't always tell which (a guess): of the readings giving real species at levels 1-100, the one whose
+            # levels are closest together, the flags' first on a tie
+            cands = ([(28, 8, 10)] if self.d[o + 16] & 4 else []) + [(8, 2, 4), (16, 2, 4), (28, 8, 10)]
+            reads = [[(self.u16(p + z * j + sp), self.d[p + z * j + lv]) for j in range(n)] for z, lv, sp in cands] if p else []
+            reads = [m for m in reads if all(0 < s < self.nspecies and 0 < lv <= 100 for s, lv in m)]
+            mons = min(reads, key=lambda m: max(lv for _, lv in m) - min(lv for _, lv in m)) if reads and n else []
+            return self.d[o], self.d[o + 2], self.name(o + 3, 12), mons
         if not self.L.get("er"):
             return super().trainer_info(tid)
         # Elite Redux: (class, picture, name, {difficulty: [(species, level)]}); no levels in its parties: the level cap's
@@ -139,6 +181,83 @@ class Rom(A.Rom):
                 teams[label] = team
         name = self.text(self.ptr(o + 4), 12) if self.ptr(o + 4) is not None else ""
         return self.d[o + 1], self.d[o + 3], name, teams
+
+
+def smol_header(d, o):
+    """smol()'s header at o: (mode, size, symbols, start state, bitstream words, LO bytes), or None."""
+    if o + 8 > len(d):
+        return None
+    w0, w1 = struct.unpack_from("<II", d, o)
+    h = (w0 & 15, (w0 >> 4 & 0x3FFF) * 4, w0 >> 18, w1 & 63, w1 >> 6 & 0x1FFF, w1 >> 19)
+    return h if 1 <= h[0] <= 6 and h[1] and h[2] and h[5] and h[2] <= h[1] else None
+
+
+def smol(d, o):
+    """pokeemerald-expansion's "smol" compression (its src/decompress.c, SmolDecompressData()): an 8-byte header (mode 4
+    bits, image size / 4 14, symbol count 14; tANS start state 6, bitstream words 13, LO byte count 13), then for each
+    tANS-coded part 3 words of 16 packed symbol frequencies, the bitstream (read LSB first, one state across both parts),
+    the parts not coded, and LZ-like instructions (LO bytes: length, offset) over 16-bit symbols. Quetzal's Pokémon
+    pictures. Returns the bytes, or None if o holds no such header."""
+    if smol_header(d, o) is None:
+        return None
+    mode, size, nsym, state, nbits, nlo = smol_header(d, o)
+    lo_coded, sym_coded, delta = mode in (4, 5, 6), mode in (2, 3, 5, 6), mode in (3, 6)
+    data = o + 8
+
+    def table(at):  # tANS decoding table: per state (symbol, bits to read, next state base)
+        ws = struct.unpack_from("<3I", d, at)
+        f = [ws[i] >> 6 * j & 63 for i in range(3) for j in range(5)] + [sum((ws[i] >> 30) << 2 * i for i in range(3))]
+        out = []
+        for s, n in enumerate(f):
+            for x in range(n, 2 * n):
+                k = 0 if x >= 64 else 6 - x.bit_length() + 1
+                out.append((s, k, (x << k) - 64))
+        return out
+    freqs = [data, data + 12] if lo_coded and sym_coded else [data]
+    stream = data + 12 * (lo_coded + sym_coded)
+    bits, pos = int.from_bytes(d[stream:stream + 4 * nbits + 4], "little"), 0
+
+    def nibbles(t, n, acc=False):
+        nonlocal state, pos
+        out, cur = [], 0
+        for _ in range(n):
+            s, k, y = t[state]
+            cur = (cur + s) & 15 if acc else s
+            out.append(cur)
+            state, pos = y + (bits >> pos & ((1 << k) - 1)), pos + k
+        return out
+    rest = stream + 4 * nbits if (lo_coded or sym_coded) else data
+    if lo_coded:
+        nb = nibbles(table(freqs[0]), 2 * nlo)
+        lo = bytes(nb[2 * i] | nb[2 * i + 1] << 4 for i in range(nlo))
+    if sym_coded:
+        nb = nibbles(table(freqs[-1]), 4 * nsym, delta)
+        sym = [nb[4 * i] | nb[4 * i + 1] << 4 | nb[4 * i + 2] << 8 | nb[4 * i + 3] << 12 for i in range(nsym)]
+    else:
+        sym = list(struct.unpack_from(f"<{nsym}H", d, rest))
+        rest += 2 * nsym
+    if not lo_coded:
+        lo = d[rest:rest + nlo]
+    out, i, si = [], 0, 0
+    while i < nlo:
+        if lo[i] & 0x80:
+            length, off = (lo[i] & 0x7F) | lo[i + 1] << 7, lo[i + 2] & 0x7F
+            i, more = i + 3, lo[i + 2] & 0x80
+        else:
+            length, off = lo[i] & 0x7F, lo[i + 1] & 0x7F
+            i, more = i + 2, lo[i + 1] & 0x80
+        if more:
+            off |= lo[i] << 7
+            i += 1
+        if length:
+            out.append(sym[si])
+            si += 1
+            for _ in range(length):
+                out.append(out[-off])
+        else:
+            out += sym[si:si + off]
+            si += off
+    return struct.pack(f"<{len(out)}H", *out)[:size]
 
 
 def aligned(r, pat, align=4):
@@ -179,7 +298,7 @@ def sprite_run(r, o, tag, size=None):
     """How many {LZ77 data, (size,) tag + n} records in a row start at o (8 bytes each; a trainer's picture may be of
     two frames, twice the size)."""
     n = 0
-    while r.ok(o + 8 * n + 8) and r.ptr(o + 8 * n) is not None and r.d[r.ptr(o + 8 * n)] == 0x10 \
+    while r.ok(o + 8 * n + 8) and r.ptr(o + 8 * n) is not None and r.packed(r.ptr(o + 8 * n)) \
             and r.u16(o + 8 * n + 4 + 2 * (size is not None)) == tag + n and (size is None or r.u16(o + 8 * n + 4) in (size, 2 * size)):
         n += 1
     return n
@@ -190,13 +309,16 @@ def find_tables(r):
     at, L = r.at, r.L
     if L.get("er"):
         return find_er_tables(r)
-    at["species_names"] = one("species_names", name_table(r, "Bulbasaur", "Ivysaur", L["nlen"]))
+    names = name_table(r, "Bulbasaur", "Ivysaur", L["nlen"])
+    at["species_names"] = one("species_names", [o for o in names if o == r.ptr(0x144)] if len(names) > 1 else names)  # (Quetzal's two: the header's)
     r.nspecies = F.count_names(r, at["species_names"], L["nlen"])
+    if r.nspecies >= 2048:  # count_names()'s limit: Quetzal's 1529 names, "??????????" and a second copy of them
+        r.nspecies = next(sp for sp in range(1, 2048) if r.text(at["species_names"] + L["nlen"] * sp, L["nlen"]).startswith("?"))
     at["move_names"] = one("move_names", name_table(r, "Pound", "Karate Chop", L["mlen"]))
     r.nmoves = F.count_names(r, at["move_names"], L["mlen"])
     at["ability_names"] = one("ability_names", name_table(r, "Stench", "Drizzle", L["alen"]))
     r.nabilities = F.count_names(r, at["ability_names"], L["alen"]) or 1 + F.count_names(r, at["ability_names"] + L["alen"], L["alen"])  # (entry 0 empty: Perfect Emerald's)
-    at["type_names"] = next(x + 7 for x in name_table(r, "Normal", "Fight", 7) if A.is_text(r, x + 21))  # entry 0 Normal
+    at["type_names"] = next((x + 7 for x in name_table(r, "Normal", "Fight", 7) if A.is_text(r, x + 21)), None)  # entry 0 Normal (none in Quetzal: Gen 3's types and Fairy only)
     # species info: entry 0 empty, Bulbasaur 45/49/49/45/65/65, Grass/Poison (Game Freak's 12, 3)
     S = L["species"]
     at["species_info"] = one("species_info", [o - S for o in aligned(r, bytes.fromhex("2d31312d41410c03")) if not any(r.d[o - S:o])])
@@ -208,7 +330,7 @@ def find_tables(r):
     moves = [o - M - po for o in aligned(r, bytes([40]), 1) if o - M - po >= 0 and (o - M - po) % 4 == 0
              and not any(r.d[o - M - po:o - po]) and all(power(o - po + M * k) == p for k, p in enumerate(pw))]
     hdr = r.ptr(0x1CC)  # else Game Freak's header's gBattleMoves, where Pound (40) and Karate Chop (50) are (Perfect Emerald
-    if not moves and hdr is not None and not any(r.d[hdr:hdr + M]) and [power(hdr + M), power(hdr + 2 * M)] == [40, 50]:  # changed others)
+    if not moves and hdr is not None and [power(hdr + M), power(hdr + 2 * M)] == [40, 50]:  # changed others; Quetzal's entry 0 has flags)
         moves = [hdr]
     at["moves"] = one("moves", moves)
     at["move_descs"] = text_ptr(r, "Pounds the foe with", at["move_names"])
@@ -217,14 +339,18 @@ def find_tables(r):
     except AssertionError:  # its own text for ability 0: the header's gAbilityDescriptionPointers (Perfect Emerald's)
         at["ability_descs"] = r.ptr(0x1C4)
         assert r.text(r.ptr(at["ability_descs"] + 4)).startswith("Helps repel wild"), "no ability descriptions"  # Stench
-    # items: Emerald's 44-byte struct Item (name at 0, its id at 14), found by Master Ball's record, its id telling the table's start
-    for v in ("Master Ball", "MASTER BALL"):
-        for m in re.finditer(re.escape(A.enc(v) + b"\xff"), r.d):
-            if r.u16(m.start() + 14) < 16 and A.is_name(r, m.start() + 44) and A.is_name(r, m.start() - 44):
-                at["items"] = m.start() - 44 * r.u16(m.start() + 14)
-    assert "items" in at, "no item table"
+    if L.get("item_rec"):  # Quetzal's: Game Freak's header's gItems, its names' table by Poké Ball's and Great Ball's (1, 2)
+        at["items"], at["item_names"] = r.ptr(0x1C8), one("item_names", name_table(r, "Poké Ball", "Great Ball", 20))
+        own = lambda i: r.u16(at["items"] + L["item_rec"] * i) == i
+    else:
+        # items: Emerald's 44-byte struct Item (name at 0, its id at 14), found by Master Ball's record, its id telling the table's start
+        for v in ("Master Ball", "MASTER BALL"):
+            for m in re.finditer(re.escape(A.enc(v) + b"\xff"), r.d):
+                if r.u16(m.start() + 14) < 16 and A.is_name(r, m.start() + 44) and A.is_name(r, m.start() - 44):
+                    at["items"] = m.start() - 44 * r.u16(m.start() + 14)
+        assert "items" in at, "no item table"
+        own = lambda i: A.is_name(r, at["items"] + 44 * i) and r.u16(at["items"] + 44 * i + 14) == i
     # past the last item whose id is its index, over gaps of up to 64 (import_frrom.build() reads r.item_count)
-    own = lambda i: A.is_name(r, at["items"] + 44 * i) and r.u16(at["items"] + 44 * i + 14) == i
     r.nitems, i = 1, 1
     while i < r.nitems + 64:
         r.nitems, i = (i + 1, i + 1) if own(i) else (r.nitems, i + 1)
@@ -273,15 +399,19 @@ def find_tables(r):
     assert sum(r.u16(at["dex_num"] + 2 * (sp - 1)) == no for sp, no in known.items()) == len(known), "no national Pokédex numbers"
     # Pokédex entries: entry 1's category "Seed", entry 4's "Lizard"
     dz = L["dex"][0]
-    at["dex_entries"] = one("dex_entries", [m.start() - dz for v in ("Seed", "SEED") for m in re.finditer(re.escape(A.enc(v) + b"\xff"), r.d)
-                                            if r.d[m.start() + 3 * dz:m.start() + 3 * dz + 7] in (A.enc("Lizard") + b"\xff", A.enc("LIZARD") + b"\xff")])
+    if L["dex"][1] is None:  # categories by pointer (Quetzal's)
+        at["dex_entries"] = one("dex_entries", [p - dz for m in re.finditer(re.escape(A.enc("Seed") + b"\xff"), r.d) for p in refs(r, m.start())
+                                                if r.text(r.ptr(p + 3 * dz) or 0, 8) == "Lizard"])
+    else:
+        at["dex_entries"] = one("dex_entries", [m.start() - dz for v in ("Seed", "SEED") for m in re.finditer(re.escape(A.enc(v) + b"\xff"), r.d)
+                                                if r.d[m.start() + 3 * dz:m.start() + 3 * dz + 7] in (A.enc("Lizard") + b"\xff", A.enc("LIZARD") + b"\xff")])
     # sprites: {LZ77 data, 0x800, species} sheets for species 0, 1, 2... (two of them: the front pictures, of two frames
     # (0x1000 bytes), and the back ones), the palettes {LZ77 data, species} and the shiny ones (tags from 500 or 5000)
     sheets = [m.start() for m in re.finditer(rb"...[\x08\x09]\x00\x08\x00\x00...[\x08\x09]\x00\x08\x01\x00", r.d, re.S) if m.start() % 4 == 0]
     # (vanilla Emerald's third, gMonStillFrontPicTable, of one frame, is the one the code points to least)
     mons = [o for o in sheets if sprite_run(r, o, 0, 0x800) >= r.nspecies - 1]
     frames = lambda o: r.u32(r.ptr(o + 8)) >> 8
-    if mons:
+    if mons and not L.get("smol"):
         at["front_pics"] = max(mons, key=lambda o: (frames(o), len(refs(r, o))))
         at["back_pics"] = max((o for o in mons if o != at["front_pics"] and frames(o) == 0x800), key=lambda o: len(refs(r, o)))
         pals = [m.start() for m in re.finditer(rb"...[\x08\x09]\x00\x00..", r.d, re.S) if m.start() % 4 == 0 and r.d[r.ptr(m.start()) or 0] == 0x10]
@@ -289,12 +419,17 @@ def find_tables(r):
         at["shiny_palettes"] = one("shiny_palettes", [o for t in (500, 5000) for o in aligned(r, struct.pack("<H", t))
                                                       if r.ptr(o - 4) is not None and sprite_run(r, o - 4, t) >= r.nspecies - 1])
         at["shiny_palettes"] -= 4
-    else:  # sheets whose tags don't run 0, 1, 2... to the end (Perfect Emerald's): Game Freak's header's four tables
+    else:  # sheets whose tags don't run 0, 1, 2... to the end (Perfect Emerald's), or smol (Quetzal's): Game Freak's header's four tables
         at["front_pics"], at["back_pics"], at["palettes"], at["shiny_palettes"] = (r.ptr(o) for o in (0x128, 0x12C, 0x130, 0x134))
         mons = [at["front_pics"], at["back_pics"]]
-        assert r.u16(at["front_pics"] + 8 + 6) == 1 and r.d[r.ptr(at["palettes"] + 8)] == 0x10, "no battle sprites"
+        assert r.u16(at["front_pics"] + 8 + 6) == 1 and r.d[r.ptr(at["palettes"] + 8)] == 0x10 and r.packed(r.ptr(at["front_pics"] + 8)), "no battle sprites"
     # trainer pictures: a sheet table of fewer pictures with their palettes right after it
     pics = [(sprite_run(r, o, 0, 0x800), o) for o in sheets if o not in mons]
+    if L.get("smol") and pics:  # Quetzal's: the palettes elsewhere, a run of {LZ77 palette, tag} as long as the pictures'
+        k, at["trainer_pics"] = max(pics)
+        pals = [m.start() for m in re.finditer(rb"...[\x08\x09]\x00\x00..", r.d, re.S) if m.start() % 4 == 0 and r.d[r.ptr(m.start()) or 0] == 0x10]
+        at["trainer_pals"] = one("trainer_pals", [o for o in pals if sprite_run(r, o, 0) == k and not sprite_run(r, o - 8, 0)])
+        pics = []
     pics = [(k, o) for k, o in pics if sprite_run(r, o + 8 * k, 0) >= k]
     if pics:
         k, at["trainer_pics"] = max(pics)
@@ -307,6 +442,8 @@ def find_tables(r):
 
 def show(r):
     for k, v in r.at.items() if not r.L.get("vanilla") else ():  # (import_frrom.build() prints them)
+        if v is None:
+            continue
         print(f"  {k:20s} {v + 0x08000000:#09x}" if isinstance(v, int) and k != "trainer_count" else f"  {k:20s} {v if isinstance(v, int) else len(v)}")
     print(f"  {r.nspecies - 1} species, {r.nmoves - 1} moves, {r.nabilities - 1} abilities")
 
@@ -320,9 +457,14 @@ def fixed_accessors(r):
     r.mv_desc = lambda i: r.text(r.ptr(at["move_descs"] + 4 * (i - 1)))
     r.ab_name = lambda i: r.name(at["ability_names"] + L["alen"] * i, L["alen"])
     r.ab_desc = lambda i: r.text(r.ptr(at["ability_descs"] + 4 * i))
-    r.ITEMSZ, r.it_fields = 44, (20, 26)  # its record size; description, pocket
-    r.it_name = lambda i: r.name(at["items"] + 44 * i, 14)
-    r.it_price = lambda i: r.u16(at["items"] + 44 * i + 16)
+    if L.get("item_rec"):  # Quetzal's (QUETZAL)
+        r.ITEMSZ, r.it_fields = L["item_rec"], (12, 18)
+        r.it_name = lambda i: r.name(at["item_names"] + 20 * i, 20)
+        r.it_price = lambda i: min(r.u32(at["items"] + L["item_rec"] * i + 4), 0xFFFF)
+    else:
+        r.ITEMSZ, r.it_fields = 44, (20, 26)  # its record size; description, pocket
+        r.it_name = lambda i: r.name(at["items"] + 44 * i, 14)
+        r.it_price = lambda i: r.u16(at["items"] + 44 * i + 16)
     r.species_ids = range(1, r.nspecies)
     r.evo_of = lambda sp: [(r.u16(q), r.u16(q + 2), r.u16(q + 4)) for q in range(at["evolutions"] + nevo * zevo * sp,
                                                                               at["evolutions"] + nevo * zevo * (sp + 1), zevo) if r.u16(q)]
@@ -338,11 +480,18 @@ def fixed_accessors(r):
     r.teach_of = teach
     r.dex_no = lambda sp: r.u16(at["dex_num"] + 2 * (sp - 1))
     dz, catlen, dh, dw, dtx = L["dex"]
-    ndex = F.count_names(r, at["dex_entries"], catlen, dz) - 1
+    cat = (lambda d: r.text(r.ptr(d), 14)) if catlen is None else (lambda d: r.name(d, catlen))  # (Quetzal's by pointer)
+    ok = (lambda d: r.ptr(d) is not None and A.is_text(r, r.ptr(d))) if catlen is None else None
+    if catlen is None:
+        ndex = 0
+        while ok(at["dex_entries"] + dz * (ndex + 1)):
+            ndex += 1
+    else:
+        ndex = F.count_names(r, at["dex_entries"], catlen, dz) - 1
 
     def dex(no):
         d = at["dex_entries"] + dz * no if 0 < no <= ndex else None
-        return None if d is None else (r.name(d, catlen), r.u16(d + dh), r.u16(d + dw), r.text(r.ptr(d + dtx)) if r.ptr(d + dtx) else "")
+        return None if d is None else (cat(d), r.u16(d + dh), r.u16(d + dw), r.text(r.ptr(d + dtx)) if r.ptr(d + dtx) else "")
     r.dex_of = dex
 
 
@@ -500,10 +649,19 @@ def world_tables(r):
                 r.skip_wild.add(hs[2])
                 r.night_wild[c] = hs[2]
     at["tile_flags"] = X.find_tile_flags(r)
-    at["region_map"], n = X.find_region_map(r)
-    # map section names: every entry, across one with no name (Extended Cut's 0xEE, between Johto's places)
-    r.place = {s: X.tidy_name(r.text(r.ptr(at["region_map"] + 8 * s + 4), 40)) for s in range(n) if r.ptr(at["region_map"] + 8 * s + 4) is not None}
-    found = A.find_trainers(r) if not L.get("er") else er_trainers(r)
+    if L.get("region_langs"):  # Quetzal's: section 0 Littleroot Town's, its names by language, English first
+        name = lambda s: r.text(r.ptr(r.ptr(at["region_map"] + 8 * s + 4)), 40)
+        lr = [m.start() for m in re.finditer(re.escape(A.enc("LITTLEROOT TOWN") + b"\xff"), r.d)]
+        at["region_map"] = one("region_map", [e - 4 for o in lr for a in refs(r, o) for e in refs(r, a) if r.d[e - 4:e] == b"\x04\x0b\x01\x01"])
+        n = 0
+        while r.ptr(at["region_map"] + 8 * n + 4) is not None and r.ptr(r.ptr(at["region_map"] + 8 * n + 4)) is not None:
+            n += 1
+        r.place = {s: X.tidy_name(name(s)) for s in range(n)}
+    else:
+        at["region_map"], n = X.find_region_map(r)
+        # map section names: every entry, across one with no name (Extended Cut's 0xEE, between Johto's places)
+        r.place = {s: X.tidy_name(r.text(r.ptr(at["region_map"] + 8 * s + 4), 40)) for s in range(n) if r.ptr(at["region_map"] + 8 * s + 4) is not None}
+    found = er_trainers(r) if L.get("er") else qz_trainers(r) if L.get("trainer_rec") else A.find_trainers(r)
     assert found, "no trainers"
     at["trainers"], at["trainer_count"] = found
     if L.get("er"):  # its trainer pictures: a sheet table of fewer pictures than species, their palettes right after it
@@ -524,12 +682,36 @@ def world_tables(r):
     starts = [(m.group(1)[0], m.group(2)[0]) for m in re.finditer(pat, r.d, re.S)]
     # a newer compiler's: movs r2, #1; negs r2, r2; movs r3, r2; movs r1, #num; movs r0, #group; str r2, [sp] (Perfect Emerald's)
     starts += [(m.group(2)[0], m.group(1)[0]) for m in re.finditer(rb"\x01\x22\x52\x42\x13\x00(.)\x21(.)\x20\x00\x92", r.d, re.S)]
+    if not starts:  # its body alone, in another function's (Quetzal's, twice, both 25.40)
+        starts = [(m.group(1)[0], m.group(2)[0]) for m in re.finditer(rb"\x01\x23\x5b\x42\x00\x93(.)\x20(.)\x21\x1a\x1c", r.d, re.S)]
     if starts:
         r.start = one("WarpToTruck", starts)
     else:  # no truck (Elite Redux's new game): Littleroot Town's outdoor map (a guess)
         hdr = lambda g, n: r.ptr(r.ptr(at["map_groups"] + 4 * g) + 4 * n)
         r.start = next((0, n) for n in range(64) if hdr(0, n) is not None and r.place.get(r.d[hdr(0, n) + 0x14]) == "Littleroot Town")
         print(f"  no truck: starting at Littleroot Town, {r.start}")
+
+
+def qz_trainers(r):
+    """Quetzal's trainers: the longest run of 32-byte records with a name at 3 and, where the party size (15) isn't 0, a
+    party pointer at 20; from trainer 0's (no name), past the class names just before it; (record 0's address, count)."""
+    ok = lambda s: r.ok(s, 32) and r.d[s + 15] <= 6 and (r.ptr(s + 20) is not None or r.d[s + 15] == 0) \
+        and (A.is_text(r, s + 3, 12) or r.d[s + 3] == 0xFF)
+    best, seen = (0, None), set()
+    for m in re.finditer(rb"[\x01-\x06][\x00-\x1f]\x00\x00\x00...[\x08\x09]", r.d, re.S):
+        s = m.start() - 15
+        if s % 4 or s in seen or not ok(s):
+            continue
+        while ok(s - 32):
+            s -= 32
+        k = 0
+        while ok(s + 32 * k):
+            seen.add(s + 32 * k)
+            k += 1
+        best = max(best, (k, s))
+    k, s = best
+    skip = next(j for j in range(8) if r.d[s + 32 * j + 3] == 0xFF)
+    return (s + 32 * skip, k - skip) if k >= 100 else None
 
 
 def er_trainers(r):
@@ -593,7 +775,8 @@ def find_teach_bits(r):
 def pokedex(r):
     """DX, MV, EDGES, SPR, IM, PL, ITEMS, ITIMG; name_of {species: name}, ikey {item: ITEMS entry}, place {mapsec: name}."""
     at, L = r.at, r.L
-    type_of = lambda i: "fairy" if i == r.fairy else F.TYPES[i] if i < len(F.TYPES) else r.name(at["type_names"] + 7 * i, 7).lower()
+    type_of = lambda i: "fairy" if i == r.fairy else F.TYPES[i] if i < len(F.TYPES) else \
+        r.name(at["type_names"] + 7 * i, 7).lower() if at["type_names"] is not None else str(i)
     place = r.place
 
     # ---------- moves ----------
@@ -749,7 +932,7 @@ def pokedex(r):
         SPR[k] = [len(IM), len(IM) + 1, len(PL)]
         for t in ("front_pics", "back_pics"):
             pic = r.ptr(at[t] + 8 * sp)
-            if pic is None or r.d[pic] != 0x10:
+            if pic is None or not r.packed(pic):
                 print(f"  {n}: {t[:-5]} picture isn't LZ77, left empty")
                 IM.append(base64.b64encode(F.png(64, 64, [0] * 4096, pal)).decode())
                 continue
@@ -870,6 +1053,29 @@ def check_eliteredux(c):
     assert rox["mons"][:2] == [["Anorith", "cap"], ["Lileep", "cap"]] and rox["pic"] is not None
     assert c["start"] == (0, 9) and {"Littleroot Town", "Route 101", "Ever Grande City"} <= {m["name"] for m in ad["maps"]}
     print("  Elite Redux checks passed")
+
+
+def check_quetzal(c):
+    """Quetzal: facts read by hand from the ROM (offsets as find_tables() prints them)."""
+    F.common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    b = dx["bulbasaur"]
+    assert b["s"] == [45, 49, 49, 65, 65, 45] and b["t"] == ["grass", "poison"] and b["cat"] == "Seed" and (b["h"], b["w"]) == (7, 69)
+    assert [a[0] for a in b["ab"]] == ["Overgrow", "Chlorophyll"] and b["lv"][:3] == [[1, "m33"], [1, "m45"], [3, "m22"]]
+    assert ["TM06", "m92"] in b["tm"] and b["tu"] and b["eggm"] and "mega-venusaur" in dx and "alolan-rattata" in dx
+    edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
+    assert edges[("bulbasaur", "ivysaur")] == "Lv. 16" and edges[("eevee", "vaporeon")] == "Use Water Stone"
+    assert c["MV"]["m85"] == {**c["MV"]["m85"], "n": "Thunderbolt", "k": "s", "p": "90", "pp": 15}
+    assert {"TM01 Focus Punch", "HM01 Cut", "Poké Ball"} <= {i["n"] for i in c["ITEMS"]} and len(c["IM"]) == 2 * len(c["DX"])
+    r101 = next(a for a in c["DATA"] if a["name"] == "Route 101")["rows"][0]
+    assert r101["m"] == "Walk" and r101["d"][:2] == [["Sentret", 20, "L2"], ["Zigzagoon", 20, "L2"]], r101
+    ad = c["ATLASDATA"]
+    pins = {(m["name"], p[3]): ad["trainers"][p[6]] for m in ad["maps"] for p in m["pins"] if p[0] == "trainer"}
+    assert pins[("Route 102", "Youngster Calvin")]["mons"] == [["Bidoof", 5]]
+    rox = pins[("Rustboro City", "Leader Roxanne")]
+    assert rox["mons"] == [["Scraggy", 16], ["Flamigo", 16], ["Lucario", 19]] and rox["pic"] is not None
+    assert c["start"] == (25, 40) and {"Littleroot Town", "Route 101", "Ever Grande City"} <= {m["name"] for m in ad["maps"]}
+    print("  Quetzal checks passed")
 
 
 def check_runandbun(c):

@@ -354,7 +354,7 @@ def find_wild(r):
 
 def find_tile_flags(r):
     """sTileBitAttributes (metatile_behavior.c): where the first 0x40 behaviors' flags are most like vanilla Emerald's
-    (a hack adds encounters to a behavior or two: Heart and Soul's 0x2A, 0x2B)."""
+    (a hack adds encounters to a behavior or two: Heart and Soul's 0x2A, 0x2B; Quetzal sets a flag of its own, 0x80, on many)."""
     v = open(os.path.join(ROMS, "emerald.gba"), "rb").read()
     sites, _ = F.gen3_sites("e")
     a = sites["tile_flags"][0]
@@ -364,7 +364,7 @@ def find_tile_flags(r):
         for m in re.finditer(re.escape(t[p:p + 8]), r.d):
             o = m.start() - p
             if o >= 0:
-                best = max(best, (sum(x == y for x, y in zip(r.d[o:o + 0x40], t)), o))
+                best = max(best, (sum(x & 0x7F == y for x, y in zip(r.d[o:o + 0x40], t)), o))
     assert best[0] >= 0x30, f"no tile flags ({best})"
     return best[1]
 
