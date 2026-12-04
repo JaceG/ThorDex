@@ -80,15 +80,15 @@ HACKS = {
                     "credit": "Pokédex, encounters, items, maps and sprites read from the Ultra Violet ROM (by LocksmithArmy), "
                               "using the pret FireRed decompilation for its formats.",
                     "date": "2018-06-10", "rev": 1, "connected_first": True, "ferry": True},  # v1.22's listed update; the ROM shows no version
-    "dnsperfectfirered": {"slug": "perfect-fire-red", "name": "Perfect Fire Red", "sha1": "927ab759f9d6c412ceea604c2941780c69de2eaf",
+    "dnsperfectfirered": {"slug": "perfect-fire-red", "name": "Perfect Fire Red", "sha1": "11f9915fc935d4345302b47fed07dddbab09d5d0",
                           "credit": "Pokédex, encounters, items, maps and sprites read from the Perfect Fire Red ROM (by DarthBR and "
                                     "CreamELDudJafar), using the pret FireRed decompilation for its formats.",
-                          "date": "2025-01-22", "rev": 0, "connected_first": True, "ferry": True},  # v5.5's listed update
+                          "date": "2025-01-22", "rev": 1, "connected_first": True, "ferry": True},  # v5.5's listed update; rev 1: the 2026-12-03 ROM
     # game code BPGE, but FireRed inside: Game Freak's header says "pokemon red version" and every table is at FireRed 1.0's
-    "dnsperfectleafgreen": {"slug": "perfect-leaf-green", "name": "Perfect Leaf Green", "sha1": "9ba88bb87bedf9248307ddbee526fcb4e8ff94cc",
+    "dnsperfectleafgreen": {"slug": "perfect-leaf-green", "name": "Perfect Leaf Green", "sha1": "eaeb2e92ace81d76b8a8bd1b9c0415037a80d575",
                             "credit": "Pokédex, encounters, items, maps and sprites read from the Perfect Leaf Green ROM (by DarthBR and "
                                       "CreamELDudJafar), using the pret FireRed decompilation for its formats.",
-                            "date": "2025-01-22", "rev": 0, "connected_first": True, "ferry": True},
+                            "date": "2025-01-22", "rev": 1, "connected_first": True, "ferry": True},  # rev 1: the 2026-12-03 ROM
     "dnsperfectwaterblue": {"slug": "perfect-water-blue", "name": "Perfect Water Blue", "sha1": "26bae0353f4a3a79d45ff5339257a1a07ee7dd6d",
                             "credit": "Pokédex, encounters, items, maps and sprites read from the Perfect Water Blue ROM (by DarthBR and "
                                       "CreamELDudJafar), using the pret FireRed decompilation for its formats.",
