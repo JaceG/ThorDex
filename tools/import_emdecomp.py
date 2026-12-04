@@ -46,9 +46,35 @@ RUNANDBUN = {"species": 36, "types": (6, 7), "catch": 8, "exp": 10, "ev": 12, "i
              # item 28, moves 30 (Calvin: Poochyena 5, Lillipup 6, Rookidee 6). Offsets from the name (import_romatlas)
              "trainers": {"stride": 40, "party": 32, "size": 28, "class": -3, "pic": -1, "mon": (44, 26, 25)}}
 
+# Elite Redux's structs (its own engine on an early pokeemerald-expansion; its source's include/pokemon.h, checked against
+# the ROM). Game Freak's ROM header (0x100) still points to the species names, move names, base stats, items, moves and
+# battle sprites, so those are read from it; the rest is found by content (find_er_tables()).
+#  species: 44 bytes, as RUNANDBUN's to 31 (catch rate, EXP, EVs, held items, egg cycles, friendship and growth all 0 in
+#    the ROM), flags 32, then three innate abilities (u16) at 34, 36, 38: always active, beside the one chosen of 24-28
+#  move: 24 bytes. 0 flags (u32), 4 effect, 10 power, 11 type, 12 second type, 13 accuracy, 14 PP, 15 effect chance,
+#    16 priority, 17 split (0 physical, 1 special, 2 status)
+#  names: species and abilities by pointer (abilities' records 192 bytes: name, description...), moves 19 bytes
+#  items: 40 bytes. 0 name (pointer), 4 id, 8 price (u32), 16 description, 22 pocket
+#  learnsets: {u16 move, u16 level} ended by move 0; teachable moves: a 256-bit set a species over gTutorMoveMapping's
+#    moves (its TMs among them); no egg moves found
+#  evolutions and form changes: a pointer a species to {u16 method, u16 parameter, u16 target, 0}, ended by method 0;
+#    methods as pokeemerald-expansion 1.10's (16 female, 17 male), 34 back to Eevee (left out); form changes 0x66 Mega
+#    Evolution, 0x68 Primal Reversion (by an item)
+#  Pokédex entries: 24 bytes, category 0 (pointer), height 4, weight 6, description 8
+#  trainers: 56 bytes, name 4 (pointer), class 1, picture 3; three parties, normal 24/28, Insane 32/36, Hell 40/44 (size,
+#    pointer), their members 28 bytes: species 2 (levels: 0, the level cap)
+ELITEREDUX = {"er": True, "species": 44, "types": (6, 7), "catch": 8, "exp": 10, "ev": 12, "items": (14, 16), "gender": 18,
+              "cycles": 19, "friend": 20, "growth": 21, "eggs": (22, 23), "abilities": (24, 26, 28), "innates": (34, 36, 38),
+              "color": 31, "flags": 32, "flag_bits": {},
+              "move": 24, "power": (10, 1), "type": 11, "acc": 13, "pp": 14, "chance": 15, "split": 17, "mlen": 19,
+              "learn": "pairs", "ntm": 100, "evos": X.EVOS_110[:34], "forms": {0x66: "mega", 0x68: "primal"}, "fairy": 18,
+              "dex": (24, None, 4, 6, 8)}
+
 # Emerald's own structs (pret/pokeemerald), for a hack that kept them: its Pokédex is read by import_frrom.build()
 VANILLA = {"vanilla": True, "species": 28, "move": 12, "power": (1, 1), "nlen": 11, "mlen": 13, "alen": 13, "learn": "packed",
            "teach": "bits", "ntm": 50, "evo": (5, 8), "dex": (0x20, 12, 12, 14, 16)}
+
+PERFECTEMERALD = {**VANILLA, "species": 40, "evo": (8, 8), "dup_wild": True}  # Emerald's species records with 12 bytes more, 8 evolutions a species
 
 HACKS = {
     "runandbun": {"slug": "run-and-bun", "name": "Run and Bun", "sha1": "cceadcd453d36e120b9a4e01e71f4003cf463716",
@@ -65,6 +91,14 @@ HACKS = {
                            "regions": [("Johto", [(0x63, 0x65), (0x9A, 0x9F), (0xA8, 0xA9), (0xAB, 0xAF), (0xB7, 0xB8), (0xBB, 0xC3), (0xD7, 0xF7)]),
                                        ("Kanto", [(0x58, 0x8F)]),
                                        ("Sevii Islands", [(0x8F, 0xC5)])]},
+    "perfectemerald": {"slug": "perfect-emerald", "name": "Perfect Emerald", "sha1": "4ef6c0457745a359ba6b5fe475efe16d769bfba8",
+                       "credit": "Pokédex, encounters, items, maps and sprites read from the Perfect Emerald (v8.6) ROM, using the "
+                                 "pret Emerald decompilation for its formats.",
+                       "date": "2026-12-03", "rev": 0, "region": "Hoenn", "layout": PERFECTEMERALD},  # the Thor file's date: the ROM shows no version
+    "eliteredux": {"slug": "elite-redux", "name": "Elite Redux", "sha1": "f1323126bc043f3ce931bcc670957930559eb515",
+                   "credit": "Pokédex, encounters, items, maps and sprites read from the Elite Redux ROM, using the pret "
+                             "Emerald decompilation and Elite Redux's own source for its formats.",
+                   "date": "2026-12-03", "rev": 0, "region": "Hoenn", "layout": ELITEREDUX},  # the Thor file's date: the ROM shows no version
 }
 
 
@@ -78,8 +112,33 @@ class Rom(A.Rom):
         self.L = hack["layout"]
         self.fairy = self.L.get("fairy")
         self.split_regions = hack.get("split_regions", False)  # import_frrom.world(): one overview per region
+        self.lowest_trainer = bool(self.L.get("er"))  # import_frrom.map_facts(): a leader's first fight, not a rematch
+        if self.L.get("er"):  # its script commands from 0xD3 (its asm/macros/event.inc; 0xEE registerbattleevent)
+            self.SCRIPT_LEN = bytes(F.SCRIPT_LEN[:0xD3]) + bytes([3, 1, 3, 1, 8, 2, 1, 1, 5, 2, 4, 4, 5, 8, 4, 6, 3, 3, 10, 1, 30, 5,
+                                                                  3, 30, 5, 3, 3, 4])
         if self.L.get("vanilla"):  # import_frrom.build()'s Emerald tables: its own sizes
             self.ITEM, self.TUTORS, self.DEX = F.Rom.ITEM, None, None
+            self.SPECIES_SIZE = self.L["species"]
+
+    def colors(self, o, n=16, compressed=False):
+        """As import_frrom's, a short palette (Elite Redux's Gen 9 species: 13 to 15 colours) padded with black."""
+        raw = self.lz77(o) if compressed else self.d[o:o + 2 * n]
+        raw += bytes(max(0, 2 * n - len(raw)))
+        return [bytes(((v >> s) & 31) * 255 // 31 for s in (0, 5, 10)) for v in struct.unpack_from(f"<{n}H", raw)]
+
+    def trainer_info(self, tid):
+        if not self.L.get("er"):
+            return super().trainer_info(tid)
+        # Elite Redux: (class, picture, name, {difficulty: [(species, level)]}); no levels in its parties: the level cap's
+        o = self.at["trainers"] + 56 * tid
+        teams = {}
+        for label, at in (("Normal", 24), ("Insane", 32), ("Hell", 40)):
+            p = self.ptr(o + at + 4)
+            team = [(self.u16(p + 28 * j + 2), "cap") for j in range(min(self.d[o + at], 6))] if p else []
+            if team and team not in teams.values():
+                teams[label] = team
+        name = self.text(self.ptr(o + 4), 12) if self.ptr(o + 4) is not None else ""
+        return self.d[o + 1], self.d[o + 3], name, teams
 
 
 def aligned(r, pat, align=4):
@@ -129,12 +188,14 @@ def sprite_run(r, o, tag, size=None):
 def find_tables(r):
     """r.at: every table the Pokédex and import_frrom.world() read, found by its content; r.nspecies, r.nmoves..."""
     at, L = r.at, r.L
+    if L.get("er"):
+        return find_er_tables(r)
     at["species_names"] = one("species_names", name_table(r, "Bulbasaur", "Ivysaur", L["nlen"]))
     r.nspecies = F.count_names(r, at["species_names"], L["nlen"])
     at["move_names"] = one("move_names", name_table(r, "Pound", "Karate Chop", L["mlen"]))
     r.nmoves = F.count_names(r, at["move_names"], L["mlen"])
     at["ability_names"] = one("ability_names", name_table(r, "Stench", "Drizzle", L["alen"]))
-    r.nabilities = F.count_names(r, at["ability_names"], L["alen"])
+    r.nabilities = F.count_names(r, at["ability_names"], L["alen"]) or 1 + F.count_names(r, at["ability_names"] + L["alen"], L["alen"])  # (entry 0 empty: Perfect Emerald's)
     at["type_names"] = next(x + 7 for x in name_table(r, "Normal", "Fight", 7) if A.is_text(r, x + 21))  # entry 0 Normal
     # species info: entry 0 empty, Bulbasaur 45/49/49/45/65/65, Grass/Poison (Game Freak's 12, 3)
     S = L["species"]
@@ -144,40 +205,39 @@ def find_tables(r):
     M, (po, pz) = L["move"], L["power"]
     power = lambda o: r.u16(o + po) if pz == 2 else r.d[o + po]
     pw = [40, 50, 15, 18, 80, 40, 75, 75, 75, 40]
-    at["moves"] = one("moves", [o - M - po for o in aligned(r, bytes([40]), 1) if o - M - po >= 0 and (o - M - po) % 4 == 0
-                                and not any(r.d[o - M - po:o - po]) and all(power(o - po + M * k) == p for k, p in enumerate(pw))])
+    moves = [o - M - po for o in aligned(r, bytes([40]), 1) if o - M - po >= 0 and (o - M - po) % 4 == 0
+             and not any(r.d[o - M - po:o - po]) and all(power(o - po + M * k) == p for k, p in enumerate(pw))]
+    hdr = r.ptr(0x1CC)  # else Game Freak's header's gBattleMoves, where Pound (40) and Karate Chop (50) are (Perfect Emerald
+    if not moves and hdr is not None and not any(r.d[hdr:hdr + M]) and [power(hdr + M), power(hdr + 2 * M)] == [40, 50]:  # changed others)
+        moves = [hdr]
+    at["moves"] = one("moves", moves)
     at["move_descs"] = text_ptr(r, "Pounds the foe with", at["move_names"])
-    at["ability_descs"] = text_ptr(r, "No special ability.", at["ability_names"])
+    try:
+        at["ability_descs"] = text_ptr(r, "No special ability.", at["ability_names"])
+    except AssertionError:  # its own text for ability 0: the header's gAbilityDescriptionPointers (Perfect Emerald's)
+        at["ability_descs"] = r.ptr(0x1C4)
+        assert r.text(r.ptr(at["ability_descs"] + 4)).startswith("Helps repel wild"), "no ability descriptions"  # Stench
     # items: Emerald's 44-byte struct Item (name at 0, its id at 14), found by Master Ball's record, its id telling the table's start
     for v in ("Master Ball", "MASTER BALL"):
         for m in re.finditer(re.escape(A.enc(v) + b"\xff"), r.d):
             if r.u16(m.start() + 14) < 16 and A.is_name(r, m.start() + 44) and A.is_name(r, m.start() - 44):
                 at["items"] = m.start() - 44 * r.u16(m.start() + 14)
     assert "items" in at, "no item table"
-    # past the last item whose id is its index, over gaps of up to 64 (import_frrom.build() reads r.nitems)
+    # past the last item whose id is its index, over gaps of up to 64 (import_frrom.build() reads r.item_count)
     own = lambda i: A.is_name(r, at["items"] + 44 * i) and r.u16(at["items"] + 44 * i + 14) == i
     r.nitems, i = 1, 1
     while i < r.nitems + 64:
         r.nitems, i = (i + 1, i + 1) if own(i) else (r.nitems, i + 1)
-    # item icons: the longest run of {LZ77 icon of 3 x 3 tiles, LZ77 palette}
-    def icon(o):
-        i, p = r.ptr(o), r.ptr(o + 4)
-        return i is not None and p is not None and r.d[i] == 0x10 and r.u32(i) >> 8 == 0x120 and r.d[p] == 0x10
-    best = (0, 0)
-    for m in re.finditer(rb"(?:...[\x08\x09]){64,}", r.d, re.S):
-        o = m.start() + (-m.start()) % 4
-        while o < m.end() - 8:
-            k = 0
-            while icon(o + 8 * k):
-                k += 1
-            best = max(best, (k, o))
-            o += 8 * k + 4
-    assert best[0] >= 300, best
-    at["item_icons"] = best[1]
+    r.item_count = r.nitems
+    at["item_icons"] = item_icons(r)
     # learnsets: the pointer table whose entries 0 and 1 both point to Bulbasaur's moves, which start with Tackle at 1,
     # and that the code points to (forms sharing a species' moves are two pointers alike too)
     tackle = struct.pack("<HH", 33, 1) if L["learn"] == "pairs" else struct.pack("<H", 1 << 9 | 33)
-    at["learnsets"] = one("learnsets", [p - 4 for o in aligned(r, tackle, 2) for p in refs(r, o) if r.ptr(p - 4) == o and refs(r, p - 4)])
+    learnsets = [p - 4 for o in aligned(r, tackle, 2) for p in refs(r, o) if r.ptr(p - 4) == o and refs(r, p - 4)]
+    if len(learnsets) == 2:  # Perfect Emerald keeps Emerald's beside its own (an option, a guess): its own, Bulbasaur's longer
+        size = lambda t: next(k for k in range(0, 400, 2 if L["learn"] == "packed" else 4) if r.u16(r.ptr(t + 4) + k) == 0xFFFF)
+        learnsets = [max(learnsets, key=size)]
+    at["learnsets"] = one("learnsets", learnsets)
     if L["teach"] == "lists":  # right after, entries 0 and 1 alike again; the species count is where it starts (the
         # names table may hold more: Run and Bun's 1234th, "-")
         at["teach"] = one("teach", [o for o in range(at["learnsets"] + 4 * (r.nspecies - 8), at["learnsets"] + 4 * (r.nspecies + 8), 4)
@@ -193,7 +253,10 @@ def find_tables(r):
     def eggs_ok(o):
         v = struct.unpack_from("<20H", r.d, o)
         return v[0] == 20001 and 20004 in v and all(x < r.nmoves or 20000 < x < 22000 for x in v[:v.index(20004)])
-    at["egg_moves"] = one("egg_moves", [o for o in aligned(r, b"\x21\x4e", 2) if eggs_ok(o)])
+    eggs = [o for o in aligned(r, b"\x21\x4e", 2) if eggs_ok(o)]
+    if len(eggs) == 2:  # Perfect Emerald's own beside Emerald's: the longer
+        eggs = [max(eggs, key=lambda o: next(k for k in range(0, 0x4000, 2) if r.u16(o + k) == 0xFFFF))]
+    at["egg_moves"] = one("egg_moves", eggs)
     # evolutions: n entries a species; Bulbasaur to Ivysaur (2) at Lv. 16 (4), Ivysaur to Venusaur (3) at 32
     n, z = L["evo"]
     at["evolutions"] = one("evolutions", [o - n * z for o in aligned(r, bytes.fromhex("040010000200"))
@@ -218,30 +281,236 @@ def find_tables(r):
     # (vanilla Emerald's third, gMonStillFrontPicTable, of one frame, is the one the code points to least)
     mons = [o for o in sheets if sprite_run(r, o, 0, 0x800) >= r.nspecies - 1]
     frames = lambda o: r.u32(r.ptr(o + 8)) >> 8
-    at["front_pics"] = max(mons, key=lambda o: (frames(o), len(refs(r, o))))
-    at["back_pics"] = max((o for o in mons if o != at["front_pics"] and frames(o) == 0x800), key=lambda o: len(refs(r, o)))
-    pals = [m.start() for m in re.finditer(rb"...[\x08\x09]\x00\x00..", r.d, re.S) if m.start() % 4 == 0 and r.d[r.ptr(m.start()) or 0] == 0x10]
-    at["palettes"] = one("palettes", [o for o in pals if sprite_run(r, o, 0) >= r.nspecies - 1])
-    at["shiny_palettes"] = one("shiny_palettes", [o for t in (500, 5000) for o in aligned(r, struct.pack("<H", t))
-                                                  if r.ptr(o - 4) is not None and sprite_run(r, o - 4, t) >= r.nspecies - 1])
-    at["shiny_palettes"] -= 4
+    if mons:
+        at["front_pics"] = max(mons, key=lambda o: (frames(o), len(refs(r, o))))
+        at["back_pics"] = max((o for o in mons if o != at["front_pics"] and frames(o) == 0x800), key=lambda o: len(refs(r, o)))
+        pals = [m.start() for m in re.finditer(rb"...[\x08\x09]\x00\x00..", r.d, re.S) if m.start() % 4 == 0 and r.d[r.ptr(m.start()) or 0] == 0x10]
+        at["palettes"] = one("palettes", [o for o in pals if sprite_run(r, o, 0) >= r.nspecies - 1])
+        at["shiny_palettes"] = one("shiny_palettes", [o for t in (500, 5000) for o in aligned(r, struct.pack("<H", t))
+                                                      if r.ptr(o - 4) is not None and sprite_run(r, o - 4, t) >= r.nspecies - 1])
+        at["shiny_palettes"] -= 4
+    else:  # sheets whose tags don't run 0, 1, 2... to the end (Perfect Emerald's): Game Freak's header's four tables
+        at["front_pics"], at["back_pics"], at["palettes"], at["shiny_palettes"] = (r.ptr(o) for o in (0x128, 0x12C, 0x130, 0x134))
+        mons = [at["front_pics"], at["back_pics"]]
+        assert r.u16(at["front_pics"] + 8 + 6) == 1 and r.d[r.ptr(at["palettes"] + 8)] == 0x10, "no battle sprites"
     # trainer pictures: a sheet table of fewer pictures with their palettes right after it
     pics = [(sprite_run(r, o, 0, 0x800), o) for o in sheets if o not in mons]
     pics = [(k, o) for k, o in pics if sprite_run(r, o + 8 * k, 0) >= k]
     if pics:
         k, at["trainer_pics"] = max(pics)
         at["trainer_pals"] = at["trainer_pics"] + 8 * k
-    # the world: map groups, wild headers, metatile behaviours' flags, region map names, trainers and their classes
+    world_tables(r)
+    if not L.get("vanilla"):
+        fixed_accessors(r)
+    show(r)
+
+
+def show(r):
+    for k, v in r.at.items() if not r.L.get("vanilla") else ():  # (import_frrom.build() prints them)
+        print(f"  {k:20s} {v + 0x08000000:#09x}" if isinstance(v, int) and k != "trainer_count" else f"  {k:20s} {v if isinstance(v, int) else len(v)}")
+    print(f"  {r.nspecies - 1} species, {r.nmoves - 1} moves, {r.nabilities - 1} abilities")
+
+
+def fixed_accessors(r):
+    """pokedex()'s readers for a layout of fixed-size names and records (Run and Bun's)."""
+    at, L = r.at, r.L
+    nevo, zevo = L["evo"]
+    r.sp_name = lambda sp: r.name(at["species_names"] + L["nlen"] * sp, L["nlen"])
+    r.mv_name = lambda i: r.name(at["move_names"] + L["mlen"] * i, L["mlen"])
+    r.mv_desc = lambda i: r.text(r.ptr(at["move_descs"] + 4 * (i - 1)))
+    r.ab_name = lambda i: r.name(at["ability_names"] + L["alen"] * i, L["alen"])
+    r.ab_desc = lambda i: r.text(r.ptr(at["ability_descs"] + 4 * i))
+    r.ITEMSZ, r.it_fields = 44, (20, 26)  # its record size; description, pocket
+    r.it_name = lambda i: r.name(at["items"] + 44 * i, 14)
+    r.it_price = lambda i: r.u16(at["items"] + 44 * i + 16)
+    r.species_ids = range(1, r.nspecies)
+    r.evo_of = lambda sp: [(r.u16(q), r.u16(q + 2), r.u16(q + 4)) for q in range(at["evolutions"] + nevo * zevo * sp,
+                                                                              at["evolutions"] + nevo * zevo * (sp + 1), zevo) if r.u16(q)]
+    r.forms_of = lambda sp: [e for e in r.evo_of(sp) if e[0] in L["forms"]]
+    r.learn_end = (0xFFFF,)
+
+    def teach(sp):
+        out, p = [], r.ptr(at["teach"] + 4 * sp)
+        while p is not None and r.u16(p) not in (0, 0xFFFF) and len(out) < 512:
+            out.append(r.u16(p))
+            p += 2
+        return out
+    r.teach_of = teach
+    r.dex_no = lambda sp: r.u16(at["dex_num"] + 2 * (sp - 1))
+    dz, catlen, dh, dw, dtx = L["dex"]
+    ndex = F.count_names(r, at["dex_entries"], catlen, dz) - 1
+
+    def dex(no):
+        d = at["dex_entries"] + dz * no if 0 < no <= ndex else None
+        return None if d is None else (r.name(d, catlen), r.u16(d + dh), r.u16(d + dw), r.text(r.ptr(d + dtx)) if r.ptr(d + dtx) else "")
+    r.dex_of = dex
+
+
+def find_er_tables(r):
+    """Elite Redux: what Game Freak's ROM header points to, the rest found by content (ELITEREDUX)."""
+    at, L, hdr = r.at, r.L, lambda o: r.ptr(o)
+    at["species_names"], at["move_names_short"] = hdr(0x144), hdr(0x148)
+    at["front_pics"], at["back_pics"], at["palettes"], at["shiny_palettes"] = hdr(0x128), hdr(0x12C), hdr(0x130), hdr(0x134)
+    at["species_info"], at["items"], at["moves"] = hdr(0x1BC), hdr(0x1C0), hdr(0x1C4)
+    assert r.text(r.ptr(at["species_names"] + 4), 12) == "Bulbasaur" and r.d[at["species_info"] + 44 + 6:at["species_info"] + 44 + 8] == b"\x0c\x03"
+    sname = lambda sp: r.text(r.ptr(at["species_names"] + 4 * sp), 14) if r.ptr(at["species_names"] + 4 * sp) is not None else ""
+    # species: every named one; forms past the real species in blocks (1501 on: Megas...), a gap of NULLs between
+    named, gap, sp = [], 0, 1
+    while gap < 512:
+        named.append(sp) if r.ptr(at["species_names"] + 4 * sp) is not None and A.is_text(r, r.ptr(at["species_names"] + 4 * sp)) else None
+        gap = 0 if named and named[-1] == sp else gap + 1
+        sp += 1
+    r.species_ids, r.nspecies = named, named[-1] + 1
+    at["move_names"] = one("move_names", name_table(r, "Pound", "Karate Chop", L["mlen"]))
+    r.nmoves = F.count_names(r, at["move_names"], L["mlen"])
+    at["move_descs"] = text_ptr(r, "Pounds the foe with", at["move_names"])
+    at["type_names"] = next(x + 7 for x in name_table(r, "Normal", "Fight", 7) if A.is_text(r, x + 21))  # 19 "Stellr": Stellar
+    # abilities: records of the distance between Stench's (1) and Drizzle's (2) name pointers, name first, description next
+    st, dr = (one(n, [p for m in re.finditer(re.escape(A.enc(n) + b"\xff"), r.d) for p in refs(r, m.start())]) for n in ("Stench", "Drizzle"))
+    az = dr - st
+    at["abilities"] = st - az
+    r.nabilities = 1
+    while r.ptr(at["abilities"] + az * r.nabilities) is not None and A.is_text(r, r.ptr(at["abilities"] + az * r.nabilities)):
+        r.nabilities += 1
+    # items: ids are indexes; on over gaps
+    own = lambda i: r.ptr(at["items"] + 40 * i) is not None and A.is_text(r, r.ptr(at["items"] + 40 * i)) and r.u16(at["items"] + 40 * i + 4) == i
+    r.nitems, i = 1, 1
+    while i < r.nitems + 256:  # (none from 440 to 525: Z-crystals and TMs after)
+        r.nitems, i = (i + 1, i + 1) if own(i) else (r.nitems, i + 1)
+    # learnsets: the code's pointer table whose entry 1 is a list of {move, level 1}... holding Tackle at Lv. 1, ended by move 0
+    def learn_ok(t):
+        p = r.ptr(t + 4)
+        pairs = [] if p is None else [(r.u16(p + 4 * k), r.u16(p + 4 * k + 2)) for k in range(40)]
+        return (33, 1) in pairs[:pairs.index((0, 0))] if (0, 0) in pairs else False
+    tackle = struct.pack("<HH", 33, 1)
+    at["learnsets"] = one("learnsets", [p - 4 for o in aligned(r, tackle, 2) for k in range(12) for p in refs(r, o - 4 * k)
+                                        if r.ptr(p - 4) is not None and refs(r, p - 4) and learn_ok(p - 4)])
+    # teachable moves: gTutorMoveMapping, the code's list of moves (up to 256) that each species' 256-bit set indexes; the
+    # sets' pointer table, entries 1 and 2 (Bulbasaur, Ivysaur) alike, the one whose Bulbasaur gets Solar Beam and Sludge Bomb
+    lists = []
+    for m in re.finditer(rb"(?:[\x01-\xff][\x00-\x03]|\x00[\x01-\x03]){200,256}\x00\x00", r.d):  # moves under 1024, none 0
+        o = m.start() + m.start() % 2
+        if refs(r, o):
+            lists.append((o, (m.end() - 2 - o) // 2))
+    mv_of = lambda i: r.name(at["move_names"] + L["mlen"] * i, L["mlen"])
+    def sets_ok(t, lst):
+        b = r.ptr(t + 4)
+        o, n = lst
+        if b is None or not r.ok(b, 32) or r.ptr(t + 8) != b:
+            return False
+        got = {mv_of(r.u16(o + 2 * k)) for k in range(n) if r.d[b + k // 8] >> (k % 8) & 1}
+        return {"Solar Beam", "Sludge Bomb", "Energy Ball"} <= got
+    sets = [(t, lst) for m in re.finditer(rb"(?:...[\x08\x09]){1000,}", r.d, re.S) for t in range(m.start() + (-m.start()) % 4, m.start() + 16, 4)
+            for lst in lists if sets_ok(t, lst) and refs(r, t)]
+    (at["tutor_sets"], (at["tutor_moves"], r.ntutors)), = sets
+    hms = aligned(r, struct.pack("<8H", 15, 19, 57, 70, 148, 249, 127, 291), 2)
+    at["tm_moves"] = one("tm_moves", [h - 2 * L["ntm"] for h in hms if refs(r, h - 2 * L["ntm"])])
+    # evolutions and form changes: pointer tables a species, Bulbasaur's to {4 (Lv.), 16, Ivysaur}, Venusaur's to {0x66
+    # (Mega Evolution), its Mega Stone, its Mega form}
+    evo = [p - 4 for o in aligned(r, bytes.fromhex("040010000200")) for p in refs(r, o) if r.ptr(p - 4) is not None]
+    at["evolutions"] = one("evolutions", [t for t in evo if r.u16(r.ptr(t + 8)) == 4 and r.u16(r.ptr(t + 8) + 4) == 3])
+    def forms_ok(t):
+        p = r.ptr(t + 12)  # Venusaur's
+        return p is not None and r.u16(p) == 0x66 and r.ptr(t + 4) == r.ptr(t + 8) and r.u16(r.ptr(t + 4)) == 0
+    at["form_changes"] = one("form_changes", [t for m in re.finditer(rb"(?:...[\x08\x09]){1000,}", r.d, re.S)
+                                              for t in range(m.start() + (-m.start()) % 4, m.start() + 16, 4) if forms_ok(t)])
+    # national Pokédex numbers ([species - 1]), Mega forms numbered as their species (Mega Venusaur 3)
+    known = {"Treecko": 252, "Torchic": 255, "Mudkip": 258, "Wurmple": 265, "Rayquaza": 384, "Turtwig": 387, "Snivy": 495,
+             "Chespin": 650, "Rowlet": 722, "Grookey": 810}
+    sp_of = {F.tidy(sname(sp)).lower(): sp for sp in reversed(named)}
+    known = {sp_of[n.lower()]: no for n, no in known.items() if n.lower() in sp_of}
+    at["dex_num"] = one("dex_num", [o for o in aligned(r, struct.pack("<20H", *range(1, 21)), 2)
+                                    if all(r.u16(o + 2 * (sp - 1)) == no for sp, no in known.items())])
+    # Pokédex entries: 24 bytes, entry 1's category a pointer to "Seed", entry 4's to "Lizard"
+    seeds = [p for m in re.finditer(re.escape(A.enc("Seed") + b"\xff"), r.d) for p in refs(r, m.start())]
+    at["dex_entries"] = one("dex_entries", [p - 24 for p in seeds if r.text(r.ptr(p + 72) or 0, 8) == "Lizard"])
+    r.nreal = 0  # the species the per-species tables cover (learnsets, evolutions...: the real ones, before the forms)
+    while r.ptr(at["learnsets"] + 4 * r.nreal) is not None:
+        r.nreal += 1
+    at["item_icons"] = item_icons(r)
+    world_tables(r)
+    # readers
+    r.sp_name = sname
+    r.mv_name = mv_of
+    r.mv_desc = lambda i: r.text(r.ptr(at["move_descs"] + 4 * (i - 1)))
+    r.ab_name = lambda i: r.text(r.ptr(at["abilities"] + az * i), 24)
+    r.ab_desc = lambda i: r.text(r.ptr(at["abilities"] + az * i + 4)) if r.ptr(at["abilities"] + az * i + 4) else ""
+    r.ITEMSZ, r.it_fields = 40, (16, 22)
+    r.it_name = lambda i: r.text(r.ptr(at["items"] + 40 * i), 24)
+    r.it_price = lambda i: min(r.u32(at["items"] + 40 * i + 8), 0xFFFF)
+    def chain(t, sp, limit):
+        p, out = r.ptr(t + 4 * sp) if sp < limit else None, []
+        while p is not None and r.u16(p) and len(out) < 16:
+            out.append((r.u16(p), r.u16(p + 2), r.u16(p + 4)))
+            p += 8
+        return out
+    r.evo_of = lambda sp: [e for e in chain(at["evolutions"], sp, r.nreal) if e[0] != 34]  # 34: back to Eevee
+    r.forms_of = lambda sp: chain(at["form_changes"], sp, r.nreal)
+    r.learn_end = (0, 0xFFFF)
+    r.teach_of = lambda sp: [r.u16(at["tutor_moves"] + 2 * k) for k in range(r.ntutors)
+                             if sp < r.nreal and r.d[r.ptr(at["tutor_sets"] + 4 * sp) + k // 8] >> (k % 8) & 1]
+    r.dex_no = lambda sp: r.u16(at["dex_num"] + 2 * (sp - 1))
+    def dex(no):
+        d = at["dex_entries"] + 24 * no
+        if not 0 < no < 1100 or r.ptr(d) is None or not A.is_text(r, r.ptr(d)):
+            return None
+        return r.text(r.ptr(d), 14), r.u16(d + 4), r.u16(d + 6), r.text(r.ptr(d + 8)) if r.ptr(d + 8) else ""
+    r.dex_of = dex
+    show(r)
+
+
+def item_icons(r):
+    """The longest run of {LZ77 icon of 3 x 3 tiles, LZ77 palette}: the item icons."""
+    def icon(o):
+        i, p = r.ptr(o), r.ptr(o + 4)
+        return i is not None and p is not None and r.d[i] == 0x10 and r.u32(i) >> 8 == 0x120 and r.d[p] == 0x10
+    best = (0, 0)
+    for m in re.finditer(rb"(?:...[\x08\x09]){64,}", r.d, re.S):
+        o = m.start() + (-m.start()) % 4
+        while o < m.end() - 8:
+            k = 0
+            while icon(o + 8 * k):
+                k += 1
+            best = max(best, (k, o))
+            o += 8 * k + 4
+    assert best[0] >= 300, best
+    return best[1]
+
+
+def world_tables(r):
+    """The world: map groups, wild headers, metatile behaviours' flags, region map names, trainers and their classes,
+    the new game's first map."""
+    at, L = r.at, r.L
     at["map_groups"] = A.find_map_groups(r)
     at["wild"], size, _ = X.find_wild(r)
-    assert size == 20, f"wild headers of {size} bytes: Emerald's 20 only"
+    assert size in (20, 28), f"wild headers of {size} bytes: Emerald's 20 or Elite Redux's 28 only"
+    r.WILDSIZE = size  # (Elite Redux's two more table pointers aren't read)
+    if L.get("dup_wild"):  # Perfect Emerald: a map's headers in a row, Emerald's own first (unused, as its other kept tables),
+        # then its own, a third its night table (a guess: Route 101's is mostly Poochyena); 4 or more (Altering Cave's 9) as Emerald's
+        runs, k = [], 0
+        while r.d[at["wild"] + size * k] != 0xFF:
+            c = (r.d[at["wild"] + size * k], r.d[at["wild"] + size * k + 1])
+            runs[-1][1].append(at["wild"] + size * k) if runs and runs[-1][0] == c else runs.append((c, [at["wild"] + size * k]))
+            k += 1
+        r.skip_wild, r.night_wild = set(), {}
+        for c, hs in runs:
+            if len(hs) in (2, 3):
+                r.skip_wild.add(hs[0])
+            if len(hs) == 3:
+                r.skip_wild.add(hs[2])
+                r.night_wild[c] = hs[2]
     at["tile_flags"] = X.find_tile_flags(r)
     at["region_map"], n = X.find_region_map(r)
     # map section names: every entry, across one with no name (Extended Cut's 0xEE, between Johto's places)
     r.place = {s: X.tidy_name(r.text(r.ptr(at["region_map"] + 8 * s + 4), 40)) for s in range(n) if r.ptr(at["region_map"] + 8 * s + 4) is not None}
-    found = A.find_trainers(r)
+    found = A.find_trainers(r) if not L.get("er") else er_trainers(r)
     assert found, "no trainers"
     at["trainers"], at["trainer_count"] = found
+    if L.get("er"):  # its trainer pictures: a sheet table of fewer pictures than species, their palettes right after it
+        sheets = [m.start() for m in re.finditer(rb"...[\x08\x09]\x00\x08\x00\x00...[\x08\x09]\x00\x08\x01\x00", r.d, re.S) if m.start() % 4 == 0]
+        pics = [(sprite_run(r, o, 0, 0x800), o) for o in sheets if o not in (at["front_pics"], at["back_pics"])]
+        k, at["trainer_pics"] = max((k, o) for k, o in pics if 50 <= k < 1000 and sprite_run(r, o + 8 * k, 0) >= k)
+        at["trainer_pals"] = at["trainer_pics"] + 8 * k
     if "trainers" in L:  # the hack's party members: import_romatlas.Rom.trainer_info() by the layout, from trainer 0's name
         r.layout = dict(L["trainers"])
         at["trainers"] += 4
@@ -252,11 +521,33 @@ def find_tables(r):
     # r3, r3; str r3, [sp]; movs r0, #group; movs r1, #num; adds r2, r3, #0; bl; bl; add sp, #4; pop {r0}; bx r0 (Emerald's
     # InsideOfTruck, 25.40; Extended Cut's 34.40)
     pat = rb"\x00\xb5\x81\xb0\x01\x23\x5b\x42\x00\x93(.)\x20(.)\x21\x1a\x1c.[\xf0-\xf7].[\xf8-\xff].[\xf0-\xf7].[\xf8-\xff]\x01\xb0\x01\xbc\x00\x47"
-    r.start = one("WarpToTruck", [m.group(1)[0] << 8 | m.group(2)[0] for m in re.finditer(pat, r.d, re.S)])
-    r.start = (r.start >> 8, r.start & 0xFF)
-    for k, v in at.items() if not L.get("vanilla") else ():  # (import_frrom.build() prints them)
-        print(f"  {k:20s} {v + 0x08000000:#09x}" if isinstance(v, int) and k != "trainer_count" else f"  {k:20s} {v if isinstance(v, int) else len(v)}")
-    print(f"  {r.nspecies - 1} species, {r.nmoves - 1} moves, {r.nabilities - 1} abilities")
+    starts = [(m.group(1)[0], m.group(2)[0]) for m in re.finditer(pat, r.d, re.S)]
+    # a newer compiler's: movs r2, #1; negs r2, r2; movs r3, r2; movs r1, #num; movs r0, #group; str r2, [sp] (Perfect Emerald's)
+    starts += [(m.group(2)[0], m.group(1)[0]) for m in re.finditer(rb"\x01\x22\x52\x42\x13\x00(.)\x21(.)\x20\x00\x92", r.d, re.S)]
+    if starts:
+        r.start = one("WarpToTruck", starts)
+    else:  # no truck (Elite Redux's new game): Littleroot Town's outdoor map (a guess)
+        hdr = lambda g, n: r.ptr(r.ptr(at["map_groups"] + 4 * g) + 4 * n)
+        r.start = next((0, n) for n in range(64) if hdr(0, n) is not None and r.place.get(r.d[hdr(0, n) + 0x14]) == "Littleroot Town")
+        print(f"  no truck: starting at Littleroot Town, {r.start}")
+
+
+def er_trainers(r):
+    """Elite Redux's trainers: the longest run of 56-byte records with a name pointer at 4 and parties (size 24, pointer
+    28) of 28-byte members; (record 0's address, count)."""
+    ok = lambda o: r.ok(o, 56) and r.ptr(o + 4) is not None and A.is_text(r, r.ptr(o + 4), 12) and r.d[o + 24] <= 6 \
+        and (r.ptr(o + 28) is not None or r.d[o + 24] == 0)
+    best = (0, None)
+    for m in re.finditer(rb"[\x01-\x06]\x00\x00\x00...[\x08\x09]", r.d, re.S):
+        o = m.start() - 24
+        if o % 4 or not ok(o) or ok(o - 56):
+            continue
+        k = 0
+        while ok(o + 56 * k):
+            k += 1
+        best = max(best, (k, o))
+    k, o = best
+    return (o - 56, k + 1) if k >= 100 else None
 
 
 def find_teach_bits(r):
@@ -274,6 +565,8 @@ def find_teach_bits(r):
             if r.d[o + 8] and not any(r.d[o:o + 8]) and q(o + 8) & ~q(o + 16) == 0 and q(o + 16) & ~q(o + 24) == 0 \
                     and all(q(o + 8 * k) >> 58 == 0 for k in range(1, r.nspecies)) and bin(q(o + 8)).count("1") >= 8:
                 cands.append(o)
+    if len(cands) == 2:  # Perfect Emerald's own beside Emerald's (as its learnsets): its own, the one with more bits
+        cands = [max(cands, key=lambda o: sum(bin(b).count("1") for b in r.d[o:o + 8 * r.nspecies]))]
     at["tm_compat"] = one("tm_compat", cands)
     tut = aligned(r, struct.pack("<15H", 5, 14, 25, 34, 38, 68, 69, 102, 118, 135, 138, 86, 153, 157, 164), 2)
     at["tutor_moves"] = one("tutor_moves", tut)
@@ -282,7 +575,18 @@ def find_teach_bits(r):
         n += 1
     size = 2 if n <= 16 else 4 if n <= 32 else 8
     at["tutor_compat"] = at["tutor_moves"] + 2 * n + (-(at["tutor_moves"] + 2 * n)) % min(size, 4)
-    assert not any(r.d[at["tutor_compat"]:at["tutor_compat"] + size]) and any(r.d[at["tutor_compat"] + size:at["tutor_compat"] + 2 * size]), "no tutor learnsets"
+    if any(r.d[at["tutor_compat"]:at["tutor_compat"] + size]):  # lists instead (Perfect Emerald's): a species' tutor numbers,
+        # ended by 0xFF, from there on, in the pointer table the code reads (entry 0 the first list)
+        at["tutor_lists"] = one("tutor_lists", refs(r, at["tutor_compat"]))
+        def tutor_bits(sp):
+            p, bits = r.ptr(at["tutor_lists"] + 4 * sp), 0
+            while p is not None and r.d[p] != 0xFF and r.d[p] < n:
+                bits, p = bits | 1 << r.d[p], p + 1
+            return bits
+        r.tutor_bits = tutor_bits
+        del at["tutor_compat"]
+    else:
+        assert any(r.d[at["tutor_compat"] + size:at["tutor_compat"] + 2 * size]), "no tutor learnsets"
     r.TUTORS = (n, size)
 
 
@@ -295,32 +599,32 @@ def pokedex(r):
     # ---------- moves ----------
     MV, (po, pz) = {}, L["power"]
     for i in range(1, r.nmoves):
-        o, n = at["moves"] + L["move"] * i, r.name(at["move_names"] + L["mlen"] * i, L["mlen"])
+        o, n = at["moves"] + L["move"] * i, r.mv_name(i)
         if n in ("-", ""):
             continue
         power, chance, t = r.u16(o + po) if pz == 2 else r.d[o + po], r.d[o + L["chance"]], type_of(r.d[o + L["type"]])
         MV[f"m{i}"] = {"n": n, "t": t, "k": "pso"[r.d[o + L["split"]]] if r.d[o + L["split"]] < 3 else "o",
                        "p": "—" if power <= 1 else str(power), "a": "—" if r.d[o + L["acc"]] == 0 else str(r.d[o + L["acc"]]),
-                       "pp": r.d[o + L["pp"]], "d": r.text(r.ptr(at["move_descs"] + 4 * (i - 1))),
+                       "pp": r.d[o + L["pp"]], "d": r.mv_desc(i),
                        "x": f"{chance}% chance of the extra effect." if chance and chance < 100 else ""}
-    ab_name = {i: r.name(at["ability_names"] + L["alen"] * i, L["alen"]) for i in range(r.nabilities)}
-    ab_desc = {i: r.text(r.ptr(at["ability_descs"] + 4 * i)) for i in range(r.nabilities)}
+    ab_name = {i: r.ab_name(i) for i in range(r.nabilities)}
+    ab_desc = {i: r.ab_desc(i) for i in range(r.nabilities)}
 
     # ---------- items ----------
-    it0, nitems = at["items"], r.nitems
+    it0, nitems, IZ, (idesc, ipocket) = at["items"], r.nitems, r.ITEMSZ, r.it_fields
     tm_moves = [r.u16(at["tm_moves"] + 2 * i) for i in range(L["ntm"] + 8)]
-    item_name = {i: r.name(it0 + 44 * i, 14) for i in range(1, nitems)}
+    item_name = {i: r.it_name(i) for i in range(1, nitems)}
     # each pocket number's category (F.ITCATS), by items known to be in each
     known = {"Poké Ball": 2, "Great Ball": 2, "Potion": 0, "Antidote": 0, "Oran Berry": 4, "Pecha Berry": 4, "TM01": 3, "TM02": 3,
              "Mach Bike": 1, "Acro Bike": 1, "Town Map": 1}
     votes = {}
     for i, n in item_name.items():
         if n in known:
-            votes.setdefault(r.d[it0 + 44 * i + 26], []).append(known[n])
+            votes.setdefault(r.d[it0 + IZ * i + ipocket], []).append(known[n])
     cat_of = {p: max(set(v), key=v.count) for p, v in votes.items()}
     ITEMS, ITIMG, ikey, icon_of, tm_of = [], [], {}, {}, {}
     for i, n in item_name.items():
-        o = it0 + 44 * i
+        o = it0 + IZ * i
         if n in ("????????", "") or n.startswith("?"):
             continue
         tm, mv_key = re.fullmatch(r"(TM|HM)(\d+)", n), None
@@ -330,16 +634,16 @@ def pokedex(r):
                 continue
             mv_key, n = f"m{mv}", f"{n} {MV[f'm{mv}']['n']}"
             tm_of[mv] = n.split()[0]
-        it = {"k": F.key_of(n.split()[0] if tm else n), "n": n, "c": cat_of.get(r.d[o + 26], 0),
-              "d": r.text(r.ptr(o + 20)) if r.ptr(o + 20) else "", "loc": []}
+        it = {"k": F.key_of(n.split()[0] if tm else n), "n": n, "c": cat_of.get(r.d[o + ipocket], 0),
+              "d": r.text(r.ptr(o + idesc)) if r.ptr(o + idesc) else "", "loc": []}
         if any(x["k"] == it["k"] for x in ITEMS):
             it["k"] += f"-{i}"
-        if r.u16(o + 16):
-            it["pr"] = r.u16(o + 16)
+        if r.it_price(i):
+            it["pr"] = r.it_price(i)
         if mv_key:
             it["mv"] = mv_key
         ic, pal = r.ptr(at["item_icons"] + 8 * i), r.ptr(at["item_icons"] + 8 * i + 4)
-        if ic is not None and pal is not None and r.d[ic] == 0x10 and r.d[pal] == 0x10:
+        if ic is not None and pal is not None and r.d[ic] == 0x10 and r.d[pal] == 0x10 and r.u32(pal) >> 8 >= 0x20:  # (16 colours)
             if (ic, pal) not in icon_of:
                 icon_of[(ic, pal)] = len(ITIMG)
                 ITIMG.append(base64.b64encode(F.png(24, 24, F.tiled(r.lz77(ic), 3, 3), r.colors(pal, compressed=True))).decode())
@@ -349,15 +653,12 @@ def pokedex(r):
     print(f"  {len(ITEMS)} items, {len(tm_of)} TMs and HMs, pockets {cat_of}")
 
     # ---------- Pokédex ----------
-    si, S, dexnum = at["species_info"], L["species"], at["dex_num"]
-    nevo, zevo = L["evo"]
-    evo_entries = lambda sp: [(r.u16(q), r.u16(q + 2), r.u16(q + 4)) for q in range(at["evolutions"] + nevo * zevo * sp,
-                                                                                    at["evolutions"] + nevo * zevo * (sp + 1), zevo) if r.u16(q)]
-    abilities_of = lambda sp: [r.u16(si + S * sp + a) for a in L["abilities"]]
+    si, S = at["species_info"], L["species"]
+    abilities_of = lambda sp: [r.u16(si + S * sp + a) for a in L["abilities"] + L.get("innates", ())]
     species, seen_data, alias, flags_of = [], {}, {}, {}
-    for sp in range(1, r.nspecies):
+    for sp in r.species_ids:
         o = si + S * sp
-        n, no = r.name(at["species_names"] + L["nlen"] * sp, L["nlen"]), r.u16(dexnum + 2 * (sp - 1))
+        n, no = r.sp_name(sp), r.dex_no(sp)
         if n in ("", "-", "?") or n.startswith("?") or not any(r.d[o:o + 6]) or r.ptr(at["palettes"] + 8 * sp) is None:
             continue
         fl = r.u16(o + L["flags"])
@@ -373,23 +674,21 @@ def pokedex(r):
     forms = L["forms"]
     form_of, form_edges = {}, []
     for sp, _, _ in species:
-        for how, prm, to in evo_entries(sp):
+        for how, prm, to in r.forms_of(sp):
             if how in forms:
                 kind = forms[how]
                 form_of[to] = (kind, item_name.get(prm, "") if kind != "mega-move" else "")
                 text = {"mega": f"Mega Evolution, holding {item_name.get(prm, prm)}", "primal": f"Primal Reversion, holding {item_name.get(prm, prm)}",
                         "mega-move": f"Mega Evolution, knowing {MV.get(f'm{prm}', {}).get('n', prm)}"}[kind]
                 form_edges.append((sp, to, text))
-    egg_moves, p = {}, at["egg_moves"]
-    while r.u16(p) != 0xFFFF:
+    egg_moves, p = {}, at.get("egg_moves")
+    while p is not None and r.u16(p) != 0xFFFF:
         v = r.u16(p)
         if v > 20000:
             cur = egg_moves.setdefault(v - 20000, [])
         else:
             cur.append(f"m{v}")
         p += 2
-    dz, catlen, dh, dw, dtx = L["dex"]
-    ndex = F.count_names(r, at["dex_entries"], catlen, dz) - 1
     prefix = [("mega", "Mega"), ("primal", "Primal"), ("alolan", "Alolan"), ("galarian", "Galarian"), ("hisuian", "Hisuian")]
     DX, SPR, IM, PL, key, name_of, used, first = [], {}, [], [], {}, {}, set(), {}
     for sp, no, n in species:
@@ -413,7 +712,9 @@ def pokedex(r):
         ev = r.u16(o + L["ev"])
         abilities = []
         for j, a in enumerate(abilities_of(sp)):
-            if a and a in ab_name and ab_name[a] not in [x[0] for x in abilities]:
+            if j >= 3 and a and a in ab_name:  # an innate (Elite Redux's): always active, beside the chosen one
+                abilities.append([f"{ab_name[a]} (innate)", ab_desc[a], 0])
+            elif a and a in ab_name and ab_name[a] not in [x[0] for x in abilities]:
                 abilities.append([ab_name[a], ab_desc[a], 1 if j == 2 else 0])
         g = b[L["gender"]]
         e = {"k": k, "n": n, "no": no, "rn": 0, "mg": 1 if fl & {"mega", "primal"} else 0, "tg": "",
@@ -424,20 +725,16 @@ def pokedex(r):
              "cy": b[L["cycles"]], "fr": b[L["friend"]], "ex": r.u16(o + L["exp"]), "ca": b[L["catch"]],
              "gr": F.GROWTH[b[L["growth"]]] if b[L["growth"]] < len(F.GROWTH) else "",
              "co": F.COLORS[b[L["color"]] & 0x7F] if (b[L["color"]] & 0x7F) < 10 else ""}
-        d = at["dex_entries"] + dz * no if 0 < no <= ndex else None
+        d = r.dex_of(no)
         if d is not None:
-            e.update({"cat": r.name(d, catlen), "h": r.u16(d + dh), "w": r.u16(d + dw), "tx": r.text(r.ptr(d + dtx)) if r.ptr(d + dtx) else ""})
-        lv, p = [], r.ptr(at["learnsets"] + 4 * sp)
-        while p is not None and r.u16(p) != 0xFFFF and len(lv) < 128:
+            e.update({"cat": d[0], "h": d[1], "w": d[2], "tx": d[3]})
+        lv, p = [], r.ptr(at["learnsets"] + 4 * sp) if sp < getattr(r, "nreal", r.nspecies) else None
+        while p is not None and r.u16(p) not in r.learn_end and len(lv) < 128:
             if f"m{r.u16(p)}" in MV:
                 lv.append([r.u16(p + 2), f"m{r.u16(p)}"])
             p += 4
         e["lv"] = lv
-        teach, p = [], r.ptr(at["teach"] + 4 * sp)
-        while p is not None and r.u16(p) not in (0, 0xFFFF) and len(teach) < 512:
-            teach.append(r.u16(p))
-            p += 2
-        teach = list(dict.fromkeys(teach))
+        teach = list(dict.fromkeys(r.teach_of(sp)))
         e["tm"] = [[t, f"m{m}"] for t, m in sorted(((tm_of[m], m) for m in teach if m in tm_of), key=lambda x: (x[0][:2] == "HM", x[0]))]
         e["tu"] = [f"m{m}" for m in teach if m not in tm_of and f"m{m}" in MV]
         e["eggm"] = egg_moves.get(sp, [])
@@ -467,7 +764,7 @@ def pokedex(r):
     # ---------- evolutions ----------
     EDGES, evos = [], L["evos"]
     for sp, _, _ in species:
-        for how, prm, to in evo_entries(sp):
+        for how, prm, to in r.evo_of(sp):
             if how in forms or to not in key or how >= len(evos) or (to in alias and key[to] == key[sp]):
                 if how not in forms and to in key and how >= len(evos):
                     EDGES.append({"a": key[sp], "b": key[to], "t": f"Evolution method {how} ({prm})", "mg": 0})
@@ -526,6 +823,53 @@ def check_emeraldextendedcut(c):
     assert {m.get("region") for m in ad["maps"]} >= {"Hoenn", "Johto", "Kanto", "Sevii Islands"}
     assert {"Littleroot Town", "Newbark Town", "Pallet Town", "Crossgate Town"} <= {m["name"] for m in ad["maps"]}
     print("  Emerald Extended Cut checks passed")
+
+
+def check_perfectemerald(c):
+    """Perfect Emerald (v8.6): Emerald's structs, 40-byte species, its own learnsets, TM and tutor sets, egg moves and wild
+    tables kept beside Emerald's. Facts read by hand from the ROM (offsets as find_tables() prints them)."""
+    F.common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    b = dx["bulbasaur"]
+    assert len(dx) == 431 and c["start"] == (25, 40) and b["s"] == [45, 49, 49, 65, 65, 45] and [a[0] for a in b["ab"]] == ["Overgrow"]
+    assert b["lv"][:3] == [[1, "m33"], [4, "m45"], [7, "m73"]] and [27, "m36"] in b["lv"]  # Take Down: its own list, not Emerald's
+    assert "m14" in b["tu"] and ["TM09", "m331"] in b["tm"] and "mime-jr" in dx and c["MV"]["m3"]["p"] == "20"  # Double Slap 20
+    r101 = next(a for a in c["DATA"] if a["name"] == "Route 101")["rows"]
+    assert len(r101) == 1 and r101[0]["d"][:3] == [["Wurmple", 40, "L2-3"], ["Poochyena", 40, "L2-3"], ["Zigzagoon", 9, "L2-3"]]
+    assert r101[0]["n"][0] == ["Poochyena", 60, "L2-3"], r101
+    ad = c["ATLASDATA"]
+    pins = {(m["name"], p[3]): ad["trainers"][p[6]] for m in ad["maps"] for p in m["pins"] if p[0] == "trainer"}
+    assert pins[("Route 102", "Youngster Calvin")]["mons"] == [["Poochyena", 5]]
+    assert pins[("Rustboro City", "Leader Roxanne")]["mons"] == [["Geodude", 12], ["Geodude", 12], ["Nosepass", 15]]
+    print("  Perfect Emerald checks passed")
+
+
+def check_eliteredux(c):
+    """Elite Redux: facts read by hand from the ROM (offsets as find_er_tables() prints them)."""
+    F.common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    b = dx["bulbasaur"]
+    assert b["s"] == [47, 49, 49, 65, 65, 45] and b["t"] == ["grass", "poison"] and b["cat"] == "Seed" and (b["h"], b["w"]) == (7, 69)
+    assert [a[0] for a in b["ab"]] == ["Chloroplast", "Pastel Veil", "Chlorophyll", "Overgrow (innate)", "Thick Fat (innate)",
+                                       "Poison Absorb (innate)"], b["ab"]
+    assert b["lv"][:2] == [[1, "m331"], [1, "m45"]] and len(b["lv"]) == 25 and ["TM06", "m92"] in b["tm"] and b["tu"]
+    assert dx["treecko"]["no"] == 252 and dx["terapagos"]["t"] == ["normal"] and len(dx) > 1700
+    edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
+    assert edges[("bulbasaur", "ivysaur")] == "Lv. 16" and edges[("kirlia", "gallade")] == "Lv. 30 (male)"
+    assert edges[("venusaur", "mega-venusaur-y")] == "Mega Evolution, holding Venusaurite Y" and ("eevee", "vaporeon") in edges
+    assert edges[("kyogre", "primal-kyogre")] == "Primal Reversion, holding Blue Orb" and ("vaporeon", "eevee") not in edges
+    assert c["MV"]["m85"] == {**c["MV"]["m85"], "n": "Thunderbolt", "k": "s", "p": "90", "pp": 15}
+    assert {"TM01 Focus Punch", "HM01 Cut", "Venusaurite X"} <= {i["n"] for i in c["ITEMS"]}
+    r101 = next(a for a in c["DATA"] if a["name"] == "Route 101")["rows"][0]
+    assert r101["m"] == "Walk" and r101["d"][:2] == [["Zigzagoon", 20, "L2"], ["Poochyena", 20, "L2"]], r101
+    ad = c["ATLASDATA"]
+    pins = [(m["name"], m.get("roomLabel"), p[3], ad["trainers"][p[6]]) for m in ad["maps"] for p in m["pins"] if p[0] == "trainer"]
+    calvin = next(t for n, room, who, t in pins if n == "Route 102" and who == "Youngster Calvin")
+    assert [x[0] for x in calvin["teams"]] == ["Normal", "Insane", "Hell"] and calvin["mons"][0] == ["Tinkatink", "cap"]
+    rox = next(t for n, room, who, t in pins if room == "Gym" and who == "Leader Roxanne")
+    assert rox["mons"][:2] == [["Anorith", "cap"], ["Lileep", "cap"]] and rox["pic"] is not None
+    assert c["start"] == (0, 9) and {"Littleroot Town", "Route 101", "Ever Grande City"} <= {m["name"] for m in ad["maps"]}
+    print("  Elite Redux checks passed")
 
 
 def check_runandbun(c):

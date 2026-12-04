@@ -332,7 +332,8 @@ def find_wild(r):
             refs += [x.start() for x in re.finditer(re.escape(p), r.d) if x.start() % 4 == 0]
     refs.sort()
     best = (0, 0, -1, 0)
-    for size in (20, 24, 44, 64, 84):  # the size whose run covers the most (a larger size on a tie); 44 and 64: 2 or 3 times
+    for size in (20, 24, 28, 44, 64, 84):  # the size whose run covers the most (a larger size on a tie); 44 and 64: 2 or 3 times
+        # (28: Elite Redux's, tools/import_emdecomp.py)
         ok = lambda o: r.ok(o, size) and r.d[o] != 0xFF and r.u16(o + 2) == 0 \
             and all(r.u32(o + j) == 0 or r.ptr(o + j) is not None for j in range(4, size, 4))
         for ref, at in ((ref, at) for ref in refs for at in range(4, size, 20)):  # a land table in any time's slot
