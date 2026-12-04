@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Builds the Yellow Legacy guide pack from the hack's own source code (github.com/cRz-Shadows/Pokemon_Yellow_Legacy).
+"""Builds the Yellow Legacy and Static Yellow guide packs from the hacks' own source code.
 
   git clone -q https://github.com/cRz-Shadows/Pokemon_Yellow_Legacy.git data-src/yellowlegacy   # once
   git -C data-src/yellowlegacy checkout -q V1.0.10   # the release (tag on 3a5358e, published 2024-07-04)
   python3 tools/import_yl.py                         # writes data-src/packs/yellow-legacy/
   python3 -I tools/make_pack.py data-src/packs/yellow-legacy data-src/packs-out
+
+  git clone -q https://github.com/CreamElDudJafar/StaticYellow.git data-src/staticyellow   # once
+  git -C data-src/staticyellow checkout -q v1.6.5    # builds the Thor's "Pokemon Static Yellow.gbc" byte for byte
+  python3 tools/import_yl.py staticyellow            # writes data-src/packs/static-yellow/
 
 Like tools/import_pc.py: it reads the pokeyellow-based assembly (base stats, learnsets, wild tables, map objects,
 scripts, pictures, blocksets...) and builds the constants a ROMDocs guide page holds, then hands them to
@@ -19,13 +23,18 @@ import import_pc as P  # its pure helpers: code, args, value, png_shades (absolu
 import import_romdocs
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, "data-src", "yellowlegacy")
-SLUG = "yellow-legacy"
+HACKS = {  # source folder in data-src: the pack. rev: +1 whenever this script's output changes, so installed copies update
+    "yellowlegacy": {"slug": "yellow-legacy", "name": "Yellow Legacy", "date": "2024-07-04", "rev": 0,
+                     "credit": "Pokédex, encounters, items, maps and sprites read from Yellow Legacy's source code "
+                               "(github.com/cRz-Shadows/Pokemon_Yellow_Legacy, V1.0.10) by TheSmithPlays, cRz Shadows and contributors."},
+    "staticyellow": {"slug": "static-yellow", "name": "Static Yellow", "date": "2025-10-25", "rev": 0,  # the v1.6.5 release
+                     "credit": "Pokédex, encounters, items, maps and sprites read from Static Yellow's source code "
+                               "(github.com/CreamElDudJafar/StaticYellow, v1.6.5) by CreamElDudJafar and contributors."},
+}
+HACK = "yellowlegacy"
+SRC = os.path.join(ROOT, "data-src", HACK)
+SLUG, CREDIT, PACKDATE, PACKREV = (HACKS[HACK][k] for k in ("slug", "credit", "date", "rev"))
 BUILD = set()  # -D flags: none is pokeyellow.gbc, the build the release patches come from
-CREDIT = ("Pokédex, encounters, items, maps and sprites read from Yellow Legacy's source code "
-          "(github.com/cRz-Shadows/Pokemon_Yellow_Legacy, V1.0.10) by TheSmithPlays, cRz Shadows and contributors.")
-PACKDATE = "2024-07-04"
-PACKREV = 0  # +1 whenever this script's output changes, so installed copies update
 ITCATS = ["Items", "Key Items", "TMs & HMs"]  # Gen 1 has no pockets: KeyItemFlags splits the bag, TMs/HMs are their own
 KINDL = {"g": "Ground item", "h": "Hidden item", "n": "NPC gift", "s": "Shop"}
 METHODS = ["Walk", "Surf", "Fish", "Static"]
@@ -67,7 +76,8 @@ def consts(rel, defs=False):
     """{NAME: n} of every const list in a file (const_def / const / const_skip / const_next and the macros built on
     const: map_const, trainer_const, add_tm, add_hm). defs: also every `DEF X EQU <number expression>` (aliases,
     NUM_ITEMS, FIRST_INDOOR_MAP...), const_value being the count at that line."""
-    out, n, macro = {}, 0, False
+    out, n, macro, known = {}, 0, False, {}
+    num = lambda e: value(re.sub(r"\b[A-Za-z_]\w*\b", lambda m: str(known.get(m.group(0), m.group(0))), e))  # const_def NUM_CITY_MAPS
     for l in lines(rel):
         c = code(l)
         w = c.split(None, 1)
@@ -75,20 +85,22 @@ def consts(rel, defs=False):
             macro = (macro or w[:1] == ["MACRO"]) and w[:1] != ["ENDM"]
             continue
         if w[0] == "const_def":
-            n = value(w[1]) if len(w) > 1 else 0
+            n = num(w[1]) if len(w) > 1 else 0
         elif w[0] == "const_next":
-            n = value(w[1])
+            n = num(w[1])
         elif w[0] == "const_skip":
             n += value(w[1]) if len(w) > 1 else 1
         elif w[0] in ("const", "map_const", "trainer_const", "add_tm", "add_hm"):
             name = w[1].split(",")[0].strip()
             out[{"add_tm": "TM_", "add_hm": "HM_"}.get(w[0], "") + name] = n
             n += 1
-        elif defs and re.match(r"DEF \w+ EQU ", c):
+        elif re.match(r"DEF \w+ EQU ", c):
             k, e = re.match(r"DEF (\w+) EQU (.+)", c).groups()
             e = re.sub(r"\b[A-Za-z_]\w*\b", lambda m: str(n) if m.group(0) == "const_value" else str(out.get(m.group(0), m.group(0))), e)
             try:
-                out[k] = value(e)
+                known[k] = value(e)
+                if defs:
+                    out[k] = known[k]
             except AssertionError:  # not a plain number (a string, or a name from another file)
                 pass
     return out
@@ -165,6 +177,12 @@ def gbc_palettes():
     return {i: r for i, r in enumerate(rows)} | {k: rows[v] for k, v in pal_c.items() if k.startswith("PAL_") and v < len(rows)}
 
 
+def pic_files():
+    """{label: picture file} of every `Label:: INCBIN "x.pic"` (gfx/pics.asm; Static Yellow has some in main.asm)."""
+    return {m.group(1): m.group(2) + ".png" for f in ("gfx/pics.asm", "main.asm") if os.path.isfile(os.path.join(SRC, f))
+            for m in (re.match(r'^(\w+)::\s*INCBIN "([^"]+)\.pic"', l) for l in lines(f)) if m}
+
+
 # ---------- the game's tables ----------
 
 def build():
@@ -239,7 +257,7 @@ def build():
 
     # ---------- Pokédex ----------
     growth = {c: proper(c[7:].replace("_", " ")) for c in consts("constants/pokemon_data_constants.asm") if c.startswith("GROWTH_")}
-    pic_file = {m.group(1): m.group(2) + ".png" for m in (re.match(r'^(\w+)::\s*INCBIN "([^"]+)\.pic"', l) for l in lines("gfx/pics.asm")) if m}
+    pic_file = pic_files()
     mon_pal = [code(l).split()[1] for l in labelled("data/pokemon/palettes.asm")["MonsterPalettes"] if re.match(r"\s*db\s+PAL_", l)]
     dex_ptr = [args(l, "dw")[0] for l in labelled("data/pokemon/dex_entries.asm")["PokedexEntryPointers"] if args(l, "dw")]
     dex_entry = labelled("data/pokemon/dex_entries.asm")
@@ -313,7 +331,9 @@ def build():
 
     # ---------- maps ----------
     map_c = consts("constants/map_constants.asm")
-    by_id = {v: k for k, v in map_c.items()}
+    by_id = {}
+    for k, v in map_c.items():  # the map, not a later const list in the same file (Static Yellow's FLYLOC_*)
+        by_id.setdefault(v, k)
     dims = {a[0]: (int(a[1]), int(a[2])) for a in (args(l, "map_const") for l in lines("constants/map_constants.asm")) if a and len(a) == 3}
     first_indoor = consts("constants/map_constants.asm", True)["FIRST_INDOOR_MAP"]
     num_city = consts("constants/map_constants.asm", True)["NUM_CITY_MAPS"]
@@ -418,19 +438,39 @@ def build():
 
     # fishing (engine/items/item_effects.asm): Old and Good Rod bite half the time and pick one of two Pokémon evenly,
     # anywhere; the Super Rod picks from the map's four slots by the thresholds in engine/items/super_rod.asm
-    rod = lambda f: [(a[1], 50, int(a[0])) for a in (args(l, "db") for l in lines(f)) if a]
-    old, good = rod("data/wild/old_rod.asm"), rod("data/wild/good_rod.asm")
-    cuts = [int(x, 16) for x in re.findall(r"cp \$(\w+)", "\n".join(labelled("engine/items/super_rod.asm")["GenerateRandomFishingEncounter"]))]
-    super_slots = [(b - a) * 100 / 256 for a, b in zip([0] + cuts, cuts + [256])]
-    super_rod = {}
-    for l in labelled("data/wild/super_rod.asm")["SuperRodFishingSlots"]:
-        a = args(l, "db")
-        if a and len(a) == 9:
-            super_rod[a[0]] = [(a[1 + 2 * j], super_slots[j], int(a[2 + 2 * j])) for j in range(4)]
-    for c in sorted(set(super_rod) | surf_maps, key=lambda c: map_c[c]):
-        if c in maps:
-            fish = [["OLD ROD", table(old)], ["GOOD ROD", table(good)]] + ([["SUPER ROD", table(super_rod[c])]] if c in super_rod else [])
-            add(c, {"sub": "", "m": "Fish", "hm": "Old / Good / Super Rod", "d": {"fish": fish}, "n": "same"})
+    if "OldRodData:" in "\n".join(lines("data/wild/old_rod.asm")):
+        # Static Yellow: every rod has its own groups by map (`dbw MAP, .Group`; `.Group: db count` then `db level,
+        # species`); ReadSuperRodData bites 3 times in 4, then picks one of the group's entries evenly
+        rods = []
+        for rod_name, f in (("OLD ROD", "old_rod"), ("GOOD ROD", "good_rod"), ("SUPER ROD", "super_rod")):
+            by_map, groups, cur = {}, {}, None
+            for l in lines(f"data/wild/{f}.asm"):
+                m = re.match(r"\s*(\.\w+):", l)
+                if m:
+                    cur = groups.setdefault(m.group(1), [])
+                elif args(l, "dbw"):
+                    by_map[args(l, "dbw")[0]] = args(l, "dbw")[1]
+                elif cur is not None and args(l, "db") and len(args(l, "db")) == 2:
+                    cur.append((args(l, "db")[1], int(args(l, "db")[0])))
+            rods.append((rod_name, {c: [(sp, 100 / len(groups[g]), lv) for sp, lv in groups[g]] for c, g in by_map.items()}))
+        for c in sorted({c for _, t in rods for c in t}, key=lambda c: map_c[c]):
+            if c in maps:
+                fish = [[n, table(t[c])] for n, t in rods if c in t]
+                add(c, {"sub": "", "m": "Fish", "hm": " / ".join(n.title()[:-4] for n, _ in fish) + " Rod", "d": {"fish": fish}, "n": "same"})
+    else:
+        rod = lambda f: [(a[1], 50, int(a[0])) for a in (args(l, "db") for l in lines(f)) if a]
+        old, good = rod("data/wild/old_rod.asm"), rod("data/wild/good_rod.asm")
+        cuts = [int(x, 16) for x in re.findall(r"cp \$(\w+)", "\n".join(labelled("engine/items/super_rod.asm")["GenerateRandomFishingEncounter"]))]
+        super_slots = [(b - a) * 100 / 256 for a, b in zip([0] + cuts, cuts + [256])]
+        super_rod = {}
+        for l in labelled("data/wild/super_rod.asm")["SuperRodFishingSlots"]:
+            a = args(l, "db")
+            if a and len(a) == 9:
+                super_rod[a[0]] = [(a[1 + 2 * j], super_slots[j], int(a[2 + 2 * j])) for j in range(4)]
+        for c in sorted(set(super_rod) | surf_maps, key=lambda c: map_c[c]):
+            if c in maps:
+                fish = [["OLD ROD", table(old)], ["GOOD ROD", table(good)]] + ([["SUPER ROD", table(super_rod[c])]] if c in super_rod else [])
+                add(c, {"sub": "", "m": "Fish", "hm": "Old / Good / Super Rod", "d": {"fish": fish}, "n": "same"})
 
     # ---------- scripts: who says what (text pointers), gifts, one-time battles, marts ----------
     script_files = {}
@@ -591,7 +631,7 @@ def build():
                                  statics, ikey, display, spec, text_spot)
     return {"DX": DX, "DATA": DATA, "ATLASDATA": ATLASDATA, "ATLASIMGS": ATLASIMGS, "MV": MV, "EDGES": EDGES, "SPR": SPR,
             "IM": IM, "PL": [], "NAMEKEY": {e["n"]: e["k"] for e in DX}, "DEX": {e["n"]: {"t": e["t"], "e": []} for e in DX},
-            "ITEMS": ITEMS, "ITCATS": ITCATS, "ITIMG": [], "DAYPARTS": [], "HACKNAME": "Yellow Legacy", "REGION": "",
+            "ITEMS": ITEMS, "ITCATS": ITCATS, "ITIMG": [], "DAYPARTS": [], "HACKNAME": HACKS[HACK]["name"], "REGION": "",
             "KINDL": KINDL, "METHODS": METHODS, "CREDIT": CREDIT, "PACKDATE": PACKDATE, "PACKREV": PACKREV}
 
 
@@ -677,7 +717,7 @@ def atlas(maps, map_c, dims, first_indoor, num_city, gbc, area_of, sub_of, rows,
     party_src = labelled("data/trainers/parties.asm")
     party_ptr = [args(l, "dw")[0] for l in party_src["TrainerDataPointers"] if args(l, "dw")]
     pic_ptr = [args(l, "pic_money")[0] for l in labelled("data/trainers/pic_pointers_money.asm")["TrainerPicAndMoneyPointers"] if args(l, "pic_money")]
-    pic_file = {m.group(1): m.group(2) + ".png" for m in (re.match(r'^(\w+)::\s*INCBIN "([^"]+)\.pic"', l) for l in lines("gfx/pics.asm")) if m}
+    pic_file = pic_files()
     trainers, portraits, portrait_of, trainer_of = [], [], {}, {}
 
     def parties(cls):
@@ -847,9 +887,55 @@ def check(c):
     assert len(c["ATLASIMGS"]) == len(atlas) and not c["PL"]
 
 
-def main():
+def check_staticyellow(c):
+    """Self-check against facts read by hand from the v1.6.5 source."""
+    dx = {e["k"]: e for e in c["DX"]}
+    assert len(c["DX"]) == 151 and [e["no"] for e in c["DX"]] == list(range(1, 152))
+    pika = dx["pikachu"]  # data/pokemon/base_stats/pikachu.asm: 60 55 50 90 70 (hp atk def spd spc), catch 190, exp 82
+    assert pika["s"] == [60, 55, 50, 70, 70, 90] and pika["t"] == ["electric"] and pika["ca"] == 190 and pika["ex"] == 82, pika
+    assert pika["lv"][:2] == [[1, "m83"], [1, "m44"]] and ["HM03", "m56"] in pika["tm"], (pika["lv"], pika["tm"])  # Surf by HM03
+    # evos_moves.asm: Kadabra keeps EVOLVE_TRADE and gains EVOLVE_LEVEL 44
+    assert [e["t"] for e in c["EDGES"] if e["a"] == "kadabra"] == ["Trade", "Lv. 44"]
+    tm01 = next(i for i in c["ITEMS"] if i["k"] == "tm01")
+    assert tm01["n"] == "TM01 Mega Punch" and tm01["pr"] == 3000, tm01
+    area = {a["name"]: a for a in c["DATA"]}
+    # data/wild/maps/Route1.asm by the slot chances 51 51 39 25 25 25 13 13 11 3 (/256): Pidgey in slots 0 1 4 5 6
+    walk = next(r for r in area["Route 1"]["rows"] if r["m"] == "Walk")["d"]
+    assert walk == [["Pidgey", 64.5, "L2-5"], ["Rattata", 25, "L2-3"], ["Spearow", 10.5, "L4-6"]], walk
+    # data/wild/*_rod.asm: Pallet Town's groups (old .Group1: Magikarp 5, Poliwag 5; super .Group1: Staryu 10 twice,
+    # Tentacool 10, Slowpoke 20), each entry equally likely
+    fish = dict(next(r for r in area["Pallet Town"]["rows"] if r["m"] == "Fish")["d"]["fish"])
+    assert fish["OLD ROD"] == [["Magikarp", 50, "L5"], ["Poliwag", 50, "L5"]], fish
+    assert fish["SUPER ROD"] == [["Staryu", 50, "L10"], ["Tentacool", 25, "L10"], ["Slowpoke", 25, "L20"]], fish
+    # CeruleanCaveB1F: object_event 3, 13, SPRITE_MEW, ..., MEW, 70
+    assert any(["Mew", "L70", "One-time battle"] in r["d"] for r in area["Cerulean Cave"]["rows"] if r["m"] == "Static")
+    for a in c["DATA"]:
+        for r in a["rows"]:
+            for t in ([r["d"]] if isinstance(r["d"], list) else [x for _, x in r["d"]["fish"]]):
+                if r["m"] != "Static":
+                    assert abs(sum(e[1] for e in t) - 100) < 0.6, (a["name"], r, t)
+    atlas = {(m["name"], m.get("roomLabel")): m for m in c["ATLASDATA"]["maps"]}
+    pallet, r1m = atlas[("Pallet Town", None)], atlas[("Route 1", None)]
+    assert r1m["world"][1] + r1m["h"] == pallet["world"][1] and r1m["world"][0] == pallet["world"][0]  # Route 1 north, offset 0
+    vf = atlas[("Viridian Forest", None)]
+    assert ["item", 1 * 16 + 8, 18 * 16 + 8, "potion", [], "h", ""] in vf["pins"]  # hidden_object 1, 18, POTION
+    assert ["item", 25 * 16 + 8, 11 * 16 + 8, "potion", [], "g", ""] in vf["pins"]  # object_event 25, 11, ... POTION
+    assert any(p[0] == "trainer" and p[3] == "Bug Catcher" for p in vf["pins"])
+    keys = {i["k"] for i in c["ITEMS"]}
+    assert all(p[3] in keys for m in atlas.values() for p in m["pins"] if p[0] == "item")
+    assert len(c["ATLASIMGS"]) == len(atlas) and not c["PL"]
+    print("  checks passed")
+
+
+def main(args):
+    global HACK, SRC, SLUG, CREDIT, PACKDATE, PACKREV
+    if args[:1] and args[0] not in HACKS or len(args) > 1:
+        sys.exit(__doc__)
+    HACK = args[0] if args else HACK
+    SRC = os.path.join(ROOT, "data-src", HACK)
+    SLUG, CREDIT, PACKDATE, PACKREV = (HACKS[HACK][k] for k in ("slug", "credit", "date", "rev"))
     c = build()
-    check(c)
+    check(c) if HACK == "yellowlegacy" else globals()["check_" + HACK](c)
     import_romdocs.import_guide(SLUG, {}, page=("", lambda name: c.get(name)))
     locs = sum(1 for i in c["ITEMS"] if i["loc"])
     rows = sum(len(a["rows"]) for a in c["DATA"])
@@ -858,4 +944,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])
