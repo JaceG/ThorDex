@@ -1430,8 +1430,9 @@ def main(args):
 
 
 def tables_of(row):
-    d = row["d"]
-    return [x for _, x in d["fish"]] if isinstance(d, dict) else [d]
+    """A row's tables: its one, or each time of day's ("g"), fishing's rod by rod."""
+    ds = [d for _, d in row["g"]] if "g" in row else [row["d"]]
+    return [x for d in ds for x in ([x for _, x in d["fish"]] if isinstance(d, dict) else [d])]
 
 
 def check_ashgray(c):
