@@ -60,17 +60,17 @@ HACKS = {
     "ashgray": {"slug": "ash-gray", "name": "Ash Gray", "sha1": "1ee1557db1e4c2e0e94c6306efcc40506bc40cc9",
                 "credit": "Pokédex, encounters, items, maps and sprites read from the Ash Gray ROM (by metapod23), "
                           "using the pret FireRed decompilation for its formats.",
-                "date": "2015-05-09", "rev": 1, "connected_first": True,  # rev 1: Pallet Town's overview label
+                "date": "2015-05-09", "rev": 2, "connected_first": True,  # rev 1: Pallet Town's overview label; 2: no junk items past the table
                 "names": {389: "Crystal Onix"},  # blue Onix, a one-time battle in Crystal Cove; FireRed has no No. 389
                 "sevii": "Orange Islands"},  # its map sections after Kanto's: Valencia, Mikan, Sunburst, Mandarin Island...
     "rocketedition": {"slug": "rocket-edition", "name": "Fire Red Rocket Edition", "sha1": "033d05374ae34eb84fae62c693ca8f3da23dd1bd",
                       "credit": "Pokédex, encounters, items, maps and sprites read from the Fire Red Rocket Edition ROM (by colonelsalt), "
                                 "using the pret FireRed decompilation for its formats.",
-                      "date": "2020-08-29", "rev": 0, "connected_first": True},  # v1.02's own date unconfirmed: the hack's source release on GitHub
+                      "date": "2020-08-29", "rev": 1, "connected_first": True},  # v1.02's own date unconfirmed: the hack's source release on GitHub
     "ultraviolet": {"slug": "ultra-violet", "name": "Ultra Violet", "sha1": "3b6c51d8fb6b513bdd01b7bda3ed8965bc985d58",
                     "credit": "Pokédex, encounters, items, maps and sprites read from the Ultra Violet ROM (by LocksmithArmy), "
                               "using the pret FireRed decompilation for its formats.",
-                    "date": "2018-06-10", "rev": 0, "connected_first": True, "ferry": True},  # v1.22's listed update; the ROM shows no version
+                    "date": "2018-06-10", "rev": 1, "connected_first": True, "ferry": True},  # v1.22's listed update; the ROM shows no version
     "dnsperfectfirered": {"slug": "perfect-fire-red", "name": "Perfect Fire Red", "sha1": "927ab759f9d6c412ceea604c2941780c69de2eaf",
                           "credit": "Pokédex, encounters, items, maps and sprites read from the Perfect Fire Red ROM (by DarthBR and "
                                     "CreamELDudJafar), using the pret FireRed decompilation for its formats.",
@@ -87,18 +87,18 @@ HACKS = {
     "gaia": {"slug": "gaia", "name": "Gaia", "sha1": "d5b1e77975fcda831e0e9a7b527906bf3f40ecd0",
              "credit": "Pokédex, encounters, items, maps and sprites read from the Gaia ROM (by Spherical Ice), "
                        "using the pret FireRed decompilation for its formats.",
-             "date": "2018-11-08", "rev": 0, "connected_first": True, "kanto": "Orbtus", "evos": EVOS_EXPANDED},  # v3.2's release
+             "date": "2018-11-08", "rev": 1, "connected_first": True, "kanto": "Orbtus", "evos": EVOS_EXPANDED},  # v3.2's release
     "glazed": {"slug": "glazed", "name": "Glazed", "sha1": "cab1cb353deefc15498e7b37160aafe772d62776",
                "credit": "Pokédex, encounters, items, maps and sprites read from the Glazed ROM (by Lucbui), "
                          "using the pret Emerald decompilation for its formats.",
-               "date": "2022-05-12", "rev": 0, "connected_first": True, "kanto": "Tunod",  # 9.1's patch file date
+               "date": "2022-05-12", "rev": 1, "connected_first": True, "kanto": "Tunod",  # 9.1's patch file date
                # its map sections' names (gRegionMapEntries): Johto's among Tunod's, then Rankor's islands
                "regions": [("Johto", [(0x29, 0x30), (0x33, 0x34), (0x54, 0x55), (0x5E, 0x93), (0x9B, 0xA1), (0xAD, 0xB0)]),
                            ("Rankor", [(0x34, 0x35), (0xA1, 0xAB)])]},
     "lightplatinum": {"slug": "light-platinum", "name": "Light Platinum", "sha1": "625fcf5859bef24a8b5bdff642e078a79b19ff2d",
                       "credit": "Pokédex, encounters, items, maps and sprites read from the Light Platinum ROM (by WesleyFG; "
                                 "English by Ruka Prince, Ash493 and Snakebyte), using the pret Ruby decompilation for its formats.",
-                      "date": "2017-05-11", "rev": 0, "connected_first": True, "kanto": "Zhery",  # the English patch's upload
+                      "date": "2017-05-11", "rev": 1, "connected_first": True, "kanto": "Zhery",  # the English patch's upload
                       # Lauren's map sections: its 500 routes, towns and road (gRegionMapEntries); the rest are Zhery's
                       "regions": [("Lauren", [(0x1B, 0x1C), (0x29, 0x37), (0x3D, 0x3F), (0x42, 0x43), (0x50, 0x51)])]},
     "unbound": {"slug": "unbound", "name": "Unbound", "sha1": "b4776b82a4c7915d0fadeaa27e013523f99dfd94",
@@ -109,6 +109,16 @@ HACKS = {
                 # its map table, each group's address XORed with a key: what its Overworld_GetMapHeaderByGroupAndId
                 # (replaced: ldr r2, =0x09ED15D5; bx r2) reads, ldr r3, =0x08B70498 ... ldr r3, =0x00B749DE; eors
                 "map_groups": (0xB70498, 0xB749DE)},  # the ROM file's date: the ROM shows no version
+    "odyssey": {"slug": "odyssey", "name": "Odyssey", "sha1": "8745ddbdbfadf6abaf66de4e9055923b62eb4668",
+                "credit": "Pokédex, encounters, items, maps and sprites read from the Odyssey ROM (by PacoScarso), "
+                          "using the pret FireRed decompilation for its formats.",
+                "date": "2025-07-01", "rev": 0, "connected_first": True, "kanto": "Talrega", "sevii": "Talrega"},  # v4.1.1's month: the ROM shows no version
+    "ghostgrey": {"slug": "ghost-grey", "name": "Ghost Grey", "sha1": "fc52390b8cb831745620e1f0e02c34ba09406d55",
+                  "credit": "Pokédex, encounters, items, maps and sprites read from the Ghost Grey ROM (by JoeyZeed), "
+                            "using the pret FireRed decompilation for its formats.",
+                  "date": "2026-10-06", "rev": 0, "connected_first": True, "sevii": "Kanto",  # v1.0.4's listed update: the ROM shows no version
+                  "tutors": False,  # its tutor code moved: no table pointer at FireRed's site, table not looked for
+                  "props": True},  # 116 species slots are cutscene pictures (all stats 1: "Car", "MirrorM", "BlueHoF")
     "firered": {"sha1": "dd5945db9b930750cb39d00c84da8571feebf417"},  # vanilla FireRed (USA 1.1): the check only
 }
 # Where the game's code holds each table's address: literal pool offsets in FireRed (USA) 1.0, 1.1 (and the function
@@ -235,9 +245,9 @@ class Rom:
     NMETA, NTILE, NPAL, MTSIZE, IDMASK = 640, 640, 7, 16, 0x3FF
     new_battle = False  # pokeemerald-expansion's trainerbattle (tools/import_romatlas.py)
     group_xor = 0  # a hack that stores its map groups' addresses XORed with a key (HACKS "map_groups")
-    # struct Item: its size, name length, and where itemId, price, description and pocket are (itemId None: none);
-    # TUTORS: (count, bytes of flags a species) where it isn't the game's (tools/import_frdecomp.py)
-    ITEM, TUTORS, DEX = (44, 14, 14, 0x10, 0x14, 0x1A), None, None
+    # struct Item: its size, name length, and where price, description and pocket are; TUTORS: (count, bytes of flags
+    # a species) and DEX: struct PokedexEntry's layout (build()), where a hack's aren't the game's (tools/import_frdecomp.py)
+    ITEM, TUTORS, DEX = (44, 14, 0x10, 0x14, 0x1A), None, None
 
     game = "fr"
 
@@ -264,6 +274,9 @@ class Rom:
         for name, offs in SITES.items():
             if name != "new_game_warp":
                 self.at[name] = self.ptr(offs[self.rev])
+                if self.at[name] is None and name.startswith("tutor_"):  # tutor code a hack replaced (Ghost Grey's): HACKS tutors False
+                    del self.at[name]
+                    continue
                 assert self.at[name] is not None, f"{name}: no table pointer at {offs[self.rev]:#x}"
 
     def trainer_info(self, tid):
@@ -717,7 +730,7 @@ def map_facts(r, maps, reach):
 # ---------- the guide ----------
 
 def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connected_first=False, ferry=False, kanto="Kanto", evos=None,
-          regions=None, tutors=True):
+          regions=None, tutors=True, props=False):
     """Every constant import_guide reads, as a dict. Without atlas / sprites, the quick read the vanilla check uses.
     sevii: what the hack calls the region of the map sections after Kanto's; names: {dex number: name} for a hack's
     own forms that share a species' name, named by hand."""
@@ -763,17 +776,22 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
 
     # ---------- items ----------
     it0 = r.at["items"]
-    isize, ilen, iid, iprice, idesc, ipocket = r.ITEM
+    isize, ilen, iprice, idesc, ipocket = r.ITEM
     # FireRed's 375 items, or a hack's more: to the last name before 16 empty slots in a row (Unbound's have gaps)
     nitems, gap = 375, 0
     while gap < 16 and nitems < 4096:
         gap = 0 if count_names(r, it0 + isize * nitems, ilen) else gap + 1
         nitems += 1
+    # an expanded table has real names right after the game's own items (FireRed's 375, Emerald's 377, Ruby's 349);
+    # an unexpanded one has other data there that reads as names ("Ë)?ÌËË?", "Razz"): it stops at the game's count
+    base = {"fr": 375, "e": 377, "r": 349}[r.game]
+    if sum(bool(re.fullmatch(r"[A-Z0-9][A-Za-z0-9 .'’\-é♂♀&:/]*", r.name(it0 + isize * i, ilen))) for i in range(base, base + 16)) < 8:
+        nitems, gap = base, 0
     item_name = {i: r.name(it0 + isize * i, ilen) for i in range(1, nitems - gap)}
     ITEMS, ITIMG, ikey, icon_of = [], [], {}, {}
     for i, n in item_name.items():
         o = it0 + isize * i
-        if n in ("????????", "") or iid is not None and r.u16(o + iid) != i and len(item_name) < 375:  # (an expanded table's own ids: Unbound's)
+        if n in ("????????", ""):  # (not by its id field: an expanded table has its own ids, Unbound's TMs, Odyssey's Shards)
             continue
         tm = re.fullmatch(r"(TM|HM)(\d+)", n)
         mv_key = None
@@ -1046,6 +1064,14 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
             row["sub"] = sub_of(c)
             area["rows"].append(row)
     DATA = [a for a in areas.values() if a["rows"]]
+    if props:  # species slots a hack uses for cutscene pictures (Ghost Grey's "Car", "BlueHoF"): every base stat 0 or 1,
+        # or a leftover name ("h Poké", ".exeggcute"); out of the Pokédex unless met in a wild table or a script
+        met = {e[0] for a in DATA for x in a["rows"] for t in tables_of(x) for e in t}
+        gone = {e["k"] for e in DX if (max(e["s"]) <= 1 or not re.match(r"[A-Z0-9]", e["n"])) and e["n"] not in met}
+        DX[:] = [e for e in DX if e["k"] not in gone]
+        EDGES[:] = [e for e in EDGES if e["a"] not in gone and e["b"] not in gone]
+        for k in gone:
+            del SPR[k]
     for a in DATA:
         if all(x["m"] in ("Surf", "Fish") for x in a["rows"]):
             a["kind"] = "water"
@@ -1235,7 +1261,7 @@ def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey,
     comps.sort(key=len, reverse=True)
     box = {}  # region -> [x0, y0, x1, y1] placed so far (metatiles)
     for comp in comps:
-        rg = max({region(maps[c]) for c in comp}, key=lambda x: sum(region(maps[c]) == x for c in comp))
+        rg = max(dict.fromkeys(region(maps[c]) for c in comp), key=lambda x: sum(region(maps[c]) == x for c in comp))
         x0, y0 = min(pos[c][0] for c in comp), min(pos[c][1] for c in comp)
         shift = (box[rg][0] - x0, box[rg][3] + 8 - y0) if rg in box else (-x0, -y0)  # an island: below what's placed
         for c in comp:
@@ -1286,7 +1312,7 @@ def main(args):
         r.at["map_groups"], r.group_xor = hack["map_groups"]
     c = build(r, sevii=hack.get("sevii", "Sevii Islands"), names=hack.get("names"), connected_first=hack.get("connected_first", False),
               ferry=hack.get("ferry", False), kanto=hack.get("kanto", "Kanto"), evos=hack.get("evos"), regions=hack.get("regions"),
-              tutors=hack.get("tutors", True))
+              tutors=hack.get("tutors", True), props=hack.get("props", False))
     globals()["check_" + args[0]](c)
     vanilla = os.path.join(ROMS, "firered.gba")
     if os.path.isfile(vanilla):  # the same reader on the vanilla ROM must give vanilla values
@@ -1530,6 +1556,39 @@ def check_unbound(c):
     assert edges[("sneasel", "weavile")] == "Level up holding Razor Claw at night" and not any("method" in e["t"] for e in c["EDGES"])
     assert len(dx["bulbasaur"]["tm"]) > 20 and {"Dresco Town", "Route 1"} <= {a["name"] for a in c["DATA"]}
     print("  Unbound checks passed")
+
+
+def check_odyssey(c):
+    """Odyssey: its own species and places on FireRed 1.0's tables, facts read with xxd."""
+    common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    # species 405 at 0x2573D0 (gSpeciesInfo + 28 * 405): 64 aa a0 78 64 64 0b 03 05 fa: "DINOGATOR", No. 383 (Groudon's)
+    dino = dx["dinogator"]
+    assert dino["no"] == 383 and dino["s"] == [100, 170, 160, 100, 100, 120] and dino["t"] == ["water", "poison"] and dino["ca"] == 5
+    assert c["start"] == (4, 1) and c["split"] and len(c["DX"]) == 411 and len(dx) == len(c["DX"])
+    areas = {a["name"]: a for a in c["DATA"]}
+    assert {"Fibernia Woods", "Yggdrasil", "Cave of Athari", "Coastal Road"} <= set(areas)
+    fw = next(x for x in areas["Fibernia Woods"]["rows"] if x["m"] == "Walk")
+    assert fw["d"][:2] == [["Bellsprout", 20, "L2-4"], ["Spearow", 20, "L2-4"]], fw["d"]
+    assert {m.get("region") for m in c["ATLASDATA"]["maps"]} == {None, "Talrega"}
+    # items stop at FireRed's 375: what follows the table ("Ë)?ÌËË?") isn't items
+    assert not any(re.search(r"[ËÌÒÙŒ]", i["n"]) for i in c["ITEMS"]) and any(i["n"] == "Red Shard" for i in c["ITEMS"])
+    print("  Odyssey checks passed")
+
+
+def check_ghostgrey(c):
+    """Ghost Grey: Kanto in 2049 on FireRed 1.0's tables, with cutscene pictures in species slots left out."""
+    common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    # "CAR" (species 385, every stat 1) is a cutscene picture; "SabrinaEye" (363, stats 1 too) is met in a table
+    assert "car" not in dx and "bluehof" not in dx and "sabrinaeye" in dx and len(dx) == len(c["DX"]) == 292
+    assert dx["gengar"]["s"] == [60, 65, 60, 130, 75, 110] and dx["gengar"]["t"] == ["ghost", "poison"]
+    r1 = next(a for a in c["DATA"] if a["name"] == "Route 1")
+    assert next(x for x in r1["rows"] if x["m"] == "Walk")["d"][0] == ["Greavard", 45, "L2-4"]
+    atlas = {m["key"]: m for m in c["ATLASDATA"]["maps"]}
+    assert atlas["3.19"]["world"][1] == atlas["3.0"]["world"][1] - 40 * 16 and {m.get("region") for m in atlas.values()} == {None, "Kanto"}
+    assert not any(re.search(r"[ËÌÒÙŒ]", i["n"]) for i in c["ITEMS"])
+    print("  Ghost Grey checks passed")
 
 
 def check_vanilla(c):
