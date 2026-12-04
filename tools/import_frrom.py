@@ -65,6 +65,10 @@ EVOS_HYPER = {16: "Level up knowing {move}", 17: "Level up in {sec}", 18: "Lv. {
               26: "Lv. {p} with a {utype}-type Pokémon in the party", 27: "Use {item} (male)", 28: "Use {item} (female)",
               30: "Lv. {p} at dusk", 250: "Ultra Burst", 251: "Mega Evolution, holding {item}", 252: "Mega Evolution, knowing {move}",
               253: "Primal Reversion, holding {item}", 255: None, "low_byte": True}
+# Crystal Advance's, read from who uses each: 16 Politoed's King's Rock, Happiny's Oval Stone; 17 Tangrowth's AncientPower;
+# 18 Froslass, Vespiquen, Wormadam and 19 Glalie, Gallade, Mothim at a level; 20 Mantine's Remoraid
+EVOS_CRYSTAL = {16: "Level up holding {item}", 17: "Level up knowing {move}", 18: "Lv. {p} (female)", 19: "Lv. {p} (male)",
+                20: "Level up with {species} in the party"}
 HACKS = {
     "ashgray": {"slug": "ash-gray", "name": "Ash Gray", "sha1": "1ee1557db1e4c2e0e94c6306efcc40506bc40cc9",
                 "credit": "Pokédex, encounters, items, maps and sprites read from the Ash Gray ROM (by metapod23), "
@@ -80,15 +84,15 @@ HACKS = {
                     "credit": "Pokédex, encounters, items, maps and sprites read from the Ultra Violet ROM (by LocksmithArmy), "
                               "using the pret FireRed decompilation for its formats.",
                     "date": "2018-06-10", "rev": 1, "connected_first": True, "ferry": True},  # v1.22's listed update; the ROM shows no version
-    "dnsperfectfirered": {"slug": "perfect-fire-red", "name": "Perfect Fire Red", "sha1": "927ab759f9d6c412ceea604c2941780c69de2eaf",
+    "dnsperfectfirered": {"slug": "perfect-fire-red", "name": "Perfect Fire Red", "sha1": "11f9915fc935d4345302b47fed07dddbab09d5d0",
                           "credit": "Pokédex, encounters, items, maps and sprites read from the Perfect Fire Red ROM (by DarthBR and "
                                     "CreamELDudJafar), using the pret FireRed decompilation for its formats.",
-                          "date": "2025-01-22", "rev": 0, "connected_first": True, "ferry": True},  # v5.5's listed update
+                          "date": "2025-01-22", "rev": 1, "connected_first": True, "ferry": True},  # v5.5's listed update; rev 1: the 2026-12-03 ROM
     # game code BPGE, but FireRed inside: Game Freak's header says "pokemon red version" and every table is at FireRed 1.0's
-    "dnsperfectleafgreen": {"slug": "perfect-leaf-green", "name": "Perfect Leaf Green", "sha1": "9ba88bb87bedf9248307ddbee526fcb4e8ff94cc",
+    "dnsperfectleafgreen": {"slug": "perfect-leaf-green", "name": "Perfect Leaf Green", "sha1": "eaeb2e92ace81d76b8a8bd1b9c0415037a80d575",
                             "credit": "Pokédex, encounters, items, maps and sprites read from the Perfect Leaf Green ROM (by DarthBR and "
                                       "CreamELDudJafar), using the pret FireRed decompilation for its formats.",
-                            "date": "2025-01-22", "rev": 0, "connected_first": True, "ferry": True},
+                            "date": "2025-01-22", "rev": 1, "connected_first": True, "ferry": True},  # rev 1: the 2026-12-03 ROM
     "dnsperfectwaterblue": {"slug": "perfect-water-blue", "name": "Perfect Water Blue", "sha1": "26bae0353f4a3a79d45ff5339257a1a07ee7dd6d",
                             "credit": "Pokédex, encounters, items, maps and sprites read from the Perfect Water Blue ROM (by DarthBR and "
                                       "CreamELDudJafar), using the pret FireRed decompilation for its formats.",
@@ -96,7 +100,7 @@ HACKS = {
     "gaia": {"slug": "gaia", "name": "Gaia", "sha1": "d5b1e77975fcda831e0e9a7b527906bf3f40ecd0",
              "credit": "Pokédex, encounters, items, maps and sprites read from the Gaia ROM (by Spherical Ice), "
                        "using the pret FireRed decompilation for its formats.",
-             "date": "2018-11-08", "rev": 1, "connected_first": True, "kanto": "Orbtus", "evos": EVOS_EXPANDED},  # v3.2's release
+             "date": "2018-11-08", "rev": 2, "connected_first": True, "kanto": "Orbtus", "evos": EVOS_EXPANDED},  # v3.2's release
     "glazed": {"slug": "glazed", "name": "Glazed", "sha1": "cab1cb353deefc15498e7b37160aafe772d62776",
                "credit": "Pokédex, encounters, items, maps and sprites read from the Glazed ROM (by Lucbui), "
                          "using the pret Emerald decompilation for its formats.",
@@ -113,7 +117,7 @@ HACKS = {
     "unbound": {"slug": "unbound", "name": "Unbound", "sha1": "b4776b82a4c7915d0fadeaa27e013523f99dfd94",
                 "credit": "Pokédex, encounters, items, maps and sprites read from the Unbound ROM (by Skeli Games), "
                           "using the pret FireRed decompilation and CFRU's source for its formats.",
-                "date": "2023-03-30", "rev": 2, "connected_first": True, "kanto": "Borrius", "sevii": "Borrius",  # rev 1: Shadow Base; 2: no Mega reverts
+                "date": "2023-03-30", "rev": 3, "connected_first": True, "kanto": "Borrius", "sevii": "Borrius",  # rev 1: Shadow Base; 2: no Mega reverts; 3: CFRU learnsets
                 "evos": EVOS_CFRU, "tutors": False,  # its tutor table runs into the TM list in a format not worked out
                 # its map table, each group's address XORed with a key: what its Overworld_GetMapHeaderByGroupAndId
                 # (replaced: ldr r2, =0x09ED15D5; bx r2) reads, ldr r3, =0x08B70498 ... ldr r3, =0x00B749DE; eors
@@ -132,7 +136,7 @@ HACKS = {
                      "credit": "Pokédex, encounters, items, maps and sprites read from the Hyper Emerald ROM (by Destvol, Satochu "
                                "and others; English by Luciano fire, Gustavo Neves and Li Yun), using the pret Emerald "
                                "decompilation for its formats.",
-                     "date": "2026-01-25", "rev": 0, "connected_first": True, "kanto": "Hoenn", "evos": EVOS_HYPER,  # v5.7's listed update
+                     "date": "2026-01-25", "rev": 1, "connected_first": True, "kanto": "Hoenn", "evos": EVOS_HYPER,  # v5.7's listed update; rev 1: learnsets
                      # Sinnoh's towns, routes and lakes among its map sections (gRegionMapEntries); the rest are Hoenn's
                      "regions": [("Sinnoh", [(0x33, 0x37), (0x5B, 0x65), (0x6D, 0x6E), (0x6F, 0x71), (0x7A, 0x7B), (0x7D, 0x7E),
                                              (0x7F, 0x81), (0x84, 0x8A), (0x8B, 0x8D), (0x8E, 0x96), (0x97, 0x9E), (0x9F, 0xA1),
@@ -145,7 +149,7 @@ HACKS = {
     "ashesjourney": {"slug": "ashes-journey", "name": "Ashes Journey", "sha1": "838e41e058584769a572844ee44b3ba15f4f87ce",
                      "credit": "Pokédex, encounters, items, maps and sprites read from the Ashes Journey ROM, "
                                "using the pret FireRed decompilation and CFRU's source for its formats.",
-                     "date": "2026-12-04", "rev": 1, "connected_first": True,  # rev 1: Megas from their species, not back
+                     "date": "2026-12-04", "rev": 2, "connected_first": True,  # rev 1: Megas from their species, not back; 2: CFRU learnsets
                      "evos": EVOS_CFRU, "tutors": False,  # CFRU (Dynamic Pokémon Expansion) on FireRed 1.0
                      "nmoves": 896,  # its last move, Rapid Flow (895), then script words: "Set Flag", "Item"
                      "colors": False,  # every species' is 0 (Red)
@@ -154,11 +158,32 @@ HACKS = {
     "radicalred": {"slug": "radical-red", "name": "Radical Red", "sha1": "964f951a0fdaf209e4ea1344883ef0d557bb3a80",
                    "credit": "Pokédex, encounters, items, maps and sprites read from the Radical Red ROM (by soupercell), "
                              "using the pret FireRed decompilation and CFRU's source for its formats.",
-                   "date": "2024-03-22", "rev": 0, "connected_first": True,  # v4.1's release: the ROM shows no version
+                   "date": "2024-03-22", "rev": 1, "connected_first": True,  # v4.1's release: the ROM shows no version; rev 1: learnsets
                    "evos": EVOS_CFRU, "tutors": False,  # CFRU on FireRed 1.0
                    "nmoves": 1004,  # its last move, Rapid Flow (1003), then garbage ("xo6HsTl5Uym1")
                    "colors": False,  # every species' is 0 (Red)
                    "at": {"type_names": 0x110140C}},  # CFRU's names (23 Fairy)
+    "gschronicles": {"slug": "gs-chronicles", "name": "GS Chronicles", "sha1": "25f8840ecb58e584edf18ffde35f845e94f3f17c",
+                     "credit": "Pokédex, encounters, items, maps and sprites read from the GS Chronicles ROM, "
+                               "using the pret FireRed decompilation and CFRU's source for its formats.",
+                     "date": "2026-06-30", "rev": 0, "connected_first": True,  # the Thor file's date: the ROM shows no version
+                     "kanto": "Johto", "sevii": "Kanto",  # its map sections after Johto's: Pewter City, Routes 3-6
+                     "evos": EVOS_CFRU, "tutors": False,  # CFRU on FireRed 1.0
+                     "nmoves": 938,  # its last move, Rapid Flow (937), then "F-"
+                     "colors": False,  # every species' is 0 (Red)
+                     # no Pokédex number, used by no trainer or encounter the reader finds: 253 "Missingno." (all stats 0)
+                     # and 706 "Warrior" (FireRed's "?" picture), 1274-1278 copies with 1 or 255 HP (Bellsprout, Seaking...)
+                     "skip": (253, 706, 1274, 1275, 1276, 1277, 1278)},
+    "vega": {"slug": "vega", "name": "Vega", "sha1": "fc5d3f5f24f33b8e595ae2fbe1afded740ed19bb",
+             "credit": "Pokédex, encounters, items, maps and sprites read from the Vega ROM (by its Japanese team; English by "
+                       "Dr. Akimbo), using the pret FireRed decompilation for its formats.",
+             "date": "2020-08-23", "rev": 0, "connected_first": True, "kanto": "Tohoak"},  # GameBrew's last update: the ROM shows no version
+    "crystaladvance": {"slug": "crystal-advance", "name": "Crystal Advance", "sha1": "8bbb95e3a9686b00eeadbde49e0118964a7c7a97",
+                       "credit": "Pokédex, encounters, items, maps and sprites read from the Crystal Advance ROM (by Kertra, "
+                                 "from Liquid Crystal by Linkandzelda and Zeikku), using the pret FireRed decompilation for its formats.",
+                       "date": "2022-01-21", "rev": 0, "connected_first": True, "sevii": "Johto",  # Johto's sections after Kanto's
+                       "evos": EVOS_CRYSTAL, "names": {29: "Nidoran♀", 32: "Nidoran♂"},  # it names both "Nidoran"
+                       "mapsecs": (0x58, 0xF4)},  # its map sections run on past FireRed's to 0xF3 (Science Complex)
     "firered": {"sha1": "dd5945db9b930750cb39d00c84da8571feebf417"},  # vanilla FireRed (USA 1.1): the check only
 }
 # Where the game's code holds each table's address: literal pool offsets in FireRed (USA) 1.0, 1.1 (and the function
@@ -291,6 +316,7 @@ class Rom:
     nmoves = None  # HACKS "nmoves": where a hack's move names stop, when other strings follow them (Ashes Journey's "Set Flag")
     body_colors = True  # HACKS "colors": False where every species' body colour is 0 (CFRU's DPE leaves it unset)
     fairy = None  # HACKS "fairy": the type a hack made Fairy in ???'s place (Ashes Journey's 9)
+    skip = ()  # HACKS "skip": species slots that are no Pokémon (GS Chronicles' "Missingno.", its scripted copies)
 
     game = "fr"
 
@@ -415,8 +441,8 @@ class Rom:
                     a, b = self.d[i], self.d[i + 1]
                     i += 2
                     n, back = (a >> 4) + 3, ((a & 0xF) << 8 | b) + 1
-                    for _ in range(n):
-                        out.append(out[-back])
+                    for _ in range(n):  # before the start: what the BIOS finds in its buffer, taken as 0 (Vega's Syleafid)
+                        out.append(out[-back] if back <= len(out) else 0)
                 else:
                     out.append(self.d[i])
                     i += 1
@@ -895,7 +921,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
         # dex number 0: a hack's own species outside the Pokédex (Rocket Edition's MissingNo.); FireRed's slots after
         # its species ("Bad Egg", the Unown letters), which an expanded table names; a form with no stats of its own
         # (Meowstic-F); a name stored another way ("ÈÎwËÌs"), a slot with no picture data (Hyper Emerald's 990-993, its last Bulbasaur)
-        if n not in ("?", "", "Bad Egg") and not re.fullmatch(r"Unown ?[A-Z!?]", n) and not re.match(r"[À-ÿŒœ]", n) \
+        if sp not in r.skip and not re.fullmatch(r"\?*", n) and n != "Bad Egg" and not re.fullmatch(r"Unown ?[A-Z!?]", n) and not re.match(r"[À-ÿŒœ]", n) \
                 and (sp < NUM_SPECIES or any(r.d[si + 28 * sp:si + 28 * sp + 6])) \
                 and r.d[r.ptr(r.at["palettes"] + 8 * sp) or 0] == 0x10:
             species.append((sp, no, n))
@@ -905,7 +931,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     # 5 evolutions a species (40 bytes), or 16 in an expanded engine (Gaia, Unbound): the size that has Bulbasaur
     # evolving into Ivysaur at Lv. 16
     evo = r.at["evolutions"]
-    stride = next((s for s in (40, 128, 120) if (r.u16(evo + s), r.u16(evo + s + 2), r.u16(evo + s + 4)) == (4, 16, 2)), 40)
+    stride = next((s for s in (40, 128, 120, 64) if (r.u16(evo + s), r.u16(evo + s + 2), r.u16(evo + s + 4)) == (4, 16, 2)), 40)  # 64: Crystal Advance's 8
     # 120: Ashes Journey's 16 a species, each moved back to a 40-byte row (40 * (128 * sp // 40)), where its CFRU code
     # reads 128 * sp: all of FireRed's 184 evolutions fit the rows, 84 fit the code's reading (logged for review)
     evo_slots = (lambda sp: range(evo + 40 * (128 * sp // 40), evo + 40 * (128 * (sp + 1) // 40), 8)) if stride == 120 else \
@@ -934,6 +960,8 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
         for sp in back:  # one keeping its species' number between two of them (Venusaur's, 254); not a battle form (Meloetta's)
             if megas.get(sp - 1, ("",))[0] == megas.get(sp + 1, ("",))[0] == "Gigantamax":
                 megas.setdefault(sp, ("Gigantamax", ""))
+    # level-up moves: CFRU's 3-byte entries where Bulbasaur's first move reads as level 0 in FireRed's packed u16
+    lv3 = (r.u16(r.ptr(r.at["learnsets"] + 4) or 0) >> 9) == 0
     first, used = {}, set()
     # the header's dex count (FireRed's 386), or as many entries as have a category name: an expanded Pokédex that
     # kept the header (Gaia's 721, Unbound's 800 and more)
@@ -979,7 +1007,10 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
         if d is not None:
             e.update({"cat": r.name(d, catlen), "h": r.u16(d + dh), "w": r.u16(d + dw), "tx": r.text(r.ptr(d + dtx)) if r.ptr(d + dtx) else ""})
         lv, p = [], r.ptr(r.at["learnsets"] + 4 * sp)
-        while p is not None and r.u16(p) != 0xFFFF and len(lv) < 64:
+        while p is not None and lv3 and r.d[p + 2] != 0xFF and len(lv) < 64:  # CFRU's: u16 move, u8 level; level 0xFF ends
+            lv.append([r.d[p + 2], f"m{r.u16(p)}"])
+            p += 3
+        while p is not None and not lv3 and r.u16(p) != 0xFFFF and len(lv) < 64:  # FireRed's: move | level << 9
             lv.append([r.u16(p) >> 9, f"m{r.u16(p) & 0x1FF}"])
             p += 2
         e["lv"] = lv
@@ -1412,7 +1443,9 @@ def main(args):
     if "map_groups" in hack:
         r.at["map_groups"], r.group_xor = hack["map_groups"]
     r.at.update(hack.get("at", {}))
-    r.fairy, r.nmoves, r.body_colors = hack.get("fairy"), hack.get("nmoves"), hack.get("colors", True)
+    r.fairy, r.nmoves, r.body_colors, r.skip = hack.get("fairy"), hack.get("nmoves"), hack.get("colors", True), hack.get("skip", ())
+    if "mapsecs" in hack:  # map sections named past FireRed's (Crystal Advance's to 0xF3)
+        r.MAPSECS = hack["mapsecs"]
     c = build(r, sevii=hack.get("sevii", "Sevii Islands"), names=hack.get("names"), connected_first=hack.get("connected_first", False),
               ferry=hack.get("ferry", False), kanto=hack.get("kanto", "Kanto"), evos=hack.get("evos"), regions=hack.get("regions"),
               tutors=hack.get("tutors", True), props=hack.get("props", False))
@@ -1655,6 +1688,7 @@ def check_unbound(c):
     common_checks(c)
     dx = {e["k"]: e for e in c["DX"]}
     assert len(dx) == len(c["DX"]) and {"mega-charizard-x", "gigantamax-charizard", "sylveon", "toxtricity"} <= set(dx)
+    assert dx["bulbasaur"]["lv"][:4] == [[1, "m33"], [1, "m45"], [3, "m22"], [6, "m74"]]  # CFRU's 3-byte learnsets
     edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
     assert edges[("rockruff", "lycanroc")] == "Lv. 25 during the day" and edges[("eevee", "sylveon")] == "Level up knowing a Fairy-type move"
     assert edges[("sneasel", "weavile")] == "Level up holding Razor Claw at night" and not any("method" in e["t"] for e in c["EDGES"])
@@ -1715,6 +1749,7 @@ def check_hyperemerald(c):
     areas = {a["name"]: a for a in c["DATA"]}
     assert {"Route 201", "Lake Verity", "Littleroot Town", "Solaceon Ruins"} <= set(areas)
     assert any(e[0] == "Unown" for x in areas["Solaceon Ruins"]["rows"] for t in tables_of(x) for e in t)
+    assert dx["bulbasaur"]["lv"][:4] == [[1, "m33"], [1, "m45"], [3, "m22"], [6, "m74"]]  # 3-byte learnsets, as CFRU's
     print("  Hyper Emerald checks passed")
 
 
@@ -1741,6 +1776,7 @@ def check_ashesjourney(c):
     assert c["split"] and len(c["MV"]) == 895 and c["MV"]["m55"]["k"] == "s"
     assert not any(e["co"] for e in c["DX"])
     assert dx["clefairy"]["t"] == ["fairy"] and dx["sylveon"]["t"] == ["fairy"] and dx["bulbasaur"]["s"] == [45, 49, 49, 65, 65, 45]
+    assert dx["bulbasaur"]["lv"][:4] == [[1, "m33"], [3, "m45"], [7, "m73"], [9, "m22"]]  # CFRU's 3-byte learnsets
     edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
     assert edges[("bulbasaur", "ivysaur")] == "Lv. 16" and edges[("charmander", "charmeleon")] == "Lv. 16"
     assert edges[("eevee", "sylveon")] == "Level up knowing a Fairy-type move" and len(edges) > 550
@@ -1759,6 +1795,7 @@ def check_radicalred(c):
     assert len(dx) == len(c["DX"]) == 1346 and c["start"] == (4, 1) and c["split"] and len(c["MV"]) == 1003
     assert dx["clefairy"]["t"] == ["fairy"] and dx["bulbasaur"]["s"] == [45, 49, 49, 65, 65, 45] and dx["pecharunt"]["no"] == 1025
     assert {"mega-charizard-x", "mega-mewtwo-y", "mega-butterfree", "mega-alcremie"} <= set(dx)
+    assert dx["bulbasaur"]["lv"][:4] == [[1, "m33"], [3, "m45"], [7, "m73"], [9, "m345"]]  # CFRU's 3-byte learnsets
     assert [(dx[k]["no"], dx[k]["t"]) for k in ("tauros", "tauros-fighting")] == [(128, ["normal"]), (0, ["fighting"])]
     edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
     assert edges[("bulbasaur", "ivysaur")] == "Lv. 16" and edges[("eevee", "sylveon")] == "Level up knowing a Fairy-type move"
@@ -1769,6 +1806,56 @@ def check_radicalred(c):
     assert {m.get("region") for m in c["ATLASDATA"]["maps"]} == {None, "Kanto", "Sevii Islands"}
     assert not any(re.search(r"[ËÌÒÙŒ]|Free Space|Dont Use", i["n"]) for i in c["ITEMS"])
     print("  Radical Red checks passed")
+
+
+def check_gschronicles(c):
+    """GS Chronicles (CFRU on FireRed 1.0, a Gold and Silver remake): Johto first, a few Kanto routes, no junk species."""
+    common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    assert len(dx) == len(c["DX"]) == 1252 and c["start"] == (0, 4) and c["split"] and len(c["MV"]) == 937
+    assert not any(e["no"] == 0 for e in c["DX"]) and dx["clodsire"]["no"] == 910  # the skipped slots: none left outside the Pokédex
+    assert dx["chikorita"]["no"] == 152 and dx["clefairy"]["t"] == ["fairy"] and dx["bulbasaur"]["s"] == [45, 50, 50, 65, 65, 45]
+    assert dx["bulbasaur"]["lv"][:4] == [[1, "m33"], [1, "m45"], [1, "m74"], [4, "m71"]]  # CFRU's 3-byte learnsets
+    edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
+    assert edges[("chikorita", "bayleef")] == "Lv. 16" and edges[("eevee", "sylveon")] == "Level up knowing a Fairy-type move"
+    assert edges[("charizard", "mega-charizard-x")] == "Mega Evolution, holding Charizite X" and len(edges) > 600
+    r29 = next(a for a in c["DATA"] if a["name"] == "Route 29")
+    assert [x["d"][:2] for x in r29["rows"] if x["m"] == "Walk" and not x["sub"]] == [[["Sentret", 25, "L2-3"], ["Hoothoot", 25, "L2-3"]]]
+    assert {"New Bark Town", "Ruins of Alph", "Sprout Tower", "Lake of Rage"} <= {a["name"] for a in c["DATA"]}
+    assert {m.get("region") for m in c["ATLASDATA"]["maps"]} == {None, "Johto", "Kanto"}
+    assert not any(re.search(r"[ËÌÒÙŒ]|Free Space|Dont Use", i["n"]) for i in c["ITEMS"])
+    print("  GS Chronicles checks passed")
+
+
+def check_vega(c):
+    """Vega (FireRed 1.0 with its creators' patch): the Tohoak region, its own Pokémon in Kanto's slots, boss copies after No. 386."""
+    common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    assert len(dx) == len(c["DX"]) == 397 and c["start"] == (4, 1) and not c["split"]
+    assert (dx["nimbleaf"]["no"], dx["nimbleaf"]["t"], dx["nimbleaf"]["s"]) == (1, ["grass"], [42, 53, 40, 63, 40, 70])
+    assert dx["nimbleaf"]["lv"][:2] == [[1, "m10"], [1, "m39"]] and dx["asphere-no-392"]["t"] == ["ice", "dragon"]
+    edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
+    assert edges[("nimbleaf", "leafrond")] == "Lv. 16" and edges[("leafrond", "syleafid")] == "Lv. 34" and len(edges) > 190
+    porcelia = next(a for a in c["DATA"] if a["name"] == "Porcelia Town")
+    assert porcelia["rows"][0]["d"][:2] == [["Buizel", 90, "L10-20"], ["Cuppa", 10, "L10-25"]]
+    assert {"Route 501", "Junopsis City", "Sphere Ruins"} <= {a["name"] for a in c["DATA"]}
+    assert {m.get("region") for m in c["ATLASDATA"]["maps"]} == {None, "Tohoak"}
+    print("  Vega checks passed")
+
+
+def check_crystaladvance(c):
+    """Crystal Advance (FireRed 1.0 binary hack): map sections past FireRed's, 8 evolutions a species, its own methods."""
+    common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    assert len(dx) == len(c["DX"]) == 700 and c["start"] == (6, 17) and c["split"] and len(c["MV"]) == 510
+    assert not any(e["n"].startswith("?") for e in c["DX"]) and dx["nidoran-f"]["no"] == 29 and dx["nidoran-m"]["no"] == 32
+    edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
+    assert edges[("gastly", "haunter")] == "Lv. 25" and edges[("dratini", "dragonair")] == "Lv. 30" and len(edges) > 350
+    assert edges[("seadra", "kingdra")] == "Level up holding Dragon Scale" and edges[("kirlia", "gallade")] == "Lv. 30 (male)"
+    assert edges[("mantyke", "mantine")] == "Level up with Remoraid in the party" and not any("method" in t for t in edges.values())
+    assert {"New Bark Town", "Ruins Of Alph", "Pallet Town", "Valencia Port", "Mt. Silver"} <= {a["name"] for a in c["DATA"]}
+    assert {m.get("region") for m in c["ATLASDATA"]["maps"]} == {None, "Kanto", "Johto"}
+    print("  Crystal Advance checks passed")
 
 
 def check_vanilla(c):
