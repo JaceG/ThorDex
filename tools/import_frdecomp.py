@@ -20,7 +20,8 @@ import import_romdocs
 
 KANTO_MAPSEC = F.KANTO_MAPSEC
 
-# item: struct Item as the hack has it: (size, name length, itemId offset or None, price, description, pocket).
+# item: struct Item as the hack has it: (size, name length, price, description, pocket); dex: struct PokedexEntry's
+# (category length, height, weight, description); evos: its evolution methods after FireRed's (import_frrom.build()).
 # pockets: the bag's pockets, POCKET_* order (an item's pocket - 1)
 HACKS = {
     "animeversion": {"slug": "anime-version", "name": "Anime Version", "sha1": "a3a04fa4508fb53e8fbd51bb1f0df394d0572152",
@@ -28,7 +29,7 @@ HACKS = {
                                "on Recharged Yellow by Jaizu), using the pret FireRed decompilation for its formats.",
                      "date": "2026-12-03", "rev": 0, "connected_first": True,  # the ROM file's date: it shows no version
                      # 48 bytes: an 18-byte name, no itemId; price 18, holdEffect 20, description 24, pocket 30
-                     "item": (48, 18, None, 18, 24, 30),
+                     "item": (48, 18, 18, 24, 30),
                      # its evolution method 16 (Clamperl's): the Linking Cord used while it holds DeepSeaTooth / Scale
                      "evos": {16: "Use {item} while it holds {uitem}"},
                      # struct PokedexEntry: a 14-byte category, height 14, weight 16, description 20 (0x24 bytes still)
@@ -140,10 +141,11 @@ def find_tables(r):
     seed = [o - 0x24 for v_ in variants("Seed") for o in aligned(r, A.enc(v_) + b"\xff", 1)
             if r.d[o + 3 * 0x24:o + 3 * 0x24 + 7] in (A.enc("Lizard") + b"\xff", A.enc("LIZARD") + b"\xff")]
     at["dex_entries"] = one("dex_entries", seed)
-    # sprites (data.c): gMonPaletteTable, CompressedSpritePalettes {LZ77 data, tag species} for species 0, 1, 2...,
-    # with gMonShinyPaletteTable (tags species + SPECIES_SHINY_TAG, 500) right after it; gMonFrontPicTable and
-    # gMonBackPicTable before them, CompressedSpriteSheets {LZ77 data of 0x800 bytes, 0x800, species} as many: front
-    # first. (Anime Version also has a table of two-frame front pictures, 0x1000 bytes each: not FireRed's.)
+    # sprites (data.c): CompressedSpriteSheets {LZ77 data, 0x800, species} for species 0, 1, 2... (a front picture may
+    # hold two frames, as Emerald's do), CompressedSpritePalettes {LZ77 data, species}. gMonBackPicTable is the sheet
+    # table right before gMonPaletteTable, gMonShinyPaletteTable (tags species + SPECIES_SHINY_TAG, 500) right after
+    # that; gMonFrontPicTable the other sheet table as long, the one the code points to most (Anime Version keeps
+    # FireRed's front pictures, unused, beside the two-frame ones it shows)
     def run(o, tag, size=None):
         n = 0
         while r.ptr(o + 8 * n) is not None and r.d[r.ptr(o + 8 * n)] == 0x10 and r.u16(o + 8 * n + 4 + 2 * (size is not None)) == tag + n \
@@ -151,14 +153,13 @@ def find_tables(r):
             n += 1
         return n
     allsheets = [m.start() for m in re.finditer(rb"...[\x08\x09]\x00\x08\x00\x00...[\x08\x09]\x00\x08\x01\x00", r.d, re.S)
-                 if m.start() % 4 == 0 and r.u32(r.ptr(m.start() + 8)) >> 8 == 0x800]
-    sheets = [o for o in allsheets if run(o, 0, 0x800) >= 400]
-    assert len(sheets) == 2 and run(sheets[0], 0, 0x800) == run(sheets[1], 0, 0x800), [hex(x) for x in sheets]
-    at["front_pics"], at["back_pics"] = sorted(sheets)
-    nsp = run(sheets[0], 0, 0x800)
-    at["palettes"] = at["back_pics"] + 8 * nsp  # (Anime Version has a second palette table, of other colours, elsewhere)
-    at["shiny_palettes"] = at["palettes"] + 8 * nsp
-    assert run(at["palettes"], 0) == nsp and run(at["shiny_palettes"], 500) == nsp
+                 if m.start() % 4 == 0 and r.u32(r.ptr(m.start() + 8)) >> 8 in (0x800, 0x1000)]
+    sheets = {o: run(o, 0, 0x800) for o in allsheets if run(o, 0, 0x800) >= 400}
+    at["back_pics"] = one("back_pics", [o for o, n in sheets.items() if run(o + 8 * n, 0) == n and run(o + 16 * n, 500) == n])
+    nsp = sheets[at["back_pics"]]
+    at["palettes"], at["shiny_palettes"] = at["back_pics"] + 8 * nsp, at["back_pics"] + 16 * nsp
+    refs = lambda o: len(aligned(r, struct.pack("<I", o + 0x08000000)))
+    at["front_pics"] = max((o for o, n in sheets.items() if n == nsp and o != at["back_pics"]), key=refs)
     # gItems: entry 1 Master Ball, entry 2 Ultra Ball, at the hack's record size
     size = r.ITEM[0]
     at["items"] = one("items", [o for o in name_table(r, "Master Ball", "Ultra Ball", size)])
