@@ -113,7 +113,7 @@ HACKS = {
     "unbound": {"slug": "unbound", "name": "Unbound", "sha1": "b4776b82a4c7915d0fadeaa27e013523f99dfd94",
                 "credit": "Pokédex, encounters, items, maps and sprites read from the Unbound ROM (by Skeli Games), "
                           "using the pret FireRed decompilation and CFRU's source for its formats.",
-                "date": "2023-03-30", "rev": 1, "connected_first": True, "kanto": "Borrius", "sevii": "Borrius",  # rev 1: Shadow Base
+                "date": "2023-03-30", "rev": 2, "connected_first": True, "kanto": "Borrius", "sevii": "Borrius",  # rev 1: Shadow Base; 2: no Mega reverts
                 "evos": EVOS_CFRU, "tutors": False,  # its tutor table runs into the TM list in a format not worked out
                 # its map table, each group's address XORed with a key: what its Overworld_GetMapHeaderByGroupAndId
                 # (replaced: ldr r2, =0x09ED15D5; bx r2) reads, ldr r3, =0x08B70498 ... ldr r3, =0x00B749DE; eors
@@ -145,12 +145,20 @@ HACKS = {
     "ashesjourney": {"slug": "ashes-journey", "name": "Ashes Journey", "sha1": "838e41e058584769a572844ee44b3ba15f4f87ce",
                      "credit": "Pokédex, encounters, items, maps and sprites read from the Ashes Journey ROM, "
                                "using the pret FireRed decompilation and CFRU's source for its formats.",
-                     "date": "2026-12-04", "rev": 0, "connected_first": True,
+                     "date": "2026-12-04", "rev": 1, "connected_first": True,  # rev 1: Megas from their species, not back
                      "evos": EVOS_CFRU, "tutors": False,  # CFRU (Dynamic Pokémon Expansion) on FireRed 1.0
                      "nmoves": 896,  # its last move, Rapid Flow (895), then script words: "Set Flag", "Item"
                      "colors": False,  # every species' is 0 (Red)
                      "fairy": 9,  # Clefairy, Togepi, Sylveon and an Arceus form are type 9 (FireRed's ???)
                      "at": {"type_names": 0x14B9AA4}},  # CFRU's names (23 Fairy, which its Sylveon evolution names)
+    "radicalred": {"slug": "radical-red", "name": "Radical Red", "sha1": "964f951a0fdaf209e4ea1344883ef0d557bb3a80",
+                   "credit": "Pokédex, encounters, items, maps and sprites read from the Radical Red ROM (by soupercell), "
+                             "using the pret FireRed decompilation and CFRU's source for its formats.",
+                   "date": "2024-03-22", "rev": 0, "connected_first": True,  # v4.1's release: the ROM shows no version
+                   "evos": EVOS_CFRU, "tutors": False,  # CFRU on FireRed 1.0
+                   "nmoves": 1004,  # its last move, Rapid Flow (1003), then garbage ("xo6HsTl5Uym1")
+                   "colors": False,  # every species' is 0 (Red)
+                   "at": {"type_names": 0x110140C}},  # CFRU's names (23 Fairy)
     "firered": {"sha1": "dd5945db9b930750cb39d00c84da8571feebf417"},  # vanilla FireRed (USA 1.1): the check only
 }
 # Where the game's code holds each table's address: literal pool offsets in FireRed (USA) 1.0, 1.1 (and the function
@@ -945,7 +953,10 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
             n = f"{n} ({types})" if f"{n} ({types})" not in used and types != first[(no, n)] else \
                 next(f"{n} (Form {j})" for j in range(2, 99) if f"{n} (Form {j})" not in used)
         elif count[n] > 1 and d is None and any(x == n and y != no for _, y, x in species):
-            n = f"{n} (No. {no})"  # a hack's own species under another's name (Ash Gray's No. 388 Onix)
+            # a hack's own species under another's name (Ash Gray's No. 388 Onix); one outside the Pokédex with other
+            # types is a form: by its types (Radical Red's Paldean Tauros, No. 0)
+            n = f"{n} ({types})" if no == 0 and f"{n} ({types})" not in used and all(t != types for (_, x), t in first.items() if x == n) \
+                else f"{n} (No. {no})"
         if n in used:  # two forms of one name (Gigantamax Urshifu's two styles)
             n = next(f"{n} (Form {j})" for j in range(2, 99) if f"{n} (Form {j})" not in used)
         first.setdefault((no, orig), types)
@@ -1013,6 +1024,11 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
             if how in evos and evos[how] is None:  # a form's way back: an edge only to a Gigantamax form it has no other
                 if megas.get(sp, ("",))[0] == "Gigantamax" and not any(e["b"] == key[sp] for e in EDGES):
                     EDGES.append({"a": key[to], "b": key[sp], "t": "Gigantamax", "mg": 0})
+                continue
+            if how in (253, 254) and how in evos and 255 not in evos and to < sp and sp in megas:  # CFRU's form back to its
+                # species (the battle's revert): no edge, or the form's only one turned forward (Ashes Journey's)
+                if not any(e["b"] == key[sp] for e in EDGES):
+                    EDGES.append({"a": key[to], "b": key[sp], "t": "Mega Evolution" if how == 254 else "Gigantamax", "mg": 0})
                 continue
             if how in evos:
                 u = r.u16(o + 6)
@@ -1726,12 +1742,32 @@ def check_ashesjourney(c):
     assert dx["clefairy"]["t"] == ["fairy"] and dx["sylveon"]["t"] == ["fairy"] and dx["bulbasaur"]["s"] == [45, 49, 49, 65, 65, 45]
     edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
     assert edges[("bulbasaur", "ivysaur")] == "Lv. 16" and edges[("charmander", "charmeleon")] == "Lv. 16"
-    assert edges[("eevee", "sylveon")] == "Level up knowing a Fairy-type move" and len(edges) > 600
+    assert edges[("eevee", "sylveon")] == "Level up knowing a Fairy-type move" and len(edges) > 550
+    assert not any("holding 0" in t for t in edges.values())  # the forms' reverts: no edges back
     r1 = next(a for a in c["DATA"] if a["name"] == "Route 1")
     assert next(x for x in r1["rows"] if x["m"] == "Walk")["d"][:2] == [["Starly", 46, "L2-4"], ["Zigzagoon", 25, "L3"]]
     assert {m.get("region") for m in c["ATLASDATA"]["maps"]} == {None, "Kanto"}
     assert not any(re.search(r"[ËÌÒÙŒ]|Free Space|Dont Use", i["n"]) for i in c["ITEMS"])
     print("  Ashes Journey checks passed")
+
+
+def check_radicalred(c):
+    """Radical Red (CFRU on FireRed 1.0): evolutions from its 40-byte rows, Fairy as type 23, Paldean Tauros outside the Pokédex."""
+    common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    assert len(dx) == len(c["DX"]) == 1346 and c["start"] == (4, 1) and c["split"] and len(c["MV"]) == 1003
+    assert dx["clefairy"]["t"] == ["fairy"] and dx["bulbasaur"]["s"] == [45, 49, 49, 65, 65, 45] and dx["pecharunt"]["no"] == 1025
+    assert {"mega-charizard-x", "mega-mewtwo-y", "mega-butterfree", "mega-alcremie"} <= set(dx)
+    assert [(dx[k]["no"], dx[k]["t"]) for k in ("tauros", "tauros-fighting")] == [(128, ["normal"]), (0, ["fighting"])]
+    edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
+    assert edges[("bulbasaur", "ivysaur")] == "Lv. 16" and edges[("eevee", "sylveon")] == "Level up knowing a Fairy-type move"
+    assert edges[("charizard", "mega-charizard-x")] == "Mega Evolution, holding CharzarditeX" and ("mega-charizard-x", "charizard") not in edges
+    assert not any("holding 0" in t for t in edges.values()) and len(edges) > 600
+    r1 = next(a for a in c["DATA"] if a["name"] == "Route 1")
+    assert next(x for x in r1["rows"] if x["m"] == "Walk")["d"][:2] == [["Rattata", 20, "L2"], ["Pidgey", 20, "L2"]]
+    assert {m.get("region") for m in c["ATLASDATA"]["maps"]} == {None, "Kanto", "Sevii Islands"}
+    assert not any(re.search(r"[ËÌÒÙŒ]|Free Space|Dont Use", i["n"]) for i in c["ITEMS"])
+    print("  Radical Red checks passed")
 
 
 def check_vanilla(c):
