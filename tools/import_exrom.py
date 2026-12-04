@@ -299,7 +299,7 @@ def find_region_map(r):
     def ok(o):
         return r.ok(o, 8) and r.d[o + 2] and r.d[o + 3] and r.d[o] < 64 and r.d[o + 1] < 64 and \
             (A.is_text(r, r.ptr(o + 4), 40) or r.ptr(o + 4) is not None and r.d[r.ptr(o + 4)] == 0xFF)
-    best = (0, None, 0)
+    best = (-1, None, 0)  # (-1: a first run that names nothing still compares)
     for m in re.finditer(rb"(?=[\x00-\x3f][\x00-\x3f][\x01-\x3f][\x01-\x3f]...[\x08\x09])", r.d, re.S):  # overlapping
         o = m.start()
         if o % 4 or not ok(o) or ok(o - 8):

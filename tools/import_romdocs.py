@@ -56,6 +56,8 @@ GUIDE = {
         "Soul Basement": ["18-4"],  # Lavender Town has no tables of its own; the Soul House pin
         "Route 10": ["7-14"], "Power Plant Ruins": ["7-14"],  # its Power Plant pin
         "Palace Outside": ["30-2"], "Forbidden Palace": ["30-2"], "Palace Ruins": ["30-2"]}},
+    # every species' EV yield is 0 in its ROM (tools/import_emdecomp.py): no EV filter
+    "run-and-bun": {"filters": ["method", "time", "type"]},
 }
 DEFAULT = {"filters": ["method", "time", "type", "ev"]}  # the filters ROMDocs' guides have; time only with times of day
 TYPE_ORDER = ["normal", "fire", "water", "grass", "electric", "ice", "fighting", "poison", "ground", "flying", "psychic",
