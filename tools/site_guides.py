@@ -10,8 +10,8 @@ import html, json, os, re, sys, zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(ROOT, "site", "index.html")
 # the guides for Game Boy and Game Boy Color games; every other guide is for a Game Boy Advance game
-GB = {"crystal-inheritance", "crystal-legacy", "lavender", "mystic-crystal", "polished-crystal", "silver-mirror",
-      "yellow-legacy", "yellow-rediscovered"}
+GB = {"crystal-clear", "crystal-inheritance", "crystal-legacy", "lavender", "mystic-crystal", "orange", "polished-crystal",
+      "prism", "silver-mirror", "static-yellow", "yellow-legacy", "yellow-rediscovered"}
 TABS = [("dex", "Pokédex"), ("wild", "Wild"), ("items", "Items"), ("info", "Info"), ("atlas", "Atlas")]
 
 

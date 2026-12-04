@@ -4,7 +4,7 @@
 
 Game Boy, Game Boy Color and GBA games only need one of the Thor's screens. ThorDex fills the other with a full guide
 to the game: the Pokédex, what you can catch where, where every item is, and a map of every area with its doors, items
-and trainers. It has guides for 31 fan games and ROM hacks you download as you need them, and PokeMMO built in.
+and trainers. It has guides for 56 fan games and ROM hacks you download as you need them, and PokeMMO built in.
 
 **[⬇ Download the latest APK](https://github.com/JaceG/ThorDex/releases/latest/download/ThorDex.apk)** ·
 **[🌐 getthordex.com](https://getthordex.com)**
@@ -59,7 +59,7 @@ in one tap; tell it which emulator you play in under Options → Swap screens wi
 
 | Game Boy Advance | Game Boy and Game Boy Color |
 |---|---|
-| Aesthetic Red · Ash Gray · Bill's Secret Garden DX · Brisk Emerald · Ceruleum · Classic · Crestfall · Elysium · Emerald Adventure · Fire Red Rocket Edition · Gaia · Generation 3 Evolved · Glazed · Lazarus · Light Platinum · Perfect Fire Red · Perfect Leaf Green · Perfect Water Blue · Phoenix Red · RiverTeal · R.O.W.E. · Ultra Violet · Unbound | Crystal Inheritance · Crystal Legacy · Lavender (demo) · Mystic Crystal · Polished Crystal · Silver Mirror · Yellow Legacy · Yellow Rediscovered |
+| Aesthetic Red · Anime Version · Ash Gray · Ashes Journey · Bill's Secret Garden DX · Brisk Emerald · Ceruleum · Classic · Crestfall · Crystal Advance · DNS Perfect Emerald · Elite Redux · Elysium · Emerald Adventure · Emerald Extended Cut · Emerald Imperium · Emerald Rogue · Fire Red Rocket Edition · Gaia · Generation 3 Evolved · Ghost Grey · Glazed · GS Chronicles · Heart & Soul · Hyper Emerald · Lazarus · Light Platinum · Monomyth · Odyssey · Perfect Emerald · Perfect Fire Red · Perfect Leaf Green · Perfect Water Blue · Phoenix Red · Quetzal · Radical Red · Recharged Yellow · RiverTeal · R.O.W.E. · Run and Bun · Ultra Violet · Unbound · Valiant · Vega | Crystal Clear · Crystal Inheritance · Crystal Legacy · Lavender (demo) · Mystic Crystal · Orange · Polished Crystal · Prism · Silver Mirror · Static Yellow · Yellow Legacy · Yellow Rediscovered |
 
 Each guide is made for one version of its game; the guide's credit (Options, at the bottom) says which.
 
@@ -119,12 +119,25 @@ what's new and offers to update; the first time, Android asks you to allow insta
   [Crystal Legacy](https://github.com/cRz-Shadows/Pokemon_Crystal_Legacy) and
   [Yellow Legacy](https://github.com/cRz-Shadows/Pokemon_Yellow_Legacy) by TheSmithPlays and contributors,
   [Lavender](https://github.com/just-late/pokelavender) by just-late and contributors).
+- **Static Yellow, Prism and Orange:** read from each game's published source code
+  ([Static Yellow](https://github.com/CreamElDudJafar/StaticYellow) by CreamElDudJafar and contributors,
+  [Prism](https://github.com/ricccec/pokeprism) by Koolboyman and RainbowDevs,
+  [Orange](https://github.com/PiaCarrot/pokeorange) by Pia Carrot and contributors).
 - **Ash Gray** (metapod23), **Fire Red Rocket Edition** (colonelsalt), **Ultra Violet** (LocksmithArmy), **Perfect Fire
   Red / Leaf Green / Water Blue** (DarthBR and CreamELDudJafar), **Gaia** (Spherical Ice), **Glazed** (Lucbui),
   **Light Platinum** (WesleyFG; English by Ruka Prince, Ash493 and Snakebyte), **Unbound** (Skeli Games) and **Yellow
   Rediscovered** (Dragostino): read from the games themselves, using the [pret](https://github.com/pret) FireRed,
   Emerald, Ruby and Yellow disassemblies and [CFRU](https://github.com/Skeli789/Complete-Fire-Red-Upgrade)'s source
   for their formats.
+- **Odyssey** (PacoScarso), **Ghost Grey** (JoeyZeed), **Hyper Emerald** (Destvol, Satochu and others; English by
+  Luciano fire, Gustavo Neves and Li Yun), **DNS Perfect Emerald** (DarthBR and CreamELDudJafar), **Radical Red**
+  (soupercell), **GS Chronicles**, **Vega** (English by Dr. Akimbo), **Crystal Advance** (Kertra, from Liquid Crystal by
+  Linkandzelda and Zeikku), **Anime Version** (HeavenAngle), **Recharged Yellow** (Jaizu), **Ashes Journey**, **Emerald
+  Imperium** (Yakkie), **Emerald Rogue** (Pokabbie), **Valiant** (Shahar), **Heart & Soul** (lildill01 and the
+  PokemonHnS team), **Run and Bun** (dekzeh), **Emerald Extended Cut**, **Elite Redux**, **Perfect Emerald**,
+  **Quetzal**, **Monomyth** (Team Monomyth) and **Crystal Clear** (ShockSlayer): read from the games themselves, using
+  the [pret](https://github.com/pret) FireRed, Emerald and Crystal disassemblies, CFRU's source and
+  [pokeemerald-expansion](https://github.com/rh-hideout/pokeemerald-expansion)'s source for their formats.
 - **PokeMMO guide:** story steps from MightyBoxer's PokeMMO storyline guide via BirdKeeperSneg's Story Progress Tracker;
   Pokédex data, encounter tables and sprites from [PokeMMO Hub](https://pokemmohub.com); region maps from
   [Team Synergy](https://synergymmo.com/region-maps/). Used with their permission.
