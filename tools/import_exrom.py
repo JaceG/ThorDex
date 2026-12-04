@@ -33,6 +33,10 @@ HACKS = {
                 "credit": "Pokédex, encounters, items, maps and sprites read from the Pokémon Valiant ROM (by Shahar), "
                           "using pokeemerald-expansion 1.16's source for its formats.",
                 "date": "2026-12-04", "region": "Lavan", "sections": (210, 0x10000)},
+    "heartandsoul": {"slug": "heart-and-soul", "name": "Pokémon Heart & Soul", "sha1": "79ee6df0869c1773c8c6a5f764afc1f8d833d8bb",
+                     "credit": "Pokédex, encounters, items, maps and sprites read from the Pokémon Heart & Soul ROM (by "
+                               "lildill01 and the PokemonHnS team), using pokeemerald-expansion 1.15's source for its formats.",
+                     "date": "2026-12-04", "region": "Johto", "regions": [("Kanto", [(19, 63)]), ("Alola", [(9, 19)])]},
     # its routes are drawn at random on every run, so its guide is a Pokédex alone (no Atlas, no wild tables)
     "emeraldrogue": {"slug": "emerald-rogue", "name": "Emerald Rogue", "sha1": "7600af1fe08444c850c3c1227fd7dfd81336ae8e",
                      "credit": "Pokédex and items read from the Emerald Rogue ROM (v2.2.1a, by Pokabbie), using its source "
@@ -305,7 +309,10 @@ def find_region_map(r):
             named += A.is_text(r, r.ptr(o + 8 * k + 4), 40) if r.ptr(o + 8 * k + 4) is not None else 0
             k += 1
         best = max(best, (named, o, k))  # by the names it holds
-    return best[1], best[2] if best[1] is not None else 0
+    _, o, k = best
+    if o is not None and o >= 8 and not any(r.d[o - 8:o]):  # section 0 left empty, all zero (Heart and Soul's)
+        o, k = o - 8, k + 1
+    return o, k if o is not None else 0
 
 
 def find_wild(r):
@@ -325,11 +332,13 @@ def find_wild(r):
             refs += [x.start() for x in re.finditer(re.escape(p), r.d) if x.start() % 4 == 0]
     refs.sort()
     best = (0, 0, -1, 0)
-    for size in (20, 24, 84):  # the size whose run of headers covers the most (a larger size on a tie)
+    for size in (20, 24, 44, 64, 84):  # the size whose run covers the most (a larger size on a tie); 44 and 64: 2 or 3 times
         ok = lambda o: r.ok(o, size) and r.d[o] != 0xFF and r.u16(o + 2) == 0 \
             and all(r.u32(o + j) == 0 or r.ptr(o + j) is not None for j in range(4, size, 4))
-        for ref in refs:
-            o = ref - 4
+        for ref, at in ((ref, at) for ref in refs for at in range(4, size, 20)):  # a land table in any time's slot
+            o = ref - at  # (Heart and Soul leaves the morning's empty)
+            if not ok(o):
+                continue
             while ok(o - size):
                 o -= size
             k = 0
@@ -339,7 +348,7 @@ def find_wild(r):
                 best = max(best, (k * size, size, o, k))
     _, size, o, k = best
     assert k >= 20 and r.d[o + size * k] == 0xFF, f"no wild headers ({best}, size {size})"
-    return o, size, 20 if size == 84 else size - 4
+    return o, size, 20 if size in (44, 64, 84) else size - 4
 
 
 def find_tile_flags(r):
@@ -362,7 +371,8 @@ def find_tile_flags(r):
 # struct Trainer by version (include/data.h), offsets from the trainer's name: party pointer, party size (or (offset,
 # shift) of its 3 bits), class, picture, the record's size, and a TrainerMon's size, species and level offsets
 TRAINERS = {(1, 10): {"stride": 36, "party": -15, "size": 13, "class": -3, "pic": -1, "mon": (32, 20, 26)},
-            (1, 15): {"stride": 48, "party": -19, "size": 12, "class": -3, "pic": -1, "mon": (36, 20, 26)},
+            # 1.15 as Heart and Soul's build has it (its 8-byte startingStatus): 52 bytes
+            (1, 15): {"stride": 52, "party": -23, "size": 12, "class": -3, "pic": -1, "mon": (36, 20, 26)},
             # 1.16 as Valiant's build has it: an 8-byte startingStatus, the class, the bitfield (party size in bits 11-13), an
             # 8-bit picture, then the name; 52 bytes
             (1, 16): {"stride": 52, "party": -24, "size": (-2, 3), "class": -4, "pic": -1, "mon": (36, 20, 26)}}
@@ -874,7 +884,11 @@ def build(r, hack):
     w0, wsize, per = find_wild(r)
     r.at["wild"] = w0
     rows = {}
-    ntimes = 4 if wsize == 84 else 1
+    ntimes = (wsize - 4) // 20 if wsize in (44, 64, 84) else 1
+    nheaders = next(h for h in range(0x1000) if r.d[w0 + wsize * h] == 0xFF)
+    # the times of day any table is for, the first being the fallback (OW_TIME_OF_DAY_FALLBACK: morning, or day where a
+    # hack keeps Gen 3's day and night alone, as Heart and Soul does: a guess from which slots hold tables)
+    used = [t for t in range(ntimes) if any(r.u32(w0 + wsize * h + 4 + per * t + 4 * j) for h in range(nheaders) for j in range(4))]
     for h in range(0x1000):
         o = w0 + wsize * h
         if r.d[o] == 0xFF:
@@ -893,7 +907,7 @@ def build(r, hack):
             if method == "Walk" and 1 not in kinds or method in ("Surf", "Fish") and 2 not in kinds \
                     or method == "Rock Smash" and not any(ob["gfx"] == 86 for ob in maps[c]["objects"]):  # OBJ_EVENT_GFX_BREAKABLE_ROCK
                 continue
-            per_time = [mons(r.ptr(o + 4 + per * t + 4 * j), n) for t in range(ntimes)]
+            per_time = [mons(r.ptr(o + 4 + per * t + 4 * j), n) for t in used]
             if not per_time[0] or not all(sp for sp, _, _ in per_time[0]):
                 continue
 
@@ -903,13 +917,13 @@ def build(r, hack):
                                      for rod, rr, first in F.FISH_RATES]}
                 return F.table([(mon_name(sp), rate, lo, hi) for (sp, lo, hi), rate in zip(slots, rates)])
             row = {"sub": "", "m": method, "hm": hm, "n": "same"}
-            # a time of day with no table of its own uses the fallback (morning's)
+            # a time of day with no table of its own uses the fallback
             tables = [tbl(t if t else per_time[0]) for t in per_time]
             if all(t == tables[0] for t in tables):
                 row["d"] = tables[0]
             else:
                 row["g"] = []
-                for label, t in zip(TIMES, tables):
+                for label, t in zip([TIMES[u] for u in used], tables):
                     same = next((x for x in row["g"] if x[1] == t), None)
                     if same:
                         same[0].append(label)
@@ -976,8 +990,10 @@ def build(r, hack):
         r.at["trainer_pals"] = r.pics.get("pals", r.at["trainer_pics"])
     print(f"  {r.at['trainer_count']} trainers at {r.at['trainers'] + 0x08000000:#x}, {len(cls)} classes, "
           f"portraits {'at %#x' % (r.at['trainer_pics'] + 0x08000000) if r.pics else 'not found'}")
-    region = hack.get("region", hack["name"])
-    G["ATLASDATA"], G["ATLASIMGS"] = F.build_atlas(r, maps, reach, rows, facts, title_parts, lambda m: region, name_of, ikey, place)
+    # HACKS "region" names the hack's region; "regions": [(name, [(first, after last map section)...])] for others
+    region = lambda m: next((n for n, rs in hack.get("regions", []) if any(a <= m["mapsec"] < b for a, b in rs)),
+                            hack.get("region", hack["name"]))
+    G["ATLASDATA"], G["ATLASIMGS"] = F.build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey, place)
     return G
 
 
@@ -1040,6 +1056,20 @@ def check_valiant(c):
     tms = [i["n"] for i in c["ITEMS"] if re.match(r"(TM|HM)\d", i["n"])]
     assert len(tms) == 58 and "TM01 Focus Punch" in tms
     print("  Pokémon Valiant checks passed")
+
+
+def check_heartandsoul(c):
+    """Pokémon Heart & Soul (2.0, expansion 1.15.2): Johto's routes as HGSS has them, by day and night (its morning
+    slots are empty), names from a region map whose section 0 is blank, trainers from its 52-byte records."""
+    F.common_checks(c)
+    r29 = next(a for a in c["DATA"] if a["name"] == "Route 29")
+    walk = dict((tuple(l), t) for l, t in next(x for x in r29["rows"] if x["m"] == "Walk")["g"])
+    assert walk[("Day",)][0] == ["Pidgey", 50, "L2-3"] and walk[("Night",)][0][0] == "Hoothoot"
+    ad = c["ATLASDATA"]
+    party = [(p[3], ad["trainers"][p[6]]["mons"]) for m in ad["maps"] for p in m["pins"] if p[0] == "trainer"]
+    assert ("Youngster Joey", [["Rattata", 4]]) in party and any(n == "Leader Falkner" for n, _ in party) and ad["portraits"]
+    assert {"New Bark Town", "Route 29", "Pallet Town", "Mt. Silver"} <= {m["name"] for m in ad["maps"]}
+    print("  Pokémon Heart & Soul checks passed")
 
 
 def check_emeraldrogue(c):
