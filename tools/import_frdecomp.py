@@ -47,7 +47,14 @@ HACKS = {
                      # Its gTrainerClassNames isn't FireRed's 13-byte table: pins show trainers by name only
                      "trainers": {"anchor": "Brock", "stride": 36, "party": 13, "size": (12, 0), "class": -3, "pic": -1,
                                   "mon": (32, 20, 26)}},
+    # Anime Version's base: the same engine, tables at the same addresses (its trainers the 885 Anime Version keeps)
+    "rechargedyellow": {"slug": "recharged-yellow", "name": "Recharged Yellow", "sha1": "ed60654d7525ba005bfc8f799bf0ecba2ef08a2e",
+                        "credit": "Pokédex, encounters, items, maps and sprites read from the Recharged Yellow ROM (by Jaizu), "
+                                  "using the pret FireRed decompilation for its formats.",
+                        "date": "2026-06-12", "rev": 0, "connected_first": True},  # the ROM file's date: it shows no version
 }
+for k in ("item", "evos", "dex", "pockets", "trainers"):
+    HACKS["rechargedyellow"][k] = HACKS["animeversion"][k]
 
 
 def variants(s):
@@ -292,6 +299,29 @@ def main(args):
     print(f"{len(c['DX'])} Pokémon, {len(c['DATA'])} areas with {sum(len(a['rows']) for a in c['DATA'])} encounter tables, "
           f"{len(c['ITEMS'])} items ({locs} with places), {len(c['SPR'])} sprite sets, {len(c['ITIMG'])} item icons, "
           f"{len(c['EDGES'])} evolutions, moves {'with' if c['split'] else 'without'} a physical/special split")
+
+
+def check_rechargedyellow(c):
+    """Recharged Yellow: facts read by hand from the ROM (its tables are where Anime Version's are)."""
+    F.common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    assert c["start"] == (4, 1) and len(dx) == len(c["DX"]) == 386
+    assert dx["pikachu"]["s"] == [35, 55, 30, 50, 40, 90] and dx["bulbasaur"]["cat"] == "Seed" and dx["bulbasaur"]["w"] == 69
+    edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
+    assert edges[("kadabra", "alakazam")] == "Use Linking Cord" and edges[("golbat", "crobat")] == "Level up with high friendship"
+    assert not any("method" in t for t in edges.values())
+    items = {i["k"]: i for i in c["ITEMS"]}
+    assert items["potion"]["pr"] == 300 and c["ITCATS"][items["potion"]["c"]] == "Medicine" and items["tm01"]["n"] == "TM01 Focus Punch"
+    # Route 1 (3.19): Pidgey, Rattata, Oddish, Bellsprout (no night tables: GetCurrentMapWildMonHeaderId is FireRed's)
+    r1 = next(a for a in c["DATA"] if a["name"] == "Route 1")["rows"][0]
+    assert r1["d"] == [["Pidgey", 40, "L3"], ["Rattata", 30, "L2-3"], ["Oddish", 15, "L2-3"], ["Bellsprout", 15, "L3-5"]] and r1["n"] == "same", r1
+    # Pewter Gym (6.2): Brock, trainer 414 of its 885: Geodude 12, Omanyte 13, with his portrait
+    atlas = {m["key"]: m for m in c["ATLASDATA"]["maps"]}
+    brock = next(p for p in atlas["6.2"]["pins"] if p[0] == "trainer" and p[3] == "Brock")
+    t = c["ATLASDATA"]["trainers"][brock[6]]
+    assert t["mons"] == [["Geodude", 12], ["Omanyte", 13]] and t["pic"] is not None, t
+    assert {m.get("region") for m in atlas.values()} == {None, "Kanto"}
+    print("  Recharged Yellow checks passed")
 
 
 def check_animeversion(c):
