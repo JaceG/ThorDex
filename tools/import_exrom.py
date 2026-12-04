@@ -215,20 +215,20 @@ def find_wild(r):
             p = struct.pack("<I", o + 0x08000000)
             refs += [x.start() for x in re.finditer(re.escape(p), r.d) if x.start() % 4 == 0]
     refs.sort()
-    gaps = [b - a for a, b in zip(refs, refs[1:]) if b - a <= 128]
-    size = max(set(gaps), key=gaps.count)
-    ok = lambda o: r.ok(o, size) and r.d[o] != 0xFF and r.u16(o + 2) == 0 \
-        and all(r.u32(o + j) == 0 or r.ptr(o + j) is not None for j in range(4, size, 4))
-    best = (0, -1)
-    for ref in refs:
-        o = ref - 4
-        while ok(o - size):
-            o -= size
-        k = 0
-        while ok(o + size * k):
-            k += 1
-        best = max(best, (k, o))
-    k, o = best
+    best = (0, 0, -1, 0)
+    for size in (20, 24, 84):  # the size whose run of headers covers the most (a larger size on a tie)
+        ok = lambda o: r.ok(o, size) and r.d[o] != 0xFF and r.u16(o + 2) == 0 \
+            and all(r.u32(o + j) == 0 or r.ptr(o + j) is not None for j in range(4, size, 4))
+        for ref in refs:
+            o = ref - 4
+            while ok(o - size):
+                o -= size
+            k = 0
+            while ok(o + size * k):
+                k += 1
+            if r.d[o + size * k] == 0xFF:
+                best = max(best, (k * size, size, o, k))
+    _, size, o, k = best
     assert k >= 20 and r.d[o + size * k] == 0xFF, f"no wild headers ({best}, size {size})"
     return o, size, 20 if size == 84 else size - 4
 
@@ -401,16 +401,27 @@ def build(r, hack):
     cat_of = {p: max(set(v), key=v.count) for p, v in votes.items()}
     ITEMS, ITIMG, ikey, icon_of = [], [], {}, {}
     tm_move = {}
+    # a TM's move: its secondaryId to 1.14; from 1.15 gTMHMItemMoveIds (item.c), {item, move} pairs from [1] on, found
+    # by the TM items' ids in a row
+    tm_ids = sorted(i for i, n in item_name.items() if re.fullmatch(r"(TM|HM)\s?\d+", n))
+    move_of = {i: r.u16(it0 + IS * i + 4) for i in tm_ids}
+    if tm_ids and not any(move_of.values()):
+        for m in re.finditer(re.escape(struct.pack("<H", tm_ids[0])), r.d):
+            o = m.start()
+            z = next((z for z in (4, 8) if r.u16(o + z) == tm_ids[1] and r.u16(o + 2 * z) == tm_ids[2]), None)
+            if o % 2 == 0 and z:
+                move_of = {r.u16(o + z * j): r.u16(o + z * j + z // 2) for j in range(len(tm_ids))}
+                break
     for i, n in item_name.items():
         o = it0 + IS * i
         if n in ("????????", "") or n.startswith("?"):
             continue
         tm = re.fullmatch(r"(TM|HM)\s?(\d+)", n)
         mv_key = None
-        if tm and f"m{r.u16(o + 4)}" in MV:
-            mv_key = f"m{r.u16(o + 4)}"
+        if tm and f"m{move_of.get(i)}" in MV:
+            mv_key = f"m{move_of[i]}"
             n = f"{tm.group(1)}{int(tm.group(2)):02d} {MV[mv_key]['n']}"
-            tm_move[r.u16(o + 4)] = n.split()[0]
+            tm_move[move_of[i]] = n.split()[0]
         it = {"k": F.key_of(n.split()[0] if tm else n), "n": n, "c": cat_of.get(pocket_at(o), 0),
               "d": r.text(r.ptr(o + 12)) if r.ptr(o + 12) else "", "loc": []}
         if any(x["k"] == it["k"] for x in ITEMS):
@@ -694,6 +705,14 @@ def build(r, hack):
             rows.setdefault(c, []).append(row)
 
     facts = F.map_facts(r, maps, reach)
+    for c, f in facts.items():  # one gift on a row of step triggers, each its own script (Rustboro's Great Ball): one pin
+        keep = []
+        for x in f:
+            if x[0] == "item" and x[1] is not None and any(y[0] == "item" and y[3] == x[3] and y[1] is not None
+                                                          and abs(y[1] - x[1]) + abs(y[2] - x[2]) <= 2 for y in keep):
+                continue
+            keep.append(x)
+        facts[c] = keep
     for c, f in facts.items():
         for kind, x, y, (sp, lo, hi, note) in (x for x in f if x[0] == "mon"):
             if sp in name_of:
