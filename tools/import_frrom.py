@@ -235,6 +235,9 @@ class Rom:
     NMETA, NTILE, NPAL, MTSIZE, IDMASK = 640, 640, 7, 16, 0x3FF
     new_battle = False  # pokeemerald-expansion's trainerbattle (tools/import_romatlas.py)
     group_xor = 0  # a hack that stores its map groups' addresses XORed with a key (HACKS "map_groups")
+    # struct Item: its size, name length, and where itemId, price, description and pocket are (itemId None: none);
+    # TUTORS: (count, bytes of flags a species) where it isn't the game's (tools/import_frdecomp.py)
+    ITEM, TUTORS, DEX = (44, 14, 14, 0x10, 0x14, 0x1A), None, None
 
     game = "fr"
 
@@ -594,10 +597,14 @@ def reachable(r, maps, ferry=False):
     """The maps a new game reaches from its first map by warps, connections and the warps its scripts make. ferry: a
     script starting the Seagallop ferry reaches its docks too (Vermilion, One to Seven Island, Cinnabar; not Navel Rock
     or Birth Island, which take event tickets): Ultra Violet's 4-Points Isle is a ride from One Island's harbor."""
-    site = r.start_site
-    assert r.d[site + 1] == 0x20 and r.d[site + 3] == 0x21, "the new game's warp: not mov r0, #group; mov r1, #num"
-    start = (r.d[site], r.d[site + 2])
-    seen, todo = {start}, [start]
+    start = getattr(r, "start", None)  # (tools/import_frdecomp.py finds it in the code itself)
+    if start is None:
+        site = r.start_site
+        assert r.d[site + 1] == 0x20 and r.d[site + 3] == 0x21, "the new game's warp: not mov r0, #group; mov r1, #num"
+        start = (r.d[site], r.d[site + 2])
+    # seeds: maps a hack's own travel menus lead to, which no door does (tools/import_frdecomp.py)
+    seen = {start} | {c for c in getattr(r, "seeds", ()) if c in maps}
+    todo = list(seen)
     while todo:
         m = maps[todo.pop()]
         to = [w["to"] for w in m["warps"]] + [c[2] for c in m["conns"]]
@@ -718,7 +725,8 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     for k, v in r.at.items():
         print(f"  {k:20s} {v + 0x08000000:#09x}")
     if r.game == "fr":
-        place = {s: tidy(r.text(r.ptr(r.at["map_names"] + 4 * (s - KANTO_MAPSEC)))) for s in range(KANTO_MAPSEC, MAPSEC_NONE)}
+        # MAPSECS: a hack that names sections before Kanto's or after FireRed's (Anime Version's Orange Islands)
+        place = {s: tidy(r.text(r.ptr(r.at["map_names"] + 4 * (s - KANTO_MAPSEC)))) for s in range(*getattr(r, "MAPSECS", (KANTO_MAPSEC, MAPSEC_NONE)))}
     else:  # Emerald's and Ruby's region map entries: x, y, width, height, the name
         rm, place = r.at["region_map"], {}
         while len(place) < 0xFF and r.ptr(rm + 8 * len(place) + 4) is not None:
@@ -750,32 +758,33 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     ntmhm, tmsize = ntm + 8, 8 if ntm + 8 <= 64 else 16
     tm_moves = [r.u16(r.at["tm_moves"] + 2 * i) for i in range(ntmhm)]
     # move tutors: FireRed's 15 (2 bytes of flags a species), Emerald's 30 (4 bytes), none in Ruby
-    ntutor, tsize = {"fr": (NUM_TUTOR, 2), "e": (30, 4), "r": (0, 0)}[r.game] if tutors else (0, 0)
+    ntutor, tsize = (r.TUTORS or {"fr": (NUM_TUTOR, 2), "e": (30, 4), "r": (0, 0)}[r.game]) if tutors else (0, 0)
     tutor_moves = [r.u16(r.at["tutor_moves"] + 2 * i) for i in range(ntutor)]
 
     # ---------- items ----------
     it0 = r.at["items"]
+    isize, ilen, iid, iprice, idesc, ipocket = r.ITEM
     # FireRed's 375 items, or a hack's more: to the last name before 16 empty slots in a row (Unbound's have gaps)
     nitems, gap = 375, 0
     while gap < 16 and nitems < 4096:
-        gap = 0 if count_names(r, it0 + 44 * nitems, 14) else gap + 1
+        gap = 0 if count_names(r, it0 + isize * nitems, ilen) else gap + 1
         nitems += 1
-    item_name = {i: r.name(it0 + 44 * i, 14) for i in range(1, nitems - gap)}
+    item_name = {i: r.name(it0 + isize * i, ilen) for i in range(1, nitems - gap)}
     ITEMS, ITIMG, ikey, icon_of = [], [], {}, {}
     for i, n in item_name.items():
-        o = it0 + 44 * i
-        if n in ("????????", "") or r.u16(o + 14) != i and len(item_name) < 375:  # (an expanded table's own ids: Unbound's)
+        o = it0 + isize * i
+        if n in ("????????", "") or iid is not None and r.u16(o + iid) != i and len(item_name) < 375:  # (an expanded table's own ids: Unbound's)
             continue
         tm = re.fullmatch(r"(TM|HM)(\d+)", n)
         mv_key = None
         if tm:
             mv_key = f"m{tm_moves[int(tm.group(2)) - 1 + (ntm if tm.group(1) == 'HM' else 0)]}"
             n = f"{n} {MV[mv_key]['n']}"
-        it = {"k": key_of(n.split()[0] if tm else n), "n": n, "c": max(r.d[o + 0x1A] - 1, 0), "d": r.text(r.ptr(o + 0x14)) if r.ptr(o + 0x14) else "", "loc": []}
+        it = {"k": key_of(n.split()[0] if tm else n), "n": n, "c": max(r.d[o + ipocket] - 1, 0), "d": r.text(r.ptr(o + idesc)) if r.ptr(o + idesc) else "", "loc": []}
         if any(x["k"] == it["k"] for x in ITEMS):
             it["k"] += f"-{i}"
-        if r.u16(o + 0x10):
-            it["pr"] = r.u16(o + 0x10)
+        if r.u16(o + iprice):
+            it["pr"] = r.u16(o + iprice)
         if mv_key:
             it["mv"] = mv_key
         if sprites and "item_icons" in r.at:  # (Ruby's bag has no item pictures)
@@ -829,7 +838,9 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     # the header's dex count (FireRed's 386), or as many entries as have a category name: an expanded Pokédex that
     # kept the header (Gaia's 721, Unbound's 800 and more)
     dexsize = 0x20 if r.game == "e" else 0x24  # Emerald's entries drop Ruby's and FireRed's second description
-    ndex = max(r.u32(0x170) if r.game == "fr" else 386, count_names(r, r.at["dex_entries"], 12, dexsize) - 1)
+    # struct PokedexEntry: category name length, where height, weight and description are (a hack's own: DEX)
+    catlen, dh, dw, dtx = r.DEX or (12, 12, 14, 16)
+    ndex = max(r.u32(0x170) if r.game == "fr" else 386, count_names(r, r.at["dex_entries"], catlen, dexsize) - 1)
     for sp, no, n in species:
         b = r.d[si + 28 * sp:si + 28 * sp + 28]
         d = r.at["dex_entries"] + dexsize * no if 0 < no <= ndex else None  # past the Pokédex's entries, no entry
@@ -863,7 +874,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
              "ex": b[9], "ca": b[8], "gr": GROWTH[b[19]] if b[19] < len(GROWTH) else "", "co": COLORS[b[25] & 0x7F] if (b[25] & 0x7F) < 10 else "",
              }
         if d is not None:
-            e.update({"cat": r.name(d, 12), "h": r.u16(d + 12), "w": r.u16(d + 14), "tx": r.text(r.ptr(d + 16)) if r.ptr(d + 16) else ""})
+            e.update({"cat": r.name(d, catlen), "h": r.u16(d + dh), "w": r.u16(d + dw), "tx": r.text(r.ptr(d + dtx)) if r.ptr(d + dtx) else ""})
         lv, p = [], r.ptr(r.at["learnsets"] + 4 * sp)
         while p is not None and r.u16(p) != 0xFFFF and len(lv) < 64:
             lv.append([r.u16(p) >> 9, f"m{r.u16(p) & 0x1FF}"])
@@ -937,7 +948,9 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     labels = pret_labels(maps, place)
     print(f"  {len(maps)} maps, {len(reach)} reachable from {start}")
     if r.game == "fr":
-        region = lambda m: kanto if m["mapsec"] < SEVII_MAPSEC else sevii  # kanto: a new region on Kanto's sections (Gaia's Orbtus)
+        # kanto: a new region on Kanto's sections (Gaia's Orbtus); regions: others, as for Emerald (Anime Version's)
+        region = lambda m: next((n for n, rs in regions or [] if any(a <= m["mapsec"] < b for a, b in rs)),
+                                kanto if m["mapsec"] < SEVII_MAPSEC else sevii)
     else:  # Emerald, Ruby: kanto names the hack's region; regions: [(name, [(first, after last map section)...])] for others
         region = lambda m: next((n for n, rs in regions or [] if any(a <= m["mapsec"] < b for a, b in rs)), kanto)
 
@@ -963,8 +976,35 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
                     found.add(2 if f & 2 else 1)
         return found
 
+    def slots(info, rates):
+        p = r.ptr(r.ptr(info) + 4)
+        return table([(mon_name(r.u16(p + 4 * s + 2)), rate, r.d[p + 4 * s], r.d[p + 4 * s + 1]) for s, rate in enumerate(rates)])
+
+    def header_rows(o, c, kinds):
+        """The encounter rows a wild header gives map c, by the tiles it has."""
+        out = []
+        land, water, rock, fish = (r.ptr(o + 4 + 4 * j) for j in range(4))
+        # a table whose Pokémon list isn't in the ROM: junk on a map the hack doesn't use (Gaia's 3.18)
+        land, water, rock, fish = (x if x is not None and r.ptr(x + 4) is not None else None for x in (land, water, rock, fish))
+        # a table with empty slots (species 0): one the hack left unfinished (Gaia's Katosurf Town water)
+        land, water, rock, fish = (x if x is None or all(r.u16(r.ptr(x + 4) + 4 * s + 2) for s in range(n)) else None
+                                   for x, n in ((land, 12), (water, 5), (rock, 5), (fish, 10)))
+        if land is not None and 1 in kinds:
+            out.append({"sub": "", "m": "Walk", "hm": "None", "d": slots(o + 4, LAND_RATES), "n": "same"})
+        if water is not None and 2 in kinds:
+            out.append({"sub": "", "m": "Surf", "hm": "Surf", "d": slots(o + 8, WATER_RATES), "n": "same"})
+        if rock is not None and any(ob["gfx"] == 96 for ob in maps[c]["objects"]):  # OBJ_EVENT_GFX_ROCK_SMASH_ROCK
+            out.append({"sub": "", "m": "Rock Smash", "hm": "Rock Smash", "d": slots(o + 12, WATER_RATES), "n": "same"})
+        if fish is not None and 2 in kinds:
+            p = r.ptr(r.ptr(o + 16) + 4)
+            rods = [[rod, table([(mon_name(r.u16(p + 4 * (first + s) + 2)), rate, r.d[p + 4 * (first + s)], r.d[p + 4 * (first + s) + 1])
+                                 for s, rate in enumerate(rates)])] for rod, rates, first in FISH_RATES]
+            out.append({"sub": "", "m": "Fish", "hm": "Old / Good / Super Rod", "d": {"fish": rods}, "n": "same"})
+        return out
+
     rows = {}
     w0 = r.at["wild"]
+    night = getattr(r, "night_wild", None)  # {map: its night header} in a hack with night tables (tools/import_frdecomp.py)
     for h in range(0, 0x1000):
         o = w0 + 20 * h
         if r.d[o] == 0xFF:
@@ -973,27 +1013,14 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
         if c not in reach:
             continue
         kinds = tile_kinds(c)
-
-        def slots(info, rates):
-            p = r.ptr(r.ptr(info) + 4)
-            return table([(mon_name(r.u16(p + 4 * s + 2)), rate, r.d[p + 4 * s], r.d[p + 4 * s + 1]) for s, rate in enumerate(rates)])
-        land, water, rock, fish = (r.ptr(o + 4 + 4 * j) for j in range(4))
-        # a table whose Pokémon list isn't in the ROM: junk on a map the hack doesn't use (Gaia's 3.18)
-        land, water, rock, fish = (x if x is not None and r.ptr(x + 4) is not None else None for x in (land, water, rock, fish))
-        # a table with empty slots (species 0): one the hack left unfinished (Gaia's Katosurf Town water)
-        land, water, rock, fish = (x if x is None or all(r.u16(r.ptr(x + 4) + 4 * s + 2) for s in range(n)) else None
-                                   for x, n in ((land, 12), (water, 5), (rock, 5), (fish, 10)))
-        if land is not None and 1 in kinds:
-            rows.setdefault(c, []).append({"sub": "", "m": "Walk", "hm": "None", "d": slots(o + 4, LAND_RATES), "n": "same"})
-        if water is not None and 2 in kinds:
-            rows.setdefault(c, []).append({"sub": "", "m": "Surf", "hm": "Surf", "d": slots(o + 8, WATER_RATES), "n": "same"})
-        if rock is not None and any(ob["gfx"] == 96 for ob in maps[c]["objects"]):  # OBJ_EVENT_GFX_ROCK_SMASH_ROCK
-            rows.setdefault(c, []).append({"sub": "", "m": "Rock Smash", "hm": "Rock Smash", "d": slots(o + 12, WATER_RATES), "n": "same"})
-        if fish is not None and 2 in kinds:
-            p = r.ptr(r.ptr(o + 16) + 4)
-            rods = [[rod, table([(mon_name(r.u16(p + 4 * (first + s) + 2)), rate, r.d[p + 4 * (first + s)], r.d[p + 4 * (first + s) + 1])
-                                 for s, rate in enumerate(rates)])] for rod, rates, first in FISH_RATES]
-            rows.setdefault(c, []).append({"sub": "", "m": "Fish", "hm": "Old / Good / Super Rod", "d": {"fish": rods}, "n": "same"})
+        got = header_rows(o, c, kinds)
+        if night and night.get(c, o) != o:
+            alt = {x["m"]: x["d"] for x in header_rows(night[c], c, kinds)}
+            for x in got:
+                if alt.get(x["m"], x["d"]) != x["d"]:
+                    x["n"] = alt[x["m"]]
+        if got:
+            rows.setdefault(c, []).extend(got)
 
     facts = map_facts(r, maps, reach)
     for c, f in facts.items():
