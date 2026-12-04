@@ -467,7 +467,10 @@ def table(entries):
 
 def walk(r, start, limit=3000):
     """Every command a script can run from start, following goto / call (and their _if forms) and a trainer battle's
-    after-battle script: [(opcode, offset of its arguments)]. Stops at an opcode FireRed doesn't have (a hack's own)."""
+    after-battle script: [(opcode, offset of its arguments)]. Stops at an opcode FireRed doesn't have (a hack's own).
+    A Rom with its own walk (tools/import_exrom.py: pokeemerald-expansion's commands) walks its way."""
+    if hasattr(r, "walk"):
+        return r.walk(start, limit)
     out, seen, todo = [], set(), [start]
     while todo and len(out) < limit:
         o = todo.pop()
