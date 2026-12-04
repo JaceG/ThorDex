@@ -1080,6 +1080,31 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
                 13: f"Lv. {prm}", 14: f"Lv. {prm}, with a free party slot and a Poké Ball"}.get(how, f"Evolution method {how} ({prm})")
             EDGES.append({"a": key[sp], "b": key[to], "t": text, "mg": 0})
 
+    # ---------- maps, wild tables, items' places, trainers and the Atlas ----------
+    W = world(r, place, name_of, ikey, atlas=atlas, connected_first=connected_first, ferry=ferry, kanto=kanto, sevii=sevii,
+              regions=regions)
+    DATA, maps, reach, start, rows = W["DATA"], W["maps"], W["reach"], W["start"], W["rows"]
+    if props:  # species slots a hack uses for cutscene pictures (Ghost Grey's "Car", "BlueHoF"): every base stat 0 or 1,
+        # or a leftover name ("h Poké", ".exeggcute"); out of the Pokédex unless met in a wild table or a script
+        met = {e[0] for a in DATA for x in a["rows"] for t in tables_of(x) for e in t}
+        gone = {e["k"] for e in DX if (max(e["s"]) <= 1 or not re.match(r"[A-Z0-9]", e["n"])) and e["n"] not in met}
+        DX[:] = [e for e in DX if e["k"] not in gone]
+        EDGES[:] = [e for e in EDGES if e["a"] not in gone and e["b"] not in gone]
+        for k in gone:
+            SPR.pop(k, None)
+    c = {"DX": DX, "DATA": DATA, "MV": MV, "EDGES": EDGES, "SPR": SPR, "IM": IM, "PL": PL, "ITEMS": ITEMS, "ITIMG": ITIMG,
+         "NAMEKEY": {e["n"]: e["k"] for e in DX}, "DEX": {e["n"]: {"t": e["t"], "e": []} for e in DX},
+         "ITCATS": ITCATS, "KINDL": KINDL, "METHODS": METHODS, "DAYPARTS": [], "REGION": "",
+         "maps": maps, "reach": reach, "start": start, "split": split, "rows": rows}
+    if atlas:
+        c["ATLASDATA"], c["ATLASIMGS"] = W["ATLASDATA"], W["ATLASIMGS"]
+    return c
+
+
+def world(r, place, name_of, ikey, atlas=True, connected_first=False, ferry=False, kanto="Kanto", sevii="Sevii Islands", regions=None):
+    """build()'s second half, apart so a reader with its own Pokédex (tools/import_emdecomp.py) can use it: the maps a new
+    game reaches, their wild tables (DATA, rows), the items' places (into ikey's items) and the Atlas, from r.at's
+    tables; place: {map section: name}, name_of: {species: name}, ikey: {item id: ITEMS entry}."""
     # ---------- maps: what a new game reaches ----------
     global PRET
     PRET = os.path.join(ROOT, "data-src", {"fr": "pokefirered", "e": "pokeemerald", "r": "pokeruby"}[r.game])
@@ -1196,14 +1221,6 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
             row["sub"] = sub_of(c)
             area["rows"].append(row)
     DATA = [a for a in areas.values() if a["rows"]]
-    if props:  # species slots a hack uses for cutscene pictures (Ghost Grey's "Car", "BlueHoF"): every base stat 0 or 1,
-        # or a leftover name ("h Poké", ".exeggcute"); out of the Pokédex unless met in a wild table or a script
-        met = {e[0] for a in DATA for x in a["rows"] for t in tables_of(x) for e in t}
-        gone = {e["k"] for e in DX if (max(e["s"]) <= 1 or not re.match(r"[A-Z0-9]", e["n"])) and e["n"] not in met}
-        DX[:] = [e for e in DX if e["k"] not in gone]
-        EDGES[:] = [e for e in EDGES if e["a"] not in gone and e["b"] not in gone]
-        for k in gone:
-            SPR.pop(k, None)
     for a in DATA:
         if all(x["m"] in ("Surf", "Fish") for x in a["rows"]):
             a["kind"] = "water"
@@ -1229,13 +1246,10 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     if unknown:
         print("  items handed out that the item table lacks:", sorted(unknown))
 
-    c = {"DX": DX, "DATA": DATA, "MV": MV, "EDGES": EDGES, "SPR": SPR, "IM": IM, "PL": PL, "ITEMS": ITEMS, "ITIMG": ITIMG,
-         "NAMEKEY": {e["n"]: e["k"] for e in DX}, "DEX": {e["n"]: {"t": e["t"], "e": []} for e in DX},
-         "ITCATS": ITCATS, "KINDL": KINDL, "METHODS": METHODS, "DAYPARTS": [], "REGION": "",
-         "maps": maps, "reach": reach, "start": start, "split": split, "rows": rows}
+    out = {"DATA": DATA, "maps": maps, "reach": reach, "start": start, "rows": rows}
     if atlas:
-        c["ATLASDATA"], c["ATLASIMGS"] = build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey, place)
-    return c
+        out["ATLASDATA"], out["ATLASIMGS"] = build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey, place)
+    return out
 
 
 # ---------- the Atlas ----------
