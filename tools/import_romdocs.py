@@ -285,7 +285,7 @@ def import_atlas(html, dest, DATA, ITEMS, const=None):
         keep.update({"wild": wild, "pins": pins, "items": items, "inWild": area is not None})
         out.append(keep)
     json.dump({"maps": out, "trainers": ad.get("trainers") or [], "other": ad.get("other") or [],
-               "regions": [r for r in ("Johto", "Kanto", "Sevii", "Hoenn") if any(m.get("region") == r for m in out)]
+               "regions": ad.get("regions") or [r for r in ("Johto", "Kanto", "Sevii", "Hoenn") if any(m.get("region") == r for m in out)]
                + sorted({m["region"] for m in out if m.get("region") and m["region"] not in ("Johto", "Kanto", "Sevii", "Hoenn")})},
               open(os.path.join(dest, "atlas", "atlas.json"), "w"), ensure_ascii=False)
     return True
