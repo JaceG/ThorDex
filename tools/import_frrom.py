@@ -56,6 +56,15 @@ EVOS_CFRU = {16: "Level up in rain or fog", 17: "Level up knowing a {type}-type 
              34: "Use {item} on a special tile", 35: "Lv. {p} holding {uitem}", 36: "Use {item} while it holds {uitem}",
              37: "Level up knowing {move} (male)", 38: "Level up knowing {move} (female)", 39: "Use {item} at night",
              253: "Gigantamax", 254: "Mega Evolution, holding {item}"}
+# Hyper Emerald's, read from who uses each (Magnezone: 17 with New Mauville's map section; Cosmoem: 18 Solgaleo, 19
+# Lunala; Happiny's 0x3F14: its low byte, 20, the high byte for breeding). 251 Mega Evolution (holding a Wishing Piece:
+# Gigantamax), 252 by a move (Rayquaza), 253 Primal Reversion, 250 Ultra Burst: the form's slot; 255 each form's way back
+EVOS_HYPER = {16: "Level up knowing {move}", 17: "Level up in {sec}", 18: "Lv. {p} during the day", 19: "Lv. {p} at night",
+              20: "Level up holding {item} during the day", 21: "Level up holding {item} at night", 22: "Lv. {p} (male)",
+              23: "Lv. {p} (female)", 24: "Lv. {p} in the rain", 25: "Level up with {species} in the party",
+              26: "Lv. {p} with a {utype}-type Pokémon in the party", 27: "Use {item} (male)", 28: "Use {item} (female)",
+              30: "Lv. {p} at dusk", 250: "Ultra Burst", 251: "Mega Evolution, holding {item}", 252: "Mega Evolution, knowing {move}",
+              253: "Primal Reversion, holding {item}", 255: None, "low_byte": True}
 HACKS = {
     "ashgray": {"slug": "ash-gray", "name": "Ash Gray", "sha1": "1ee1557db1e4c2e0e94c6306efcc40506bc40cc9",
                 "credit": "Pokédex, encounters, items, maps and sprites read from the Ash Gray ROM (by metapod23), "
@@ -104,7 +113,7 @@ HACKS = {
     "unbound": {"slug": "unbound", "name": "Unbound", "sha1": "b4776b82a4c7915d0fadeaa27e013523f99dfd94",
                 "credit": "Pokédex, encounters, items, maps and sprites read from the Unbound ROM (by Skeli Games), "
                           "using the pret FireRed decompilation and CFRU's source for its formats.",
-                "date": "2023-03-30", "rev": 0, "connected_first": True, "kanto": "Borrius", "sevii": "Borrius",
+                "date": "2023-03-30", "rev": 2, "connected_first": True, "kanto": "Borrius", "sevii": "Borrius",  # rev 1: Shadow Base; 2: no Mega reverts
                 "evos": EVOS_CFRU, "tutors": False,  # its tutor table runs into the TM list in a format not worked out
                 # its map table, each group's address XORed with a key: what its Overworld_GetMapHeaderByGroupAndId
                 # (replaced: ldr r2, =0x09ED15D5; bx r2) reads, ldr r3, =0x08B70498 ... ldr r3, =0x00B749DE; eors
@@ -119,15 +128,37 @@ HACKS = {
                   "date": "2026-10-06", "rev": 0, "connected_first": True, "sevii": "Kanto",  # v1.0.4's listed update: the ROM shows no version
                   "tutors": False,  # its tutor code moved: no table pointer at FireRed's site, table not looked for
                   "props": True},  # 116 species slots are cutscene pictures (all stats 1: "Car", "MirrorM", "BlueHoF")
+    "hyperemerald": {"slug": "hyper-emerald", "name": "Hyper Emerald", "sha1": "f82238b71fe9ee27fd40dda727057b59d3b6578e",
+                     "credit": "Pokédex, encounters, items, maps and sprites read from the Hyper Emerald ROM (by Destvol, Satochu "
+                               "and others; English by Luciano fire, Gustavo Neves and Li Yun), using the pret Emerald "
+                               "decompilation for its formats.",
+                     "date": "2026-01-25", "rev": 0, "connected_first": True, "kanto": "Hoenn", "evos": EVOS_HYPER,  # v5.7's listed update
+                     # Sinnoh's towns, routes and lakes among its map sections (gRegionMapEntries); the rest are Hoenn's
+                     "regions": [("Sinnoh", [(0x33, 0x37), (0x5B, 0x65), (0x6D, 0x6E), (0x6F, 0x71), (0x7A, 0x7B), (0x7D, 0x7E),
+                                             (0x7F, 0x81), (0x84, 0x8A), (0x8B, 0x8D), (0x8E, 0x96), (0x97, 0x9E), (0x9F, 0xA1),
+                                             (0xA4, 0xAB), (0xAC, 0xB2), (0xB3, 0xB5), (0xB8, 0xB9), (0xBA, 0xC1), (0xC8, 0xC9)])]},
+    # the DNS team's Emerald (not the decomp "Perfect Emerald" v8.6, a different hack): its slug keeps the two apart
+    "dnsperfectemerald": {"slug": "dns-perfect-emerald", "name": "DNS Perfect Emerald", "sha1": "f63e1de9cdbb3f1736e28aedb75baaead5644f66",
+                          "credit": "Pokédex, encounters, items, maps and sprites read from the Perfect Emerald ROM (by DarthBR and "
+                                    "CreamELDudJafar), using the pret Emerald decompilation for its formats.",
+                          "date": "2025-01-22", "rev": 0, "connected_first": True, "kanto": "Hoenn"},  # the series' listed update
     "ashesjourney": {"slug": "ashes-journey", "name": "Ashes Journey", "sha1": "838e41e058584769a572844ee44b3ba15f4f87ce",
                      "credit": "Pokédex, encounters, items, maps and sprites read from the Ashes Journey ROM, "
                                "using the pret FireRed decompilation and CFRU's source for its formats.",
-                     "date": "2026-12-04", "rev": 0, "connected_first": True,
+                     "date": "2026-12-04", "rev": 1, "connected_first": True,  # rev 1: Megas from their species, not back
                      "evos": EVOS_CFRU, "tutors": False,  # CFRU (Dynamic Pokémon Expansion) on FireRed 1.0
                      "nmoves": 896,  # its last move, Rapid Flow (895), then script words: "Set Flag", "Item"
                      "colors": False,  # every species' is 0 (Red)
                      "fairy": 9,  # Clefairy, Togepi, Sylveon and an Arceus form are type 9 (FireRed's ???)
                      "at": {"type_names": 0x14B9AA4}},  # CFRU's names (23 Fairy, which its Sylveon evolution names)
+    "radicalred": {"slug": "radical-red", "name": "Radical Red", "sha1": "964f951a0fdaf209e4ea1344883ef0d557bb3a80",
+                   "credit": "Pokédex, encounters, items, maps and sprites read from the Radical Red ROM (by soupercell), "
+                             "using the pret FireRed decompilation and CFRU's source for its formats.",
+                   "date": "2024-03-22", "rev": 0, "connected_first": True,  # v4.1's release: the ROM shows no version
+                   "evos": EVOS_CFRU, "tutors": False,  # CFRU on FireRed 1.0
+                   "nmoves": 1004,  # its last move, Rapid Flow (1003), then garbage ("xo6HsTl5Uym1")
+                   "colors": False,  # every species' is 0 (Red)
+                   "at": {"type_names": 0x110140C}},  # CFRU's names (23 Fairy)
     "firered": {"sha1": "dd5945db9b930750cb39d00c84da8571feebf417"},  # vanilla FireRed (USA 1.1): the check only
 }
 # Where the game's code holds each table's address: literal pool offsets in FireRed (USA) 1.0, 1.1 (and the function
@@ -549,6 +580,8 @@ def script_facts(r, start):
             warps.append("ferry")
         elif 0x39 <= op <= 0x3D or op == 0xD1:  # warp, warpsilent, warpdoor, warphole, warpteleport, warpspinenter
             warps.append((r.d[a], r.d[a + 1]))
+        elif op == 0x3F:  # setdynamicwarp: where the map's warps to MAP_DYNAMIC go (reachable() decides)
+            warps.append(("dynamic", r.d[a], r.d[a + 1]))
     return items, mons, marts, trainers, warps
 
 
@@ -640,6 +673,8 @@ def reachable(r, maps, ferry=False):
         for s in [o["script"] for o in m["objects"]] + [c["script"] for c in m["coords"]] \
                 + [b["script"] for b in m["bgs"] if b["kind"] < 5] + map_scripts(r, m):
             to += script_facts(r, s)[4]
+        if (127, 127) in to:  # a warp to MAP_DYNAMIC goes where the map's scripts set it (Emerald's moving truck)
+            to += [t[1:] for t in to if len(t) == 3]
         if ferry and "ferry" in to:
             to += [tuple(r.d[r.at["ferry"] + 4 * i:r.at["ferry"] + 4 * i + 2]) for i in range(9)]
         for t in to:
@@ -807,7 +842,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     ITEMS, ITIMG, ikey, icon_of = [], [], {}, {}
     for i, n in item_name.items():
         o = it0 + isize * i
-        if n in ("????????", "", "-Dont Use-") or re.fullmatch(r"Free Space ?\d*", n):  # (Ashes Journey's fillers) (not by its id field: an expanded table has its own ids, Unbound's TMs, Odyssey's Shards)
+        if n in ("????????", "", "-Dont Use-", "New Item") or re.fullmatch(r"Free Space ?\d*", n):  # (Ashes Journey's fillers, Hyper Emerald's empty slots) (not by its id field: an expanded table has its own ids, Unbound's TMs, Odyssey's Shards)
             continue
         tm = re.fullmatch(r"(TM|HM)(\d+)", n)
         mv_key = None
@@ -845,17 +880,24 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
         p += 2
     DX, EDGES, SPR, IM, PL, key, name_of = [], [], {}, [], [], {}, {}
     species = []
-    # a hack that adds species: as many as have names, up to the first slot whose base data isn't (Gaia names 1110,
-    # its base data runs out at 914: the names of form sprites it has no stats for)
-    nspecies, sane = max(NUM_SPECIES, count_names(r, r.at["species_names"], 11)), lambda b: (
+    # a hack that adds species: as many as have names (from No. 1: Hyper Emerald leaves No. 0 blank), up to the first
+    # slot whose base data isn't (Gaia names 1110, its base data runs out at 914: the names of form sprites it has no
+    # stats for)
+    nspecies, gap = 1, 0  # past a few names stored another way (Hyper Emerald's 990-993): the last name before 16 slots of none
+    while gap < 16 and nspecies < 4096:
+        gap = 0 if count_names(r, r.at["species_names"] + 11 * nspecies, 11) else gap + 1
+        nspecies += 1
+    nspecies, sane = max(NUM_SPECIES, nspecies - gap), lambda b: (
         b[19] < 6 and b[6] < 24 and b[7] < 24 and b[20] < 16 and b[21] < 16 and max(struct.unpack_from("<HH", b, 12)) < 1000)
     nspecies = next((sp for sp in range(NUM_SPECIES, nspecies) if not sane(r.d[si + 28 * sp:si + 28 * sp + 28])), nspecies)
     for sp in range(1, nspecies):
         no, n = r.u16(dexnum + 2 * (sp - 1)), r.name(r.at["species_names"] + 11 * sp, 11)
         # dex number 0: a hack's own species outside the Pokédex (Rocket Edition's MissingNo.); FireRed's slots after
-        # its species ("Bad Egg", the Unown letters), which an expanded table names
-        if n not in ("?", "", "Bad Egg") and not re.fullmatch(r"Unown ?[A-Z!?]", n) \
-                and (sp < NUM_SPECIES or any(r.d[si + 28 * sp:si + 28 * sp + 6])):  # (a form with no stats of its own: Meowstic-F)
+        # its species ("Bad Egg", the Unown letters), which an expanded table names; a form with no stats of its own
+        # (Meowstic-F); a name stored another way ("ÈÎwËÌs"), a slot with no picture data (Hyper Emerald's 990-993, its last Bulbasaur)
+        if n not in ("?", "", "Bad Egg") and not re.fullmatch(r"Unown ?[A-Z!?]", n) and not re.match(r"[À-ÿŒœ]", n) \
+                and (sp < NUM_SPECIES or any(r.d[si + 28 * sp:si + 28 * sp + 6])) \
+                and r.d[r.ptr(r.at["palettes"] + 8 * sp) or 0] == 0x10:
             species.append((sp, no, n))
     count = {}
     for _, _, n in species:
@@ -870,14 +912,28 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
         (lambda sp: range(evo + stride * sp, evo + stride * sp + stride, 8))
     megas = {r.u16(o + 4): ("Mega" if r.u16(o) == 254 else "Gigantamax", item_name.get(r.u16(o + 2), "") if r.u16(o) == 254 else "")
              for sp, _, _ in species for o in evo_slots(sp)
-             if r.u16(o) in (253, 254) and r.u16(o) in evos and r.u16(o + 4) > sp}  # EVO_MEGA, EVO_GIGANTAMAX: the form's
-    # slot (after its species; the form's own entry back to it is the battle's revert), its Mega Stone
+             if r.u16(o) in (253, 254) and r.u16(o) in evos and r.u16(o + 4) > sp and 255 not in evos}  # EVO_MEGA,
+    # EVO_GIGANTAMAX: the form's slot (after its species; the form's own entry back to it is the battle's revert), its Mega Stone
     if stride == 120:  # Ashes Journey's species have no entry forward, only the form's revert: X, Y by slot order
         back = [(sp, r.u16(o), r.u16(o + 4)) for sp, _, _ in species for o in evo_slots(sp)
                 if r.u16(o) in (253, 254) and r.u16(o) in evos and r.u16(o + 4) < sp]
         for sp, how, base in back:
             twin = [s for s, h, b in back if h == how == 254 and b == base]
             megas[sp] = ("Mega" if how == 254 else "Gigantamax", " " + "XY"[twin.index(sp)] if len(twin) == 2 else "")
+    if 255 in evos:  # Hyper Emerald's forms (EVOS_HYPER); a form outside the Pokédex with only a way back: Gigantamax
+        entries = [(sp, r.u16(o), r.u16(o + 2), r.u16(o + 4)) for sp, _, _ in species for o in evo_slots(sp)]
+        for sp, how, prm, to in entries:
+            if how in (251, 253):
+                megas[to] = ("Gigantamax", "") if item_name.get(prm) == "Wishing Piece" else ("Mega" if how == 251 else "Primal", item_name.get(prm, ""))
+            elif how == 252:
+                megas[to] = ("Mega", "")
+        back = {sp for sp, how, _, _ in entries if how == 255 and sp not in megas}
+        for sp in back:
+            if r.u16(dexnum + 2 * (sp - 1)) == 0:
+                megas[sp] = ("Gigantamax", "")
+        for sp in back:  # one keeping its species' number between two of them (Venusaur's, 254); not a battle form (Meloetta's)
+            if megas.get(sp - 1, ("",))[0] == megas.get(sp + 1, ("",))[0] == "Gigantamax":
+                megas.setdefault(sp, ("Gigantamax", ""))
     first, used = {}, set()
     # the header's dex count (FireRed's 386), or as many entries as have a category name: an expanded Pokédex that
     # kept the header (Gaia's 721, Unbound's 800 and more)
@@ -892,12 +948,15 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
         if no in names:
             n = names[no]
         elif sp in megas:  # "Mega Charizard X", by its stone; "Gigantamax Charizard"
-            n = f"{megas[sp][0]} {n}" + (megas[sp][1][-2:] if re.search(r" [XY]$", megas[sp][1]) else "")
+            n = f"{megas[sp][0]} {n}" + (" " + megas[sp][1][-1] if re.search(r"[a-z ][XY]$", megas[sp][1]) else "")  # Charizardite X, CharizarditeX
         elif (no, n) in first:  # a form under its species' name and number (Rotom's, Pumpkaboo's sizes): by its types
             n = f"{n} ({types})" if f"{n} ({types})" not in used and types != first[(no, n)] else \
                 next(f"{n} (Form {j})" for j in range(2, 99) if f"{n} (Form {j})" not in used)
         elif count[n] > 1 and d is None and any(x == n and y != no for _, y, x in species):
-            n = f"{n} (No. {no})"  # a hack's own species under another's name (Ash Gray's No. 388 Onix)
+            # a hack's own species under another's name (Ash Gray's No. 388 Onix); one outside the Pokédex with other
+            # types is a form: by its types (Radical Red's Paldean Tauros, No. 0)
+            n = f"{n} ({types})" if no == 0 and f"{n} ({types})" not in used and all(t != types for (_, x), t in first.items() if x == n) \
+                else f"{n} (No. {no})"
         if n in used:  # two forms of one name (Gigantamax Urshifu's two styles)
             n = next(f"{n} (Form {j})" for j in range(2, 99) if f"{n} (Form {j})" not in used)
         first.setdefault((no, orig), types)
@@ -960,9 +1019,23 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
             how, prm, to = r.u16(o), r.u16(o + 2), r.u16(o + 4)
             if not how or to not in key:
                 continue
+            if how > 0xFF and evos.get("low_byte"):  # Hyper Emerald's baby Pokémon: the method in the low byte
+                how &= 0xFF
+            if how in evos and evos[how] is None:  # a form's way back: an edge only to a Gigantamax form it has no other
+                if megas.get(sp, ("",))[0] == "Gigantamax" and not any(e["b"] == key[sp] for e in EDGES):
+                    EDGES.append({"a": key[to], "b": key[sp], "t": "Gigantamax", "mg": 0})
+                continue
+            if how in (253, 254) and how in evos and 255 not in evos and to < sp and sp in megas:  # CFRU's form back to its
+                # species (the battle's revert): no edge, or the form's only one turned forward (Ashes Journey's)
+                if not any(e["b"] == key[sp] for e in EDGES):
+                    EDGES.append({"a": key[to], "b": key[sp], "t": "Mega Evolution" if how == 254 else "Gigantamax", "mg": 0})
+                continue
             if how in evos:
                 u = r.u16(o + 6)
-                text = evos[how].format(p=prm, u=u, item=item_name.get(prm, prm), uitem=item_name.get(u, u),
+                if 255 in evos and megas.get(to, ("",))[0] == "Gigantamax" and how in (251, 252, 253):  # (Hyper Emerald's Wishing Piece)
+                    EDGES.append({"a": key[sp], "b": key[to], "t": f"Gigantamax, holding {item_name.get(prm, prm)}", "mg": 0})
+                    continue
+                text = evos[how].format(p=prm, u=u, item=item_name.get(prm, prm), uitem=item_name.get(u, u), sec=place.get(prm, prm),
                                         move=MV.get(f"m{prm}", {}).get("n", prm), species=name_of.get(prm, prm),
                                         type=type_of(prm).title(), utype=type_of(u).title(), hours=f"{u >> 8}:00 and {u & 0xFF}:00",
                                         map=mapsec_of(prm) if "{map}" in evos[how] else "",
@@ -1001,7 +1074,10 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
 
     def title_parts(c):
         return place.get(maps[c]["mapsec"], "?"), room.get(c, "")
-    mon_name = lambda sp: name_of.get(sp, f"#{sp}")
+    # a table naming one of Unown's letter slots (Hyper Emerald's Solaceon Ruins): Unown
+    unown = next((n for n in name_of.values() if n == "Unown"), None)
+    mon_name = lambda sp: name_of.get(sp) or (unown if unown and re.fullmatch(r"Unown ?[A-Z!?]", r.name(r.at["species_names"] + 11 * sp, 11))
+                                              else f"#{sp}")
 
     # tile kinds, for which wild tables a map can start
     def tile_kinds(c):
@@ -1096,7 +1172,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
         DX[:] = [e for e in DX if e["k"] not in gone]
         EDGES[:] = [e for e in EDGES if e["a"] not in gone and e["b"] not in gone]
         for k in gone:
-            del SPR[k]
+            SPR.pop(k, None)
     for a in DATA:
         if all(x["m"] in ("Surf", "Fish") for x in a["rows"]):
             a["kind"] = "water"
@@ -1618,6 +1694,42 @@ def check_ghostgrey(c):
     print("  Ghost Grey checks passed")
 
 
+def check_hyperemerald(c):
+    """Hyper Emerald 5.7: Hoenn and Sinnoh on Emerald's code sites, species to Gen 8 with Mega and Gigantamax forms."""
+    common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    assert len(dx) == len(c["DX"]) > 1100 and dx["toxtricity"]["no"] == 849 and dx["garbodor"]["no"] == 569
+    # species 262: SNORLAX, No. 0, its front picture the tree-on-the-belly one; Charizard's 251 entries: CharizarditeX
+    # (item 304) to 903, CharizarditeY to 904, Wishing Piece (702) to 252
+    assert {"gigantamax-snorlax", "gigantamax-charizard", "gigantamax-venusaur", "mega-charizard-x", "mega-charizard-y", "primal-kyogre",
+            "mega-rayquaza"} <= set(dx) and "gigantamax-meloetta" not in dx
+    assert dx["mega-charizard-x"]["t"] == ["fire", "dragon"] and dx["gigantamax-snorlax"]["s"] == dx["snorlax"]["s"]
+    edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
+    assert edges[("magneton", "magnezone")] == "Level up in New Mauville" and edges[("kirlia", "gallade")] == "Use Dawn Stone (male)"
+    assert edges[("cosmoem", "solgaleo")] == "Lv. 53 during the day" and edges[("cosmoem", "lunala")] == "Lv. 53 at night"
+    assert edges[("charizard", "mega-charizard-x")] == "Mega Evolution, holding CharizarditeX"
+    assert edges[("snorlax", "gigantamax-snorlax")] == "Gigantamax" and edges[("happiny", "chansey")] == "Level up holding Oval Stone during the day"
+    assert not any(e["t"].startswith("Evolution method") for e in c["EDGES"]), [e for e in c["EDGES"] if e["t"].startswith("Evolution")][:5]
+    assert not any(i["n"] == "New Item" for i in c["ITEMS"]) and {m.get("region") for m in c["ATLASDATA"]["maps"]} == {None, "Hoenn", "Sinnoh"}
+    areas = {a["name"]: a for a in c["DATA"]}
+    assert {"Route 201", "Lake Verity", "Littleroot Town", "Solaceon Ruins"} <= set(areas)
+    assert any(e[0] == "Unown" for x in areas["Solaceon Ruins"]["rows"] for t in tables_of(x) for e in t)
+    print("  Hyper Emerald checks passed")
+
+
+def check_dnsperfectemerald(c):
+    """DNS Perfect Emerald: Emerald's code sites; the new game starts in the moving truck, whose way out is a dynamic warp."""
+    common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    # WarpToTruck: movs r0, #25; movs r1, #40 (Inside of Truck); its step script: setdynamicwarp 0, 9 (Littleroot Town)
+    assert c["start"] == (25, 40) and (0, 9) in c["reach"] and len(c["reach"]) > 400
+    assert len(c["DX"]) == 389 and c["split"] and [c["MV"][m]["k"] for m in ("m33", "m55", "m45")] == ["p", "s", "o"]
+    assert dx["bulbasaur"]["s"] == [45, 49, 49, 65, 65, 45] and dx["deoxys"]["no"] == 386
+    areas = {a["name"]: a for a in c["DATA"]}
+    assert {"Littleroot Town", "Route 101", "Petalburg Woods", "Sky Pillar"} <= set(areas)
+    assert {m.get("region") for m in c["ATLASDATA"]["maps"]} == {None, "Hoenn"}
+    print("  DNS Perfect Emerald checks passed")
+
 
 def check_ashesjourney(c):
     """Ashes Journey (CFRU on FireRed 1.0): evolutions from its 40-byte rows, Megas by their reverts, Fairy as type 9."""
@@ -1630,12 +1742,32 @@ def check_ashesjourney(c):
     assert dx["clefairy"]["t"] == ["fairy"] and dx["sylveon"]["t"] == ["fairy"] and dx["bulbasaur"]["s"] == [45, 49, 49, 65, 65, 45]
     edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
     assert edges[("bulbasaur", "ivysaur")] == "Lv. 16" and edges[("charmander", "charmeleon")] == "Lv. 16"
-    assert edges[("eevee", "sylveon")] == "Level up knowing a Fairy-type move" and len(edges) > 600
+    assert edges[("eevee", "sylveon")] == "Level up knowing a Fairy-type move" and len(edges) > 550
+    assert not any("holding 0" in t for t in edges.values())  # the forms' reverts: no edges back
     r1 = next(a for a in c["DATA"] if a["name"] == "Route 1")
     assert next(x for x in r1["rows"] if x["m"] == "Walk")["d"][:2] == [["Starly", 46, "L2-4"], ["Zigzagoon", 25, "L3"]]
     assert {m.get("region") for m in c["ATLASDATA"]["maps"]} == {None, "Kanto"}
     assert not any(re.search(r"[ËÌÒÙŒ]|Free Space|Dont Use", i["n"]) for i in c["ITEMS"])
     print("  Ashes Journey checks passed")
+
+
+def check_radicalred(c):
+    """Radical Red (CFRU on FireRed 1.0): evolutions from its 40-byte rows, Fairy as type 23, Paldean Tauros outside the Pokédex."""
+    common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    assert len(dx) == len(c["DX"]) == 1346 and c["start"] == (4, 1) and c["split"] and len(c["MV"]) == 1003
+    assert dx["clefairy"]["t"] == ["fairy"] and dx["bulbasaur"]["s"] == [45, 49, 49, 65, 65, 45] and dx["pecharunt"]["no"] == 1025
+    assert {"mega-charizard-x", "mega-mewtwo-y", "mega-butterfree", "mega-alcremie"} <= set(dx)
+    assert [(dx[k]["no"], dx[k]["t"]) for k in ("tauros", "tauros-fighting")] == [(128, ["normal"]), (0, ["fighting"])]
+    edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
+    assert edges[("bulbasaur", "ivysaur")] == "Lv. 16" and edges[("eevee", "sylveon")] == "Level up knowing a Fairy-type move"
+    assert edges[("charizard", "mega-charizard-x")] == "Mega Evolution, holding CharzarditeX" and ("mega-charizard-x", "charizard") not in edges
+    assert not any("holding 0" in t for t in edges.values()) and len(edges) > 600
+    r1 = next(a for a in c["DATA"] if a["name"] == "Route 1")
+    assert next(x for x in r1["rows"] if x["m"] == "Walk")["d"][:2] == [["Rattata", 20, "L2"], ["Pidgey", 20, "L2"]]
+    assert {m.get("region") for m in c["ATLASDATA"]["maps"]} == {None, "Kanto", "Sevii Islands"}
+    assert not any(re.search(r"[ËÌÒÙŒ]|Free Space|Dont Use", i["n"]) for i in c["ITEMS"])
+    print("  Radical Red checks passed")
 
 
 def check_vanilla(c):
