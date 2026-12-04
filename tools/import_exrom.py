@@ -17,7 +17,7 @@ Then it builds what tools/import_frrom.py builds for a FireRed or Emerald binary
 draws the Atlas with its build_atlas, and hands both to import_romdocs.import_guide. HACKS lists the hacks it
 knows, each checked in its check_<name>().
 """
-import base64, functools, hashlib, os, re, struct, sys
+import array, base64, functools, hashlib, os, re, struct, sys
 
 import import_frrom as F
 import import_romatlas as A
@@ -28,11 +28,18 @@ HACKS = {
     "imperium": {"slug": "emerald-imperium", "name": "Emerald Imperium", "sha1": "1d20091c4d936f5eb122db8780554dd0829ffb63",
                  "credit": "Pokédex, encounters, items, maps and sprites read from the Emerald Imperium ROM (by Yakkie), "
                            "using pokeemerald-expansion 1.10's source for its formats.",
-                 "date": "2026-12-03", "region": "Hoenn"},
+                 "date": "2026-12-03", "region": "Hoenn", "rev": 1},  # rev 1: no Mega-to-Mega links, no empty TMs
+    # its routes are drawn at random on every run, so its guide is a Pokédex alone (no Atlas, no wild tables)
+    "emeraldrogue": {"slug": "emerald-rogue", "name": "Emerald Rogue", "sha1": "7600af1fe08444c850c3c1227fd7dfd81336ae8e",
+                     "credit": "Pokédex and items read from the Emerald Rogue ROM (v2.2.1a, by Pokabbie), using its source "
+                               "(github.com/Pokabbie/pokeemerald-rogue, on pokeemerald-expansion 1.7.4) for its formats.",
+                     "date": "2026-12-04", "dex_only": True},
 }
 # include/constants/pokemon.h: TYPE_NONE 0, TYPE_NORMAL 1 ... TYPE_MYSTERY 10 ... TYPE_FAIRY 19, TYPE_STELLAR 20
 TYPES = ["none", "normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "???", "fire", "water",
          "grass", "electric", "psychic", "ice", "dragon", "dark", "fairy", "stellar"]
+# to 1.7: Game Freak's numbers, TYPE_NORMAL 0 ... TYPE_MYSTERY 9 ... TYPE_FAIRY 18 (TYPE_NONE 255)
+TYPES_OLD = TYPES[1:20]
 # 1.10's enum EvolutionMethods (EVO_NONE 0 ...): {p} the parameter, {item} / {move} / {species} / {type} / {mapsec} it names
 EVOS_110 = [None, "Level up with high friendship", "Level up with high friendship (day)", "Level up with high friendship (night)",
             "Lv. {p}", "Trade", "Trade holding {item}", "Use {item}", "Lv. {p} with Attack higher than Defense",
@@ -51,6 +58,11 @@ EVOS_110 = [None, "Level up with high friendship", "Level up with high friendshi
             "Take {p} recoil damage, then level up (male)", "Take {p} recoil damage, then level up (female)",
             "Level up with 999 {item} in the bag", "Defeat 3 Bisharp holding {item}, then level up",
             "Walk {p} steps, then level up"]
+# Emerald Rogue's (its include/constants/pokemon.h): 1.10's to 46, then its own
+EVOS_ROGUE = EVOS_110[:47] + ["Lv. {p} (by its personality)", "Lv. {p} (by its personality)", "Lv. 30 with a {nature} nature",
+                              "Level up holding {item}", "Level up knowing a {type}-type move"]
+NATURES = ["Hardy", "Lonely", "Brave", "Adamant", "Naughty", "Bold", "Docile", "Relaxed", "Impish", "Lax", "Timid", "Hasty", "Serious",
+           "Jolly", "Naive", "Modest", "Mild", "Quiet", "Bashful", "Rash", "Calm", "Gentle", "Sassy", "Careful", "Quirky"]
 # 1.15's and 1.16's methods, and the conditions (enum EvolutionConditions) each can carry: {a} {b} {c} its arguments
 EVOS_115 = [None, "Lv. {p}", "Trade", "Use {item}", "Lv. {p}, with a free party slot and a Poké Ball", "In a special place",
             "Lv. {p} in battle", "After a battle", "Spin around"]
@@ -87,6 +99,9 @@ class Rom(A.Rom):
         h = next((o for o in (0x1FC, 0x204) if self.d[o:o + 6] == b"RHHEXP"), None)
         assert h is not None, f"{path}: no RHHEXP header, not built on pokeemerald-expansion"
         self.version = tuple(self.d[h + 6:h + 9])
+        # shortcut: 1.7's formats (moves apart from their names, items with their names inline) read on Emerald Rogue's
+        # 1.7.4 only; 1.8 and 1.9 are neither, add them when a hack on one comes
+        self.old = self.version < (1, 8, 0)
         self.new = self.version >= (1, 11, 0)  # struct Evolution's params, wild tables by time of day, ItemInfo's name pointer
         self.new_battle = self.version >= (1, 11, 0)  # the long trainerbattle (asm/macros/event.inc)
         self.nmoves, self.nspecies, self.nabilities = struct.unpack_from("<HHH", self.d, h + 10) if self.version >= (1, 9, 0) else (0, 0, 0)
@@ -156,12 +171,21 @@ class Rom(A.Rom):
         return self.colors(o, compressed=self.d[o] == 0x10 and self.u32(o) >> 8 == 0x20)
 
 
+# SpeciesInfo's fixed part: name (and its length), natDexNum, height, weight, description, bodyColor, front and back
+# pictures, palette and shiny palette; 1.10's to 1.16's, and 1.7's (Emerald Rogue's: 10-letter names)
+OFF_110 = {"name": 44, "nlen": 13, "no": 60, "h": 62, "w": 64, "desc": 76, "color": 80, "front": 88, "back": 92, "pal": 96, "shiny": 100}
+OFF_17 = {"name": 44, "nlen": 11, "no": 58, "h": 60, "w": 62, "desc": 72, "color": 76, "front": 84, "back": 92, "pal": 100, "shiny": 108}
+
+
 def layout(r):
-    """Sizes and offsets the hack's config decides: {species: record size, learn: levelUpLearnset's offset (then
-    teachable, egg moves, evolutions, form ids, form changes; flags 8 bytes before), moves, items, abilities: record
-    sizes}."""
+    """Sizes and offsets the hack's config decides: {species: record size, off: its fixed part's offsets, learn:
+    levelUpLearnset's offset (then teachable and egg moves; None in Rogue, which keeps them in its profiles), flags,
+    evo, fc: the flags', evolutions' and form changes' offsets, moves, items: record sizes}."""
     si = r.at["species_info"]
-    S = next(s for s in range(0x80, 0x200, 4) if [r.u16(si + s * k + 60) for k in (1, 2, 3)] == [1, 2, 3])  # natDexNum
+    off = OFF_17 if r.old else OFF_110
+    S = next(s for s in range(0x80, 0x200, 4) if [r.u16(si + s * k + off["no"]) for k in (1, 2, 3)] == [1, 2, 3])  # natDexNum
+    if r.old:  # Rogue's SpeciesInfo ends with the flags, evolutions, form ids and form changes (its pokemon.h)
+        return {"species": S, "off": off, "learn": None, "flags": S - 16, "evo": S - 12, "fc": S - 4, "moves": 28, "items": 40}
 
     def moves_list(p, pair):
         if p is None:
@@ -180,7 +204,75 @@ def layout(r):
     it = r.at["items"]
     named = lambda s, k: A.is_name(r, r.ptr(it + s * k + 20) if r.new else it + s * k + 20)
     ist = next(s for s in (80, 44, 48, 40, 52, 84) if all(named(s, k) for k in range(1, 30)))
-    return {"species": S, "learn": learn, "moves": ms, "items": ist}
+    return {"species": S, "off": off, "learn": learn, "flags": learn - 8, "evo": learn + 12, "fc": learn + 20, "moves": ms, "items": ist}
+
+
+def text_pointer_runs(r, least):
+    """Every run of at least `least` pointers in a row to text: (length, offset)."""
+    w = r.u32s if hasattr(r, "u32s") else array.array("I", r.d[:len(r.d) // 4 * 4])
+    r.u32s = w
+    top, out, i = 0x08000000 + len(r.d), [], 0
+    letter = lambda p: 0x08000000 <= p < top and 0xBB <= r.d[p - 0x08000000] <= 0xEE
+    while i < len(w):
+        if letter(w[i]):
+            j = i
+            while j < len(w) and letter(w[j]):
+                j += 1
+            if j - i >= least:
+                out.append((j - i, 4 * i))
+            i = j
+        else:
+            i += 1
+    return out
+
+
+def find_move_descriptions(r, nmoves):
+    """To 1.7, gMoveDescriptionPointers ([move - 1]): the run of text pointers nearest its length without passing it
+    (one starting with no letter, a quote or a digit, ends a run early: Rogue's reads 821 of 848)."""
+    runs = [(n, o) for n, o in text_pointer_runs(r, 256) if n < nmoves]
+    return max(runs)[1] if runs else None
+
+
+def find_item_icons(r, named):
+    """To 1.7, gItemIconTable ([item] = {icon, palette}, LZ77): the longest run of {0x120-byte icon, palette} pairs, moved
+    back to where the most named items have a pair (a run breaks where ids are unused: Rogue's 29 to 38)."""
+    w = r.u32s if hasattr(r, "u32s") else array.array("I", r.d[:len(r.d) // 4 * 4])
+    r.u32s = w
+    top = 0x08000000 + len(r.d) - 4
+
+    lz = lambda p, sizes: 0x08000000 <= p < top and r.d[p - 0x08000000] == 0x10 and r.u32(p - 0x08000000) >> 8 in sizes
+    pal = range(4, 0x21)
+    best, i = (0, None), 0
+    while i < len(w) - 1:
+        if lz(w[i], (0x120,)) and lz(w[i + 1], pal):
+            j = i
+            while j < len(w) - 1 and lz(w[j], (0x120,)) and lz(w[j + 1], pal):
+                j += 2
+            best = max(best, (j - i, 4 * i))
+            i = j
+        else:
+            i += 1
+    if best[1] is None:
+        return None
+    ok = lambda o: r.ok(o, 8) and lz(r.u32(o), (0x120,)) and lz(r.u32(o + 4), pal)
+    return max((best[1] - 8 * k for k in range(64)), key=lambda t: (sum(ok(t + 8 * i) for i in named), -abs(t - best[1])))
+
+
+def find_profiles(r, si, S, nspecies):
+    """Rogue's gRoguePokemonProfiles (its rogue.h: evolutions, competitive sets, level-up moves, tutor moves, then the
+    base stats, types and abilities; 40 bytes a record in this build): where Bulbasaur's stats, types and abilities
+    sit after four pointers, the table that agrees with gSpeciesInfo on the most species. Its twin
+    gRoguePokemonProfiles_Revised (the "revised" option, off by default: a guess) changes some."""
+    key = r.d[si + S:si + S + 8]
+    cands = []
+    for m in re.finditer(re.escape(key), r.d):
+        b = m.start() - 16  # Bulbasaur's record
+        if b % 4 == 0 and r.ptr(b + 8) is not None:
+            z = next((z for z in range(36, 64, 4) if all(r.ptr(b + z * k + 8) is not None for k in range(1, 30))), None)
+            if z:
+                cands.append((b - z, z))
+    score = lambda c: sum(r.d[c[0] + c[1] * sp + 16:c[0] + c[1] * sp + 24] == r.d[si + S * sp:si + S * sp + 8] for sp in range(1, nspecies))
+    return max(cands, key=score) if cands else (None, 0)
 
 
 def find_region_map(r):
@@ -354,16 +446,27 @@ def mapsec_names(r):
 
 def build(r, hack):
     L = layout(r)
-    S, LEARN = L["species"], L["learn"]
+    S, LEARN, OFF = L["species"], L["learn"], L["off"]
     print(f"  expansion {'.'.join(map(str, r.version))}: species {S} bytes (learnsets at {LEARN}), moves {L['moves']}, items {L['items']}")
     for k, v in r.at.items():
         if v is not None:
             print(f"  {k:20s} {v + 0x08000000:#09x}")
-    type_of = lambda i: TYPES[i] if i < len(TYPES) else "???"
+    type_of = (lambda i: TYPES_OLD[i] if i < len(TYPES_OLD) else "none" if i == 255 else "???") if r.old else \
+        (lambda i: TYPES[i] if i < len(TYPES) else "???")
 
     # ---------- moves ----------
     mv, MS, MV = r.at["moves"], L["moves"], {}
-    nmoves = r.nmoves or next(i for i in range(1, 2000) if r.ptr(mv + MS * i) is None)
+    if r.old:  # 1.7: gBattleMoves (effect, power, type, accuracy, pp ... split at 11), the names apart (Game Freak's
+        names = r.ptr(0x148)  # header's moveNames, 13 bytes each) and gMoveDescriptionPointers
+        nmoves = next(i for i in range(1, 2000) if not r.text(names + 13 * i, 13))
+        descs = find_move_descriptions(r, nmoves)
+        for i in range(1, nmoves):
+            o, dp = mv + MS * i, r.ptr(descs + 4 * (i - 1)) if descs is not None else None
+            cat, power, acc = r.d[o + 11], r.d[o + 2], r.d[o + 4]
+            MV[f"m{i}"] = {"n": tidy_name(r.text(names + 13 * i, 13)), "t": type_of(r.d[o + 3]), "k": "pso"[cat] if cat < 3 else "o",
+                           "p": "—" if power <= 1 else str(power), "a": "—" if acc == 0 else str(acc), "pp": r.d[o + 5],
+                           "d": r.text(dp) if dp is not None else "", "x": ""}
+    nmoves = 0 if r.old else r.nmoves or next(i for i in range(1, 2000) if r.ptr(mv + MS * i) is None)
     for i in range(1, nmoves):
         o = mv + MS * i
         n = tidy_name(r.text(r.ptr(o), 40))
@@ -381,15 +484,25 @@ def build(r, hack):
     if ab is not None:
         for i in range(r.nabilities):
             ab_name[i], ab_desc[i] = tidy_name(r.text(ab + 28 * i, 17)), r.text(r.ptr(ab + 28 * i + 20))
+    elif r.old:  # 1.7: gAbilityNames (17 bytes each) and gAbilityDescriptionPointers, in Game Freak's header
+        an, ad, i = r.ptr(0x1C0), r.ptr(0x1C4), 0
+        while A.is_text(r, an + 17 * i, 17) and r.ptr(ad + 4 * i) is not None:
+            ab_name[i], ab_desc[i] = tidy_name(r.text(an + 17 * i, 17)), r.text(r.ptr(ad + 4 * i))
+            i += 1
 
     # ---------- items ----------
     it0, IS = r.at["items"], L["items"]
-    nitems = 0
-    while A.is_name(r, r.ptr(it0 + IS * (nitems + 1) + 20) if r.new else it0 + IS * (nitems + 1) + 20):
+    nitems, inline = 0, 16 if r.old else 20  # the name: inline at 20 to 1.10 (at 16 in 1.7's 40-byte Item), a pointer from 1.11
+    named = lambda i: A.is_name(r, r.ptr(it0 + IS * i + 20) if r.new else it0 + IS * i + inline)
+    while named(nitems + 1) or r.old and any(named(nitems + 1 + j) for j in range(1, 32)):  # Rogue leaves ids 29-38 empty
         nitems += 1
-    name_at = (lambda o: r.text(r.ptr(o + 20), 40)) if r.new else (lambda o: r.text(o + 20, 20))
-    pocket_at = (lambda o: r.d[o + 30] >> 3) if r.new else (lambda o: r.d[o + 65])
-    icon_at = (36, 40) if r.new else (72, 76)
+    name_at = (lambda o: r.text(r.ptr(o + 20), 40)) if r.new else (lambda o: r.text(o + inline, 36 - inline))
+    pocket_at = (lambda o: r.d[o + 30] >> 3) if r.new else (lambda o: r.d[o + 35]) if r.old else (lambda o: r.d[o + 65])
+    if r.old:  # gItemIconTable, apart
+        itab = find_item_icons(r, [i for i in range(1, nitems + 1) if named(i)])
+        icon_at = lambda i, o: (r.ptr(itab + 8 * i), r.ptr(itab + 8 * i + 4)) if itab is not None else (None, None)
+    else:
+        icon_at = lambda i, o, z=((36, 40) if r.new else (72, 76)): (r.ptr(o + z[0]), r.ptr(o + z[1]))
     item_name = {i: tidy_name(name_at(it0 + IS * i)) for i in range(1, nitems + 1)}
     # each pocket number's category, by items known to be in each (a hack may reorder its pockets: Heart and Soul)
     known = {"Poké Ball": 2, "Great Ball": 2, "Potion": 0, "Antidote": 0, "Oran Berry": 4, "Pecha Berry": 4, "TM01": 3,
@@ -417,6 +530,8 @@ def build(r, hack):
         if n in ("????????", "") or n.startswith("?"):
             continue
         tm = re.fullmatch(r"(TM|HM)\s?(\d+)", n)
+        if tm and not move_of.get(i) and any(move_of.values()):  # a TM that teaches nothing: unused (Rogue's TM51 to TM100)
+            continue
         mv_key = None
         if tm and f"m{move_of.get(i)}" in MV:
             mv_key = f"m{move_of[i]}"
@@ -430,7 +545,7 @@ def build(r, hack):
             it["pr"] = r.u32(o)
         if mv_key:
             it["mv"] = mv_key
-        ic, pal = r.ptr(o + icon_at[0]), r.ptr(o + icon_at[1])
+        ic, pal = icon_at(i, o)
         if ic is not None and pal is not None:
             if (ic, pal) not in icon_of:
                 try:
@@ -447,21 +562,31 @@ def build(r, hack):
 
     # ---------- Pokédex ----------
     si = r.at["species_info"]
-    nspecies = r.nspecies or next(sp for sp in range(1, 3000) if not A.is_text(r, si + S * sp + 44, 13))
+    live = lambda sp: A.is_text(r, si + S * sp + OFF["name"], OFF["nlen"]) and r.ptr(si + S * sp + OFF["front"]) is not None
+    if r.nspecies:
+        nspecies = r.nspecies
+    else:  # to 1.8 no count in the header: past the last live slot, over gaps (Rogue's 1435-1488, between its forms)
+        nspecies, gap = 1, 0
+        while gap < 128:
+            nspecies, gap = (nspecies + gap + 1, 0) if live(nspecies + gap) else (nspecies, gap + 1)
     flag_bits = ["legendary", "mythical", "ub", "paradox", "totem", "mega", "primal", "ultra", "gmax", "tera", "alolan",
                  "galarian", "hisuian", "paldean"]
     if r.new:  # 1.11 split isLegendary in two
         flag_bits.insert(0, "restricted")
+    if r.old:  # no isTotem in 1.7
+        flag_bits.remove("totem")
     species, seen_data, alias, rawflags = [], {}, {}, {}
-    universal = [] if r.new else find_universal(r)
+    universal = [] if r.new or r.old else find_universal(r)
     for sp in range(1, nspecies):
         o = si + S * sp
         b = r.d[o:o + S]
-        n = tidy_name(r.text(o + 44, 13))
-        no = r.u16(o + 60)
-        if not n or n == "?" or not any(b[:6]) or r.ptr(o + 88) is None:  # an empty slot (a family the hack switched off)
+        n = tidy_name(r.text(o + OFF["name"], OFF["nlen"]))
+        no = r.u16(o + OFF["no"])
+        if not n or n == "?" or not any(b[:6]) or r.ptr(o + OFF["front"]) is None:  # an empty slot (a family the hack switched off)
             continue
-        fl = r.u32(o + LEARN - 8)
+        if r.old and not re.match(r"[A-Z]", n):  # past Rogue's table's end, something else's bytes
+            continue
+        fl = r.u32(o + L["flags"])
         flags = {f for j, f in enumerate(flag_bits) if fl >> j & 1}
         # a cosmetic form (Unown's letters, Vivillon's patterns): the same stats, types and abilities as one before it
         sig = (no, n, b[:8], b[24:30])
@@ -472,12 +597,12 @@ def build(r, hack):
         species.append((sp, no, n, flags))
         rawflags[sp] = fl
     # Mega Evolutions' stones: the base species' form changes (method, target, item ...); an entry is 10 bytes in 1.10's
-    # source, 12 in Imperium's and from 1.11: the size whose entries hold species up to the terminator (method 0)
-    fc_tables = [(sp, r.ptr(si + S * sp + LEARN + 20)) for sp, _, _, _ in species if r.ptr(si + S * sp + LEARN + 20) is not None]
+    # source, 12 in Imperium's and from 1.11, 8 in Rogue's: the size whose entries hold species up to the terminator (method 0)
+    fc_tables = [(sp, r.ptr(si + S * sp + L["fc"])) for sp, _, _, _ in species if r.ptr(si + S * sp + L["fc"]) is not None]
     def ok_fc(p, z):  # methods are small, targets species, and the terminator is all zero
         n = next((j for j in range(32) if not r.u16(p + z * j)), None)
         return n is not None and not any(r.d[p + z * n:p + z * n + z]) and all(r.u16(p + z * j) < 64 and r.u16(p + z * j + 2) < max(r.nspecies, 2000) for j in range(n))
-    fcs = max((10, 12, 14), key=lambda z: sum(ok_fc(p, z) for _, p in fc_tables))
+    fcs = max((8, 10, 12, 14), key=lambda z: sum(ok_fc(p, z) for _, p in fc_tables))
     flags_of = {sp: f for sp, _, _, f in species}
     mega_stone, fc_edges = {}, {}
     for sp, p in fc_tables:
@@ -486,11 +611,22 @@ def build(r, hack):
             if not r.u16(q):
                 break
             to, kind = r.u16(q + 2), next((k for k in ("mega", "primal", "gmax") if k in flags_of.get(r.u16(q + 2), set())), None)
-            if kind and (sp, to) not in fc_edges:
+            if kind and (sp, to) not in fc_edges and sp != to and not {"mega", "primal", "gmax"} & flags_of.get(sp, set()):
                 fc_edges[(sp, to)] = (kind, item_name.get(r.u16(q + 4), "") if kind != "gmax" else "")
                 if kind == "mega" and r.u16(q + 4) in item_name:
                     mega_stone[to] = item_name[r.u16(q + 4)]
+    # two Mega Evolutions of one species whose stones have no names (Rogue's Mega Raichu, its stones past the item
+    # table): X and Y in their order, as Legends Z-A has them (a guess; Imperium's two Mega Empoleon are D and O, so
+    # Rogue's alone)
+    for base in {a for a, _ in fc_edges} if r.old else ():
+        megas = [to for (a, to), (kind, _) in fc_edges.items() if a == base and kind == "mega"]
+        if len(megas) == 2 and not any(to in mega_stone for to in megas):
+            mega_stone.update({megas[0]: " X", megas[1]: " Y"})
     DX, EDGES, SPR, IM, PL, key, name_of = [], [], {}, [], [], {}, {}
+    if LEARN is None:
+        prof, PZ = find_profiles(r, si, S, nspecies)
+        assert prof is not None, "no Rogue profiles (learnsets)"
+        print(f"  profiles at {prof + 0x08000000:#x}, {PZ} bytes each")
     used, first = set(), {}
     prefix = [("mega", "Mega"), ("primal", "Primal"), ("gmax", "Gigantamax"), ("totem", "Totem"), ("alolan", "Alolan"), ("galarian", "Galarian"),
               ("hisuian", "Hisuian"), ("paldean", "Paldean")]
@@ -525,25 +661,28 @@ def build(r, hack):
              "g": {"none": True} if g == 255 else {"f": {0: 0, 31: 12.5, 63: 25, 127: 50, 191: 75, 254: 100}.get(g, round(g * 100 / 255, 1))},
              "eg": list(dict.fromkeys(F.EGG_GROUPS[x] for x in b[22:24] if 0 < x < len(F.EGG_GROUPS))), "cy": b[19], "fr": b[20],
              "ex": r.u16(o + 10), "ca": b[8], "gr": F.GROWTH[b[21]] if b[21] < len(F.GROWTH) else "",
-             "co": F.COLORS[b[80] & 0x7F] if (b[80] & 0x7F) < 10 else ""}
+             "co": F.COLORS[b[OFF["color"]] & 0x7F] if (b[OFF["color"]] & 0x7F) < 10 else ""}
         cat = tidy_name(r.text(o + 31, 13))
         if cat:
-            e.update({"cat": cat, "h": r.u16(o + 62), "w": r.u16(o + 64), "tx": r.text(r.ptr(o + 76)) if r.ptr(o + 76) else ""})
-        lv, p = [], r.ptr(o + LEARN)
-        while p is not None and r.u16(p) != 0xFFFF and len(lv) < 128:
+            e.update({"cat": cat, "h": r.u16(o + OFF["h"]), "w": r.u16(o + OFF["w"]),
+                      "tx": r.text(r.ptr(o + OFF["desc"])) if r.ptr(o + OFF["desc"]) else ""})
+        # level-up and teachable moves: in SpeciesInfo, or in Rogue's profile (ended by move 0, not 0xFFFF)
+        lp, tp = (r.ptr(o + LEARN), r.ptr(o + LEARN + 4)) if LEARN is not None else (r.ptr(prof + PZ * sp + 8), r.ptr(prof + PZ * sp + 12))
+        lv, p = [], lp
+        while p is not None and r.u16(p) not in (0, 0xFFFF) and len(lv) < 128:
             if f"m{r.u16(p)}" in MV:
                 lv.append([r.u16(p + 2), f"m{r.u16(p)}"])
             p += 4
         e["lv"] = lv
-        teach, p = [] if fl >> 19 & 1 else list(universal), r.ptr(o + LEARN + 4)  # 1.10's tmIlliterate
-        while p is not None and r.u16(p) != 0xFFFF and len(teach) < 512:
+        teach, p = [] if fl >> 19 & 1 and not r.old else list(universal), tp  # 1.10's tmIlliterate
+        while p is not None and r.u16(p) not in (0, 0xFFFF) and len(teach) < 512:
             teach.append(r.u16(p))
             p += 2
         teach = list(dict.fromkeys(teach))
         tms = sorted((tm_move[m], f"m{m}") for m in teach if m in tm_move)
         e["tm"] = [[t, m] for t, m in sorted(tms, key=lambda x: (x[0][:2] == "HM", x[0]))]
         e["tu"] = [f"m{m}" for m in teach if m not in tm_move and f"m{m}" in MV]
-        eggm, p = [], r.ptr(o + LEARN + 8)
+        eggm, p = [], r.ptr(o + LEARN + 8) if LEARN is not None else None  # Rogue has no eggs
         while p is not None and r.u16(p) != 0xFFFF and len(eggm) < 64:
             eggm.append(f"m{r.u16(p)}")
             p += 2
@@ -554,9 +693,9 @@ def build(r, hack):
         elif common or rare:
             e["hi"] = [[item_name[x], pct, ""] for x, pct in ((common, 50), (rare, 5)) if x in item_name]
         DX.append(e)
-        pal, shiny = r.pal(r.ptr(o + 96)), r.pal(r.ptr(o + 100))
+        pal, shiny = r.pal(r.ptr(o + OFF["pal"])), r.pal(r.ptr(o + OFF["shiny"]))
         SPR[k] = [len(IM), len(IM) + 1, len(PL)]
-        for off in (88, 92):
+        for off in (OFF["front"], OFF["back"]):
             pic = r.ptr(o + off)
             try:
                 IM.append(base64.b64encode(F.png(64, 64, F.tiled(r.pic(pic)[:0x800].ljust(0x800, b"\0"), 8, 8), pal)).decode())
@@ -570,40 +709,28 @@ def build(r, hack):
             key[sp], name_of[sp] = key[base], name_of[base]
     print(f"  {len(DX)} Pokémon (of {nspecies - 1} species slots)")
 
-    # ---------- maps ----------
-    r.at["map_groups"] = A.find_map_groups(r)
-    maps = F.read_maps(r)
-    r.NMETA, r.NTILE, r.NPAL, r.MTSIZE, r.IDMASK = A.tileset_format(r, maps)
+    # ---------- evolutions ----------
     place = mapsec_names(r)
-    r.at["tile_flags"] = find_tile_flags(r)
-    # ObjectEventTemplate's graphicsId is 2 bytes: packed at 1 (1.10's source), or at 2 after a padding byte (Imperium):
-    # where byte 1 is 0 in every object
-    objs = []
-    for (g, n), m in maps.items():
-        ev = r.ptr(r.ptr(r.ptr(r.at["map_groups"] + 4 * g) + 4 * n) + 4)
-        objs += [(ob, r.ptr(ev + 4) + 24 * i) for i, ob in enumerate(m["objects"])]
-    at2 = all(r.d[o + 1] == 0 for _, o in objs)
-    for ob, o in objs:
-        ob["gfx"], ob["kind"] = r.u16(o + 2 if at2 else o + 1), 0
     mapsec_name = lambda s: place.get(s, "?")
-
     # evolutions (they name map sections): {method, parameter, target species} (6 bytes in 1.10's source, 8 in
     # Imperium's, 12 with 1.11's conditions pointer), ended by method 0xFFFF: the size at which Bulbasaur's ends after one
-    evp = lambda sp: r.ptr(si + S * sp + LEARN + 12)
+    evp = lambda sp: r.ptr(si + S * sp + L["evo"])
     evsize = next(z for z in (6, 8, 12) if r.u16(evp(1) + z) == 0xFFFF and r.u16(evp(1) + 4) == 2)
     for sp, _, _, _ in species:
-        p = r.ptr(si + S * sp + LEARN + 12)
+        p = r.ptr(si + S * sp + L["evo"])
         for j in range(16 if p is not None else 0):
             q = p + evsize * j
             how, prm, to = r.u16(q), r.u16(q + 2), r.u16(q + 4)
             if how == 0xFFFF:
                 break
-            if to not in key or not how:
+            if to not in key or not how or how == 0xFFFE:  # EVO_NONE: only says which form an egg hatches as
                 continue
             f = dict(p=prm, item=item_name.get(prm, prm), move=MV.get(f"m{prm}", {}).get("n", prm), species=name_of.get(prm, prm),
-                     type=type_of(prm).title(), mapsec=mapsec_name(prm))
+                     type=type_of(prm).title(), mapsec=mapsec_name(prm),
+                     nature=NATURES[prm] if prm < 25 else prm)
             if not r.new:
-                text = (EVOS_110[how] if how < len(EVOS_110) else f"Evolution method {how} ({prm})").format(**f)
+                evos = EVOS_ROGUE if LEARN is None else EVOS_110
+                text = (evos[how] if how < len(evos) else f"Evolution method {how} ({prm})").format(**f)
             else:
                 text = (EVOS_115[how] if how < len(EVOS_115) else f"Evolution method {how} ({prm})").format(**f)
                 cp, conds = r.ptr(q + 8), []
@@ -625,6 +752,29 @@ def build(r, hack):
         if sp in key and to in key:
             text = {"mega": "Mega Evolution", "primal": "Primal Reversion", "gmax": "Gigantamax"}[kind] + (f", holding {item}" if item else "")
             EDGES.append({"a": key[sp], "b": key[to], "t": text, "mg": 1})
+
+    G = {"DX": DX, "MV": MV, "EDGES": EDGES, "SPR": SPR, "IM": IM, "PL": PL, "ITEMS": ITEMS, "ITIMG": ITIMG,
+         "NAMEKEY": {e["n"]: e["k"] for e in DX}, "DEX": {e["n"]: {"t": e["t"], "e": []} for e in DX},
+         "ITCATS": F.ITCATS, "KINDL": F.KINDL, "METHODS": F.METHODS, "DAYPARTS": [], "REGION": ""}
+    if hack.get("dex_only"):
+        G.update({"DATA": [], "ATLASDATA": None, "ATLASIMGS": []})
+        return G
+
+
+    # ---------- maps ----------
+    r.at["map_groups"] = A.find_map_groups(r)
+    maps = F.read_maps(r)
+    r.NMETA, r.NTILE, r.NPAL, r.MTSIZE, r.IDMASK = A.tileset_format(r, maps)
+    r.at["tile_flags"] = find_tile_flags(r)
+    # ObjectEventTemplate's graphicsId is 2 bytes: packed at 1 (1.10's source), or at 2 after a padding byte (Imperium):
+    # where byte 1 is 0 in every object
+    objs = []
+    for (g, n), m in maps.items():
+        ev = r.ptr(r.ptr(r.ptr(r.at["map_groups"] + 4 * g) + 4 * n) + 4)
+        objs += [(ob, r.ptr(ev + 4) + 24 * i) for i, ob in enumerate(m["objects"])]
+    at2 = all(r.d[o + 1] == 0 for _, o in objs)
+    for ob, o in objs:
+        ob["gfx"], ob["kind"] = r.u16(o + 2 if at2 else o + 1), 0
 
     start = find_start(r)
     r.start_site = None
@@ -750,10 +900,7 @@ def build(r, hack):
                     if item in ikey and spot not in ikey[item]["loc"]:
                         ikey[item]["loc"].append(spot)
 
-    c = {"DX": DX, "DATA": DATA, "MV": MV, "EDGES": EDGES, "SPR": SPR, "IM": IM, "PL": PL, "ITEMS": ITEMS, "ITIMG": ITIMG,
-         "NAMEKEY": {e["n"]: e["k"] for e in DX}, "DEX": {e["n"]: {"t": e["t"], "e": []} for e in DX},
-         "ITCATS": F.ITCATS, "KINDL": F.KINDL, "METHODS": F.METHODS, "DAYPARTS": [], "REGION": "",
-         "maps": maps, "reach": reach, "start": start, "rows": rows, "place": place}
+    G.update({"DATA": DATA, "maps": maps, "reach": reach, "start": start, "rows": rows, "place": place})
     # ---------- trainers ----------
     r.layout = dict(TRAINERS[max(v for v in TRAINERS if v <= r.version[:2])])
     r.at["trainers"], r.at["trainer_count"] = find_trainers(r, r.layout)
@@ -766,8 +913,8 @@ def build(r, hack):
     print(f"  {r.at['trainer_count']} trainers at {r.at['trainers'] + 0x08000000:#x}, {len(cls)} classes, "
           f"portraits {'at %#x' % (r.pics['pics'] + 0x08000000) if r.pics else 'not found'}")
     region = hack.get("region", hack["name"])
-    c["ATLASDATA"], c["ATLASIMGS"] = F.build_atlas(r, maps, reach, rows, facts, title_parts, lambda m: region, name_of, ikey, place)
-    return c
+    G["ATLASDATA"], G["ATLASIMGS"] = F.build_atlas(r, maps, reach, rows, facts, title_parts, lambda m: region, name_of, ikey, place)
+    return G
 
 
 def main(args):
@@ -813,6 +960,22 @@ def check_imperium(c):
     assert party["Youngster Calvin"]["mons"] == [["Poochyena", 5]] and party["Leader Roxanne"]["mons"][0] == ["Rhyhorn", 14]
     assert {"Littleroot Town", "Route 101", "Sootopolis City", "Cave of Origin"} <= {m["name"] for m in ad["maps"]}
     print("  Emerald Imperium checks passed")
+
+
+def check_emeraldrogue(c):
+    """Emerald Rogue: a Pokédex alone (its routes are random). Mega Raichu X's stats as its source has them
+    (src/data/pokemon/species_info/gen_1.h), Bulbasaur's moves from its profile, TMs from their items."""
+    dx = {e["k"]: e for e in c["DX"]}
+    assert not c["DATA"] and not c["ATLASDATA"] and len(dx) == len(c["DX"]) > 1200
+    b = dx["bulbasaur"]
+    assert b["s"] == [45, 49, 49, 65, 65, 45] and b["t"] == ["grass", "poison"] and [a[0] for a in b["ab"]] == ["Overgrow", "Chlorophyll"]
+    assert b["lv"][:3] == [[1, "m33"], [1, "m45"], [3, "m22"]] and ["TM06", "m92"] in b["tm"] and b["tu"]
+    assert dx["mega-raichu-x"]["s"] == [60, 135, 95, 90, 95, 110] and dx["mega-raichu-x"]["ab"][0][0] == "Electric Surge"
+    edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
+    assert edges[("bulbasaur", "ivysaur")] == "Lv. 16" and edges[("charizard", "mega-charizard-x")].startswith("Mega Evolution")
+    assert edges[("nincada", "shedinja")] and not any("method" in t or a == b for (a, b), t in edges.items())
+    assert c["MV"]["m1"]["n"] == "Pound" and c["MV"]["m1"]["d"] and {"TM01 Focus Punch", "HM03 Surf"} <= {i["n"] for i in c["ITEMS"]}
+    print("  Emerald Rogue checks passed")
 
 
 if __name__ == "__main__":
