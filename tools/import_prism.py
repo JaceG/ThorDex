@@ -624,7 +624,7 @@ def read_maps():
     return out
 
 
-MAPS = read_maps()
+MAPS = {}  # filled by load(), not on import: tools/import_orange.py imports this file's helpers for another source
 MAPS_NAMED = {}  # filled by read_landmarks(): a map's name as a guide writes it
 
 
@@ -676,7 +676,12 @@ def read_landmarks():
     return {"name": name, "index": lm_c, "region": region, "sub_of": sub_of}
 
 
-LANDMARKS = read_landmarks()
+LANDMARKS = {}
+
+
+def load():
+    MAPS.update(read_maps())
+    LANDMARKS.update(read_landmarks())
 
 
 @functools.lru_cache(maxsize=None)
@@ -1133,6 +1138,7 @@ def check(c):
 
 
 def main():
+    load()
     c = build()
     check(c)
     import_romdocs.import_guide(SLUG, {}, page=("", lambda name: c.get(name)))
