@@ -1,6 +1,16 @@
 {
  "releases": [
   {
+   "version": "1.2.0",
+   "date": "2026-12-04",
+   "notes": [
+    "New guides to download: Anime Version, Ashes Journey, Crystal Advance, DNS Perfect Emerald, Elite Redux, Emerald Extended Cut, Emerald Imperium, Emerald Rogue, Ghost Grey, GS Chronicles, Heart & Soul, Hyper Emerald, Monomyth, Odyssey, Perfect Emerald, Quetzal, Radical Red, Recharged Yellow, Run and Bun, Valiant and Vega",
+    "New Game Boy and Game Boy Color guides: Crystal Clear, Orange, Prism and Static Yellow",
+    "Perfect Fire Red and Perfect Leaf Green now match the games' newest versions (update your guides when asked)",
+    "Fixes in the Ash Gray, Fire Red Rocket Edition, Ultra Violet, Gaia, Glazed, Light Platinum and Unbound guides (update them when asked)"
+   ]
+  },
+  {
    "version": "1.1.0",
    "date": "2026-12-02",
    "notes": [
