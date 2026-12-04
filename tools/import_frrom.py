@@ -119,6 +119,15 @@ HACKS = {
                   "date": "2026-10-06", "rev": 0, "connected_first": True, "sevii": "Kanto",  # v1.0.4's listed update: the ROM shows no version
                   "tutors": False,  # its tutor code moved: no table pointer at FireRed's site, table not looked for
                   "props": True},  # 116 species slots are cutscene pictures (all stats 1: "Car", "MirrorM", "BlueHoF")
+    "ashesjourney": {"slug": "ashes-journey", "name": "Ashes Journey", "sha1": "838e41e058584769a572844ee44b3ba15f4f87ce",
+                     "credit": "Pokédex, encounters, items, maps and sprites read from the Ashes Journey ROM, "
+                               "using the pret FireRed decompilation and CFRU's source for its formats.",
+                     "date": "2026-12-04", "rev": 0, "connected_first": True,
+                     "evos": EVOS_CFRU, "tutors": False,  # CFRU (Dynamic Pokémon Expansion) on FireRed 1.0
+                     "nmoves": 896,  # its last move, Rapid Flow (895), then script words: "Set Flag", "Item"
+                     "colors": False,  # every species' is 0 (Red)
+                     "fairy": 9,  # Clefairy, Togepi, Sylveon and an Arceus form are type 9 (FireRed's ???)
+                     "at": {"type_names": 0x14B9AA4}},  # CFRU's names (23 Fairy, which its Sylveon evolution names)
     "firered": {"sha1": "dd5945db9b930750cb39d00c84da8571feebf417"},  # vanilla FireRed (USA 1.1): the check only
 }
 # Where the game's code holds each table's address: literal pool offsets in FireRed (USA) 1.0, 1.1 (and the function
@@ -248,14 +257,18 @@ class Rom:
     # struct Item: its size, name length, and where price, description and pocket are; TUTORS: (count, bytes of flags
     # a species) and DEX: struct PokedexEntry's layout (build()), where a hack's aren't the game's (tools/import_frdecomp.py)
     ITEM, TUTORS, DEX = (44, 14, 0x10, 0x14, 0x1A), None, None
+    nmoves = None  # HACKS "nmoves": where a hack's move names stop, when other strings follow them (Ashes Journey's "Set Flag")
+    body_colors = True  # HACKS "colors": False where every species' body colour is 0 (CFRU's DPE leaves it unset)
+    fairy = None  # HACKS "fairy": the type a hack made Fairy in ???'s place (Ashes Journey's 9)
 
     game = "fr"
 
     def __init__(self, path, rev=None):
         self.d = open(path, "rb").read()
-        # Game Freak's header (rom_header_gf.c) names the game, whatever game code a hack gives itself (Ultra Violet: PUVV)
+        # Game Freak's header (rom_header_gf.c) names the game, whatever game code a hack gives itself (Ultra Violet: PUVV;
+        # Ashes Journey renames it "pokemon ASH version", FireRed 1.0 inside)
         gf = self.d[0x108:0x120]
-        self.game = "fr" if gf.startswith(b"pokemon red version\0") else "e" if gf.startswith(b"pokemon emerald version") \
+        self.game = "fr" if gf.startswith((b"pokemon red version\0", b"pokemon ASH version\0")) else "e" if gf.startswith(b"pokemon emerald version") \
             else "r" if self.d[0xAC:0xAF] in (b"AXV", b"AXP") else None  # Ruby, Sapphire: no Game Freak header yet, their game code
         assert self.game, f"{path}: not built on FireRed, Emerald or Ruby"
         self.at = {}
@@ -752,11 +765,11 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     mv, MV = r.at["moves"], {}
     # ability names of 13 bytes, or 17 (CFRU: Unbound): the size whose table holds names past the first few
     absize = max((13, 17), key=lambda z: count_names(r, r.at["ability_names"], z))
-    NUM_MOVES, NUM_ABILITIES = count_names(r, r.at["move_names"], 13), count_names(r, r.at["ability_names"], absize)
+    NUM_MOVES, NUM_ABILITIES = r.nmoves or count_names(r, r.at["move_names"], 13), count_names(r, r.at["ability_names"], absize)
     print(f"  {NUM_MOVES - 1} moves, {NUM_ABILITIES - 1} abilities")
     cats = {r.d[mv + 12 * i + 10] for i in range(1, NUM_MOVES)}
     split = cats <= {0, 1, 2} and len(cats) > 1  # a physical/special split patch: the spare byte holds each move's kind
-    type_of = lambda i: TYPES[i] if i < len(TYPES) else r.name(r.at["type_names"] + 7 * i, 7).lower()  # Rocket Edition's 23 Fairy
+    type_of = lambda i: "fairy" if i == r.fairy else TYPES[i] if i < len(TYPES) else r.name(r.at["type_names"] + 7 * i, 7).lower()  # Rocket Edition's 23 Fairy
     for i in range(1, NUM_MOVES):
         o = mv + 12 * i
         if r.name(r.at["move_names"] + 13 * i, 13) == "-":  # a slot a hack keeps free (Rocket Edition's 355, 500-511)
@@ -794,7 +807,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     ITEMS, ITIMG, ikey, icon_of = [], [], {}, {}
     for i, n in item_name.items():
         o = it0 + isize * i
-        if n in ("????????", ""):  # (not by its id field: an expanded table has its own ids, Unbound's TMs, Odyssey's Shards)
+        if n in ("????????", "", "-Dont Use-") or re.fullmatch(r"Free Space ?\d*", n):  # (Ashes Journey's fillers) (not by its id field: an expanded table has its own ids, Unbound's TMs, Odyssey's Shards)
             continue
         tm = re.fullmatch(r"(TM|HM)(\d+)", n)
         mv_key = None
@@ -850,11 +863,21 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     # 5 evolutions a species (40 bytes), or 16 in an expanded engine (Gaia, Unbound): the size that has Bulbasaur
     # evolving into Ivysaur at Lv. 16
     evo = r.at["evolutions"]
-    stride = next((s for s in (40, 128) if (r.u16(evo + s), r.u16(evo + s + 2), r.u16(evo + s + 4)) == (4, 16, 2)), 40)
+    stride = next((s for s in (40, 128, 120) if (r.u16(evo + s), r.u16(evo + s + 2), r.u16(evo + s + 4)) == (4, 16, 2)), 40)
+    # 120: Ashes Journey's 16 a species, each moved back to a 40-byte row (40 * (128 * sp // 40)), where its CFRU code
+    # reads 128 * sp: all of FireRed's 184 evolutions fit the rows, 84 fit the code's reading (logged for review)
+    evo_slots = (lambda sp: range(evo + 40 * (128 * sp // 40), evo + 40 * (128 * (sp + 1) // 40), 8)) if stride == 120 else \
+        (lambda sp: range(evo + stride * sp, evo + stride * sp + stride, 8))
     megas = {r.u16(o + 4): ("Mega" if r.u16(o) == 254 else "Gigantamax", item_name.get(r.u16(o + 2), "") if r.u16(o) == 254 else "")
-             for sp, _, _ in species for o in range(evo + stride * sp, evo + stride * sp + stride, 8)
+             for sp, _, _ in species for o in evo_slots(sp)
              if r.u16(o) in (253, 254) and r.u16(o) in evos and r.u16(o + 4) > sp}  # EVO_MEGA, EVO_GIGANTAMAX: the form's
     # slot (after its species; the form's own entry back to it is the battle's revert), its Mega Stone
+    if stride == 120:  # Ashes Journey's species have no entry forward, only the form's revert: X, Y by slot order
+        back = [(sp, r.u16(o), r.u16(o + 4)) for sp, _, _ in species for o in evo_slots(sp)
+                if r.u16(o) in (253, 254) and r.u16(o) in evos and r.u16(o + 4) < sp]
+        for sp, how, base in back:
+            twin = [s for s, h, b in back if h == how == 254 and b == base]
+            megas[sp] = ("Mega" if how == 254 else "Gigantamax", " " + "XY"[twin.index(sp)] if len(twin) == 2 else "")
     first, used = {}, set()
     # the header's dex count (FireRed's 386), or as many entries as have a category name: an expanded Pokédex that
     # kept the header (Gaia's 721, Unbound's 800 and more)
@@ -892,7 +915,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
              "t": list(dict.fromkeys(type_of(x) for x in b[6:8])), "ab": abilities,
              "g": {"none": True} if g == 255 else {"f": {0: 0, 31: 12.5, 63: 25, 127: 50, 191: 75, 254: 100}.get(g, round(g * 100 / 255, 1))},
              "eg": list(dict.fromkeys(EGG_GROUPS[x] for x in b[20:22] if 0 < x < len(EGG_GROUPS))), "cy": b[17], "fr": b[18],
-             "ex": b[9], "ca": b[8], "gr": GROWTH[b[19]] if b[19] < len(GROWTH) else "", "co": COLORS[b[25] & 0x7F] if (b[25] & 0x7F) < 10 else "",
+             "ex": b[9], "ca": b[8], "gr": GROWTH[b[19]] if b[19] < len(GROWTH) else "", "co": COLORS[b[25] & 0x7F] if (b[25] & 0x7F) < 10 and r.body_colors else "",
              }
         if d is not None:
             e.update({"cat": r.name(d, catlen), "h": r.u16(d + dh), "w": r.u16(d + dw), "tx": r.text(r.ptr(d + dtx)) if r.ptr(d + dtx) else ""})
@@ -933,8 +956,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
         h = r.ptr(h + 4 * (prm >> 8)) if h is not None else None
         return place.get(r.d[h + 0x14], "?") if h is not None else "?"
     for sp in key:
-        for j in range(stride // 8):
-            o = evo + stride * sp + 8 * j
+        for o in evo_slots(sp):
             how, prm, to = r.u16(o), r.u16(o + 2), r.u16(o + 4)
             if not how or to not in key:
                 continue
@@ -1313,6 +1335,8 @@ def main(args):
         return
     if "map_groups" in hack:
         r.at["map_groups"], r.group_xor = hack["map_groups"]
+    r.at.update(hack.get("at", {}))
+    r.fairy, r.nmoves, r.body_colors = hack.get("fairy"), hack.get("nmoves"), hack.get("colors", True)
     c = build(r, sevii=hack.get("sevii", "Sevii Islands"), names=hack.get("names"), connected_first=hack.get("connected_first", False),
               ferry=hack.get("ferry", False), kanto=hack.get("kanto", "Kanto"), evos=hack.get("evos"), regions=hack.get("regions"),
               tutors=hack.get("tutors", True), props=hack.get("props", False))
@@ -1592,6 +1616,26 @@ def check_ghostgrey(c):
     assert atlas["3.19"]["world"][1] == atlas["3.0"]["world"][1] - 40 * 16 and {m.get("region") for m in atlas.values()} == {None, "Kanto"}
     assert not any(re.search(r"[ËÌÒÙŒ]", i["n"]) for i in c["ITEMS"])
     print("  Ghost Grey checks passed")
+
+
+
+def check_ashesjourney(c):
+    """Ashes Journey (CFRU on FireRed 1.0): evolutions from its 40-byte rows, Megas by their reverts, Fairy as type 9."""
+    common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    assert len(dx) == len(c["DX"]) and c["start"] == (4, 1)
+    assert {"mega-charizard-x", "mega-charizard-y", "mega-venusaur", "gigantamax-lapras"} <= set(dx)
+    assert c["split"] and len(c["MV"]) == 895 and c["MV"]["m55"]["k"] == "s"
+    assert not any(e["co"] for e in c["DX"])
+    assert dx["clefairy"]["t"] == ["fairy"] and dx["sylveon"]["t"] == ["fairy"] and dx["bulbasaur"]["s"] == [45, 49, 49, 65, 65, 45]
+    edges = {(e["a"], e["b"]): e["t"] for e in c["EDGES"]}
+    assert edges[("bulbasaur", "ivysaur")] == "Lv. 16" and edges[("charmander", "charmeleon")] == "Lv. 16"
+    assert edges[("eevee", "sylveon")] == "Level up knowing a Fairy-type move" and len(edges) > 600
+    r1 = next(a for a in c["DATA"] if a["name"] == "Route 1")
+    assert next(x for x in r1["rows"] if x["m"] == "Walk")["d"][:2] == [["Starly", 46, "L2-4"], ["Zigzagoon", 25, "L3"]]
+    assert {m.get("region") for m in c["ATLASDATA"]["maps"]} == {None, "Kanto"}
+    assert not any(re.search(r"[ËÌÒÙŒ]|Free Space|Dont Use", i["n"]) for i in c["ITEMS"])
+    print("  Ashes Journey checks passed")
 
 
 def check_vanilla(c):
