@@ -29,11 +29,15 @@ HACKS = {
                  "credit": "Pokédex, encounters, items, maps and sprites read from the Emerald Imperium ROM (by Yakkie), "
                            "using pokeemerald-expansion 1.10's source for its formats.",
                  "date": "2026-12-03", "region": "Hoenn", "rev": 1},  # rev 1: no Mega-to-Mega links, no empty TMs
+    "valiant": {"slug": "valiant", "name": "Pokémon Valiant", "sha1": "4153c9741076810b8e2ff9673bd18b1580c747fe",
+                "credit": "Pokédex, encounters, items, maps and sprites read from the Pokémon Valiant ROM (by Shahar), "
+                          "using pokeemerald-expansion 1.16's source for its formats.",
+                "date": "2026-12-04", "region": "Lavan", "sections": (210, 0x10000)},
     # its routes are drawn at random on every run, so its guide is a Pokédex alone (no Atlas, no wild tables)
     "emeraldrogue": {"slug": "emerald-rogue", "name": "Emerald Rogue", "sha1": "7600af1fe08444c850c3c1227fd7dfd81336ae8e",
                      "credit": "Pokédex and items read from the Emerald Rogue ROM (v2.2.1a, by Pokabbie), using its source "
                                "(github.com/Pokabbie/pokeemerald-rogue, on pokeemerald-expansion 1.7.4) for its formats.",
-                     "date": "2026-12-04", "dex_only": True},
+                     "date": "2026-12-04", "dex_only": True, "rev": 1},  # rev 1: map section names (Magnezone's New Mauville)
 }
 # include/constants/pokemon.h: TYPE_NONE 0, TYPE_NORMAL 1 ... TYPE_MYSTERY 10 ... TYPE_FAIRY 19, TYPE_STELLAR 20
 TYPES = ["none", "normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "???", "fire", "water",
@@ -98,7 +102,7 @@ class Rom(A.Rom):
         self.at = {}
         h = next((o for o in (0x1FC, 0x204) if self.d[o:o + 6] == b"RHHEXP"), None)
         assert h is not None, f"{path}: no RHHEXP header, not built on pokeemerald-expansion"
-        self.version = tuple(self.d[h + 6:h + 9])
+        self.version, self.rhh = tuple(self.d[h + 6:h + 9]), h
         # shortcut: 1.7's formats (moves apart from their names, items with their names inline) read on Emerald Rogue's
         # 1.7.4 only; 1.8 and 1.9 are neither, add them when a hack on one comes
         self.old = self.version < (1, 8, 0)
@@ -165,6 +169,16 @@ class Rom(A.Rom):
     def pic(self, o):
         """A picture's 4bpp tiles: LZ77 or expansion's smol."""
         return self.lz77(o) if self.d[o] == 0x10 else self.unsmol(o)
+
+    def portrait(self, pic):
+        """Through 1.16's gTrainerPicInfo when find_portraits() found that (Valiant), else import_romatlas's."""
+        if not (self.pics and "index" in self.pics):
+            return super().portrait(pic)
+        info = self.ptr(self.pics["index"] + 8 * pic)
+        p, pal = (self.ptr(info), self.ptr(info + 4)) if info is not None else (None, None)
+        if p is None or pal is None:
+            return None
+        return self.pic(p), self.pal(pal)
 
     def pal(self, o):
         """16 colours: LZ77 (to 1.10) or plain (1.11 on)."""
@@ -276,19 +290,22 @@ def find_profiles(r, si, S, nspecies):
 
 
 def find_region_map(r):
-    """gRegionMapEntries: the longest run of 8-byte {x, y, width, height, name} entries."""
+    """gRegionMapEntries: the longest run of 8-byte {x, y, width, height, name} entries (a name may be empty: Valiant's
+    section 88, between Emerald's and its own)."""
     def ok(o):
-        return r.ok(o, 8) and r.d[o + 2] and r.d[o + 3] and r.d[o] < 64 and r.d[o + 1] < 64 and A.is_text(r, r.ptr(o + 4), 40)
-    best = (0, None)
-    for m in re.finditer(rb"[\x00-\x3f][\x00-\x3f][\x01-\x3f][\x01-\x3f]...[\x08\x09]", r.d, re.S):
+        return r.ok(o, 8) and r.d[o + 2] and r.d[o + 3] and r.d[o] < 64 and r.d[o + 1] < 64 and \
+            (A.is_text(r, r.ptr(o + 4), 40) or r.ptr(o + 4) is not None and r.d[r.ptr(o + 4)] == 0xFF)
+    best = (0, None, 0)
+    for m in re.finditer(rb"(?=[\x00-\x3f][\x00-\x3f][\x01-\x3f][\x01-\x3f]...[\x08\x09])", r.d, re.S):  # overlapping
         o = m.start()
         if o % 4 or not ok(o) or ok(o - 8):
             continue
-        k = 0
+        k = named = 0
         while ok(o + 8 * k) or ok(o + 8 * k + 8):
+            named += A.is_text(r, r.ptr(o + 8 * k + 4), 40) if r.ptr(o + 8 * k + 4) is not None else 0
             k += 1
-        best = max(best, (k, o))
-    return best[1], best[0]
+        best = max(best, (named, o, k))  # by the names it holds
+    return best[1], best[2] if best[1] is not None else 0
 
 
 def find_wild(r):
@@ -346,7 +363,9 @@ def find_tile_flags(r):
 # shift) of its 3 bits), class, picture, the record's size, and a TrainerMon's size, species and level offsets
 TRAINERS = {(1, 10): {"stride": 36, "party": -15, "size": 13, "class": -3, "pic": -1, "mon": (32, 20, 26)},
             (1, 15): {"stride": 48, "party": -19, "size": 12, "class": -3, "pic": -1, "mon": (36, 20, 26)},
-            (1, 16): {"stride": 48, "party": -21, "size": (-2, 3), "class": -5, "pic": -1, "mon": (36, 20, 26)}}
+            # 1.16 as Valiant's build has it: an 8-byte startingStatus, the class, the bitfield (party size in bits 11-13), an
+            # 8-bit picture, then the name; 52 bytes
+            (1, 16): {"stride": 52, "party": -24, "size": (-2, 3), "class": -4, "pic": -1, "mon": (36, 20, 26)}}
 
 
 def find_trainers(r, t):
@@ -409,7 +428,41 @@ def find_portraits(r):
             if all(r.ok(o + s * k + 12) and r.u16(o + s * k + 4) == 0x800 and r.u16(o + s * k + 6) == k and r.u16(o + s * k + 12) == k
                    and r.ptr(o + s * k) is not None and r.ptr(o + s * k + 8) is not None for k in range(1, 8)):
                 return {"pics": o, "pals": o + 8, "stride": s}
-    return None
+    # 1.16 (Valiant): gTrainerPicInfo[TRAINER_PIC_...] = {frontPic, backPic}, each frontPic a TrainerFrontPicInfo
+    # {picture, palette, animation, mugshot} (20 bytes, the records in a block of their own): the longest run of
+    # entries pointing into that block, walked back over entries with no front picture (Pokédude's, the old man's)
+    # to TRAINER_PIC_NONE's
+    w = r.u32s if hasattr(r, "u32s") else array.array("I", r.d[:len(r.d) // 4 * 4])
+    r.u32s = w
+    top, best, i = 0x08000000 + len(r.d), (0, None), 0
+    ptr = lambda v: 0x08000000 <= v < top
+    while i < len(w) - 64:  # the TrainerFrontPicInfo block: two pointers and the same animation, 20 bytes apart
+        if ptr(w[i]) and ptr(w[i + 1]) and ptr(w[i + 5]) and w[i] != w[i + 5] and w[i + 2] == w[i + 7]:
+            k = 0
+            while i + 5 * k + 2 < len(w) and ptr(w[i + 5 * k]) and ptr(w[i + 5 * k + 1]) and w[i + 5 * k + 2] == w[i + 2]:
+                k += 1
+            best = max(best, (k, 4 * i))
+            i += 5 * k
+        else:
+            i += 1
+    if best[0] < 64:
+        return None
+    block = {0x08000000 + best[1] + 20 * k for k in range(best[0])}
+    run, i = (0, None), 0
+    while i < len(w):
+        if w[i] in block:
+            k = 0
+            while i + 2 * k < len(w) and w[i + 2 * k] in block:
+                k += 1
+            run = max(run, (k, 4 * i))
+            i += 2 * k
+        else:
+            i += 1
+    o = run[1]
+    info_ok = lambda f: f == 0 or ptr(f) and r.ptr(f - 0x08000000) is not None and r.ptr(f - 0x08000000 + 4) is not None
+    while o >= 8 and info_ok(r.u32(o - 8)):
+        o -= 8
+    return {"index": o, "stride": 8}
 
 
 def find_universal(r):
@@ -429,12 +482,16 @@ def find_universal(r):
     return []
 
 
-def find_start(r):
-    """The new game's first map: WarpToTruck's SetWarpDestination(MAP_INSIDE_OF_TRUCK, WARP_ID_NONE, -1, -1), compiled
-    as movs r0, #group; movs r1, #num; movs r2, #1; negs r2, r2 (or the same pair before it) where the map is the
-    truck's 1 x 1 interior... found instead by its name: the map pret calls InsideOfTruck keeps Emerald's group and
-    number (25.40) in every expansion hack read so far."""
-    return (25, 40)
+def find_start(r, maps, hack):
+    """Where the reachable world is walked from: the new game's truck (InsideOfTruck, Emerald's 25.40, which Imperium
+    keeps); in a hack that moved it (Valiant) the maps joined to another by a connection (its towns and routes) in the
+    hack's own map sections (HACKS "sections": Valiant keeps Hoenn's maps unused beside Lavan's), or in all of them
+    (shortcut: WarpToTruck's call compiles differently in each build; a connected map the hack never uses counts as
+    reachable without "sections")."""
+    lo, hi = hack.get("sections", (0, 0x10000))
+    if (25, 40) in maps and "sections" not in hack:
+        return [(25, 40)]
+    return sorted(c for c, m in maps.items() if m["conns"] and lo <= m["mapsec"] < hi)
 
 
 def mapsec_names(r):
@@ -496,6 +553,8 @@ def build(r, hack):
     named = lambda i: A.is_name(r, r.ptr(it0 + IS * i + 20) if r.new else it0 + IS * i + inline)
     while named(nitems + 1) or r.old and any(named(nitems + 1 + j) for j in range(1, 32)):  # Rogue leaves ids 29-38 empty
         nitems += 1
+    if r.new:  # ITEMS_COUNT in the RHH header, past the gaps (shortcut: 1.10's has it too; Imperium's guide counts names)
+        nitems = r.u16(r.rhh + 0x14) - 1
     name_at = (lambda o: r.text(r.ptr(o + 20), 40)) if r.new else (lambda o: r.text(o + inline, 36 - inline))
     pocket_at = (lambda o: r.d[o + 30] >> 3) if r.new else (lambda o: r.d[o + 35]) if r.old else (lambda o: r.d[o + 65])
     if r.old:  # gItemIconTable, apart
@@ -776,9 +835,11 @@ def build(r, hack):
     for ob, o in objs:
         ob["gfx"], ob["kind"] = r.u16(o + 2 if at2 else o + 1), 0
 
-    start = find_start(r)
+    seeds = find_start(r, maps, hack)
+    lo, hi = hack.get("sections", (0, 0x10000))
+    start = seeds[0]
     r.start_site = None
-    seen, todo = {start}, [start]
+    seen, todo = set(seeds), list(seeds)
     while todo:
         m = maps[todo.pop()]
         to = [w["to"] for w in m["warps"]] + [c[2] for c in m["conns"]]
@@ -786,13 +847,15 @@ def build(r, hack):
                 + [b["script"] for b in m["bgs"] if b["kind"] < 5] + F.map_scripts(r, m):
             to += [t for t in F.script_facts(r, s)[4] if t != "ferry"]
         for t in to:
-            if t in maps and t not in seen:
+            # an outdoor map outside the hack's own sections is a leftover, reached only by the unused exits of an
+            # interior the hack reuses (Valiant's League is Ever Grande's, Peaks of Arbel's houses are Fallarbor's)
+            if t in maps and t not in seen and not (maps[t]["conns"] and not lo <= maps[t]["mapsec"] < hi):
                 seen.add(t)
                 todo.append(t)
     reach = seen
     F.PRET = os.path.join(ROOT, "data-src", "pokeemerald")
     labels = F.pret_labels(maps, place)
-    print(f"  {len(maps)} maps, {len(reach)} reachable from {start}, {len(place)} map sections")
+    print(f"  {len(maps)} maps, {len(reach)} reachable from {start if len(seeds) == 1 else f"{len(seeds)} connected maps"}, {len(place)} map sections")
     room = F.room_labels(maps, reach, place, labels, True, floors=False)
     title_parts = lambda c: (place.get(maps[c]["mapsec"], "?"), room.get(c, ""))
     mon_name = lambda sp: name_of.get(sp, f"#{sp}")
@@ -909,9 +972,10 @@ def build(r, hack):
         r.at["trainer_class_names"] = {k: tidy_name(v) for k, v in cls.items()}
     r.pics = find_portraits(r)
     if r.pics:
-        r.at["trainer_pics"], r.at["trainer_pals"] = r.pics["pics"], r.pics["pals"]
+        r.at["trainer_pics"] = r.pics.get("pics", r.pics.get("index"))
+        r.at["trainer_pals"] = r.pics.get("pals", r.at["trainer_pics"])
     print(f"  {r.at['trainer_count']} trainers at {r.at['trainers'] + 0x08000000:#x}, {len(cls)} classes, "
-          f"portraits {'at %#x' % (r.pics['pics'] + 0x08000000) if r.pics else 'not found'}")
+          f"portraits {'at %#x' % (r.at['trainer_pics'] + 0x08000000) if r.pics else 'not found'}")
     region = hack.get("region", hack["name"])
     G["ATLASDATA"], G["ATLASIMGS"] = F.build_atlas(r, maps, reach, rows, facts, title_parts, lambda m: region, name_of, ikey, place)
     return G
@@ -960,6 +1024,22 @@ def check_imperium(c):
     assert party["Youngster Calvin"]["mons"] == [["Poochyena", 5]] and party["Leader Roxanne"]["mons"][0] == ["Rhyhorn", 14]
     assert {"Littleroot Town", "Route 101", "Sootopolis City", "Cave of Origin"} <= {m["name"] for m in ad["maps"]}
     print("  Emerald Imperium checks passed")
+
+
+def check_valiant(c):
+    """Pokémon Valiant (Beta 4, expansion 1.16.1): Lavan's maps alone (Hoenn's stay in the ROM unused), its route
+    tables, trainers and Leaders, read as its build lays them out (52-byte trainers, 1.16's portrait table)."""
+    F.common_checks(c)
+    names = {m["name"] for m in c["ATLASDATA"]["maps"]}
+    assert {"Hawam City", "Route A", "Peaks of Arbel", "Median Sea"} <= names and not names & {"Littleroot Town", "Route 101"}
+    ra = next(a for a in c["DATA"] if a["name"] == "Route A")
+    assert next(x for x in ra["rows"] if x["m"] == "Walk")["d"][:2] == [["Poochyena", 20, "L3"], ["Zigzagoon", 20, "L3"]]
+    ad = c["ATLASDATA"]
+    party = {p[3]: ad["trainers"][p[6]]["mons"] for m in ad["maps"] for p in m["pins"] if p[0] == "trainer"}
+    assert party["Youngster Dor"] == [["Skitty", 5]] and sum(n.startswith("Leader ") for n in party) >= 8 and ad["portraits"]
+    tms = [i["n"] for i in c["ITEMS"] if re.match(r"(TM|HM)\d", i["n"])]
+    assert len(tms) == 58 and "TM01 Focus Punch" in tms
+    print("  Pokémon Valiant checks passed")
 
 
 def check_emeraldrogue(c):
