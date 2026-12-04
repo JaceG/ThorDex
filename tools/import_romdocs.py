@@ -58,6 +58,7 @@ GUIDE = {
         "Palace Outside": ["30-2"], "Forbidden Palace": ["30-2"], "Palace Ruins": ["30-2"]}},
     # every species' EV yield is 0 in its ROM (tools/import_emdecomp.py): no EV filter
     "run-and-bun": {"filters": ["method", "time", "type"]},
+    "elite-redux": {"filters": ["method", "time", "type"]},  # EV yields are 0 in its ROM, as Run and Bun's (tools/import_emdecomp.py)
 }
 DEFAULT = {"filters": ["method", "time", "type", "ev"]}  # the filters ROMDocs' guides have; time only with times of day
 TYPE_ORDER = ["normal", "fire", "water", "grass", "electric", "ice", "fighting", "poison", "ground", "flying", "psychic",

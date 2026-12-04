@@ -541,16 +541,17 @@ def walk(r, start, limit=3000):
     A Rom with its own walk (tools/import_exrom.py: pokeemerald-expansion's commands) walks its way."""
     if hasattr(r, "walk"):
         return r.walk(start, limit)
+    lens = getattr(r, "SCRIPT_LEN", SCRIPT_LEN)  # a hack's own commands' lengths (Elite Redux's: tools/import_emdecomp.py)
     out, seen, todo = [], set(), [start]
     while todo and len(out) < limit:
         o = todo.pop()
         while o is not None and o not in seen and 0 <= o < len(r.d) - 16 and len(out) < limit:
             seen.add(o)
             op = r.d[o]
-            if op >= len(SCRIPT_LEN):
+            if op >= len(lens):
                 break
             out.append((op, o + 1))
-            n = SCRIPT_LEN[op]
+            n = lens[op]
             if op == 0x5C and r.new_battle:  # pokeemerald-expansion's: flags, local id, trainer, 3 pointers, the same for
                 n = 41                        # a second trainer, 2 pointers, a byte; flag 0x10: retAddrA continues
                 if r.d[o + 1] & 0x10:
@@ -795,8 +796,9 @@ def map_facts(r, maps, reach):
                 f.append(("mon", x, y, (sp, min(ls), max(ls), note)))
             for lst in marts:
                 f.append(("mart", x, y, lst))
-            if trainers and x is not None:  # the first battle an object or a step starts
-                f.append(("trainer", x, y, trainers[0]))
+            if trainers and x is not None:  # the first battle an object or a step starts (a hack whose leaders' scripts
+                # reach their rematches first, Elite Redux's: the lowest trainer id, the first fight's)
+                f.append(("trainer", x, y, min(trainers) if getattr(r, "lowest_trainer", False) else trainers[0]))
         for b in m["bgs"]:
             if b["kind"] == 7:  # BG_EVENT_HIDDEN_ITEM: item, flag, quantity in one word
                 f.append(("item", b["x"], b["y"], (b["arg"] & 0xFFFF, max(b["arg"] >> 24 & 0x7F, 1), "h")))
@@ -828,7 +830,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     mv, MV = r.at["moves"], {}
     # ability names of 13 bytes, or 17 (CFRU: Unbound): the size whose table holds names past the first few
     absize = max((13, 17), key=lambda z: count_names(r, r.at["ability_names"], z))
-    NUM_MOVES, NUM_ABILITIES = r.nmoves or count_names(r, r.at["move_names"], 13), count_names(r, r.at["ability_names"], absize)
+    NUM_MOVES, NUM_ABILITIES = r.nmoves or count_names(r, r.at["move_names"], 13), getattr(r, "nabilities", 0) or count_names(r, r.at["ability_names"], absize)
     print(f"  {NUM_MOVES - 1} moves, {NUM_ABILITIES - 1} abilities")
     cats = {r.d[mv + 12 * i + 10] for i in range(1, NUM_MOVES)}
     split = cats <= {0, 1, 2} and len(cats) > 1  # a physical/special split patch: the spare byte holds each move's kind
@@ -866,8 +868,8 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     base = {"fr": 375, "e": 377, "r": 349}[r.game]
     if sum(bool(re.fullmatch(r"[A-Z0-9][A-Za-z0-9 .'’\-é♂♀&:/]*", r.name(it0 + isize * i, ilen))) for i in range(base, base + 16)) < 8:
         nitems, gap = base, 0
-    if getattr(r, "nitems", None):  # a reader that counted them by their ids (tools/import_emdecomp.py: Extended Cut's 4 more)
-        nitems, gap = r.nitems, 0
+    if getattr(r, "item_count", None):  # a reader that counted them by their ids (tools/import_emdecomp.py: Extended Cut's 4 more)
+        nitems, gap = r.item_count, 0
     item_name = {i: r.name(it0 + isize * i, ilen) for i in range(1, nitems - gap)}
     ITEMS, ITIMG, ikey, icon_of = [], [], {}, {}
     for i, n in item_name.items():
@@ -898,6 +900,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
 
     # ---------- Pokédex ----------
     si, dexnum = r.at["species_info"], r.at["dex_num"]
+    SZ = getattr(r, "SPECIES_SIZE", 28)  # a species' record (Perfect Emerald's 40: Gen 3's 28, then 12 of its own)
     ab_name = [r.name(r.at["ability_names"] + absize * i, absize) for i in range(NUM_ABILITIES)]
     ab_desc = [r.text(r.ptr(r.at["ability_descs"] + 4 * i)) for i in range(NUM_ABILITIES)]
     egg_moves, p = {}, r.at["egg_moves"]
@@ -919,14 +922,14 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
         nspecies += 1
     nspecies, sane = max(NUM_SPECIES, nspecies - gap), lambda b: (
         b[19] < 6 and b[6] < 24 and b[7] < 24 and b[20] < 16 and b[21] < 16 and max(struct.unpack_from("<HH", b, 12)) < 1000)
-    nspecies = next((sp for sp in range(NUM_SPECIES, nspecies) if not sane(r.d[si + 28 * sp:si + 28 * sp + 28])), nspecies)
+    nspecies = next((sp for sp in range(NUM_SPECIES, nspecies) if not sane(r.d[si + SZ * sp:si + SZ * sp + 28])), nspecies)
     for sp in range(1, nspecies):
         no, n = r.u16(dexnum + 2 * (sp - 1)), r.name(r.at["species_names"] + 11 * sp, 11)
         # dex number 0: a hack's own species outside the Pokédex (Rocket Edition's MissingNo.); FireRed's slots after
         # its species ("Bad Egg", the Unown letters), which an expanded table names; a form with no stats of its own
         # (Meowstic-F); a name stored another way ("ÈÎwËÌs"), a slot with no picture data (Hyper Emerald's 990-993, its last Bulbasaur)
         if sp not in r.skip and not re.fullmatch(r"\?*", n) and n != "Bad Egg" and not re.fullmatch(r"Unown ?[A-Z!?]", n) and not re.match(r"[À-ÿŒœ]", n) \
-                and (sp < NUM_SPECIES or any(r.d[si + 28 * sp:si + 28 * sp + 6])) \
+                and (sp < NUM_SPECIES or any(r.d[si + SZ * sp:si + SZ * sp + 6])) \
                 and r.d[r.ptr(r.at["palettes"] + 8 * sp) or 0] == 0x10:
             species.append((sp, no, n))
     count = {}
@@ -974,7 +977,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     catlen, dh, dw, dtx = r.DEX or (12, 12, 14, 16)
     ndex = max(r.u32(0x170) if r.game == "fr" else 386, count_names(r, r.at["dex_entries"], catlen, dexsize) - 1)
     for sp, no, n in species:
-        b = r.d[si + 28 * sp:si + 28 * sp + 28]
+        b = r.d[si + SZ * sp:si + SZ * sp + 28]
         d = r.at["dex_entries"] + dexsize * no if 0 < no <= ndex else None  # past the Pokédex's entries, no entry
         types, orig = "/".join(type_of(x).title() for x in dict.fromkeys(b[6:8])), n
         if no in names:
@@ -1020,7 +1023,8 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
         e["lv"] = lv
         bits = int.from_bytes(r.d[r.at["tm_compat"] + tmsize * sp:r.at["tm_compat"] + tmsize * sp + tmsize], "little")
         e["tm"] = [[f"TM{j + 1:02d}" if j < ntm else f"HM{j - ntm + 1:02d}", f"m{tm_moves[j]}"] for j in range(ntmhm) if bits >> j & 1]
-        tbits = int.from_bytes(r.d[r.at["tutor_compat"] + tsize * sp:r.at["tutor_compat"] + tsize * sp + tsize], "little") if tsize else 0
+        tbits = r.tutor_bits(sp) if hasattr(r, "tutor_bits") else \
+            int.from_bytes(r.d[r.at["tutor_compat"] + tsize * sp:r.at["tutor_compat"] + tsize * sp + tsize], "little") if tsize else 0
         e["tu"] = [f"m{tutor_moves[j]}" for j in range(ntutor) if tbits >> j & 1]
         e["eggm"] = egg_moves.get(sp, [])
         common, rare = struct.unpack_from("<HH", b, 12)
@@ -1185,9 +1189,11 @@ def world(r, place, name_of, ikey, atlas=True, connected_first=False, ferry=Fals
     w0 = r.at["wild"]
     night = getattr(r, "night_wild", None)  # {map: its night header} in a hack with night tables (tools/import_frdecomp.py)
     for h in range(0, 0x1000):
-        o = w0 + 20 * h
+        o = w0 + getattr(r, "WILDSIZE", 20) * h  # (Elite Redux's are 28 bytes: two more pointers, not read)
         if r.d[o] == 0xFF:
             break
+        if o in getattr(r, "skip_wild", ()):  # a header the hack keeps but doesn't use (Perfect Emerald's Emerald tables)
+            continue
         c = (r.d[o], r.d[o + 1])
         if c not in reach:
             continue
@@ -1334,8 +1340,14 @@ def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey,
         cls = cn.get(cid, "") if isinstance(cn, dict) else r.name(cn + 13 * cid, 13) if cn is not None else ""
         name = (cls + " " + own).strip()
         if tid not in trainer_of:
-            mons = [[name_of.get(sp, "?"), lv] for sp, lv in party]
-            trainers.append({"mons": mons, "pic": portrait(pic)})
+            if isinstance(party, dict):  # a party for each difficulty (Elite Redux's): the app shows each, labelled
+                teams = [[k, [[name_of.get(sp, "?"), lv] for sp, lv in t]] for k, t in party.items()]
+                trainers.append({"mons": teams[0][1] if teams else [], "pic": portrait(pic)})
+                if len(teams) > 1:
+                    trainers[-1]["teams"] = teams
+            else:
+                mons = [[name_of.get(sp, "?"), lv] for sp, lv in party]
+                trainers.append({"mons": mons, "pic": portrait(pic)})
             trainer_of[tid] = len(trainers) - 1
         return name, trainer_of[tid]
 
