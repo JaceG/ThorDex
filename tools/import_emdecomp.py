@@ -46,11 +46,25 @@ RUNANDBUN = {"species": 36, "types": (6, 7), "catch": 8, "exp": 10, "ev": 12, "i
              # item 28, moves 30 (Calvin: Poochyena 5, Lillipup 6, Rookidee 6). Offsets from the name (import_romatlas)
              "trainers": {"stride": 40, "party": 32, "size": 28, "class": -3, "pic": -1, "mon": (44, 26, 25)}}
 
+# Emerald's own structs (pret/pokeemerald), for a hack that kept them: its Pokédex is read by import_frrom.build()
+VANILLA = {"vanilla": True, "species": 28, "move": 12, "power": (1, 1), "nlen": 11, "mlen": 13, "alen": 13, "learn": "packed",
+           "teach": "bits", "ntm": 50, "evo": (5, 8), "dex": (0x20, 12, 12, 14, 16)}
+
 HACKS = {
     "runandbun": {"slug": "run-and-bun", "name": "Run and Bun", "sha1": "cceadcd453d36e120b9a4e01e71f4003cf463716",
                   "credit": "Pokédex, encounters, items, maps and sprites read from the Run and Bun ROM (by dekzeh), "
                             "using the pret Emerald decompilation and pokeemerald-expansion's source for its formats.",
                   "date": "2026-12-03", "rev": 0, "region": "Hoenn", "layout": RUNANDBUN},  # the Thor file's date: the ROM shows no version
+    "emeraldextendedcut": {"slug": "emerald-extended-cut", "name": "Emerald Extended Cut", "sha1": "1cba867852e3ce5d8b04e1534cabe49344296ad5",
+                           "credit": "Pokédex, encounters, items, maps and sprites read from the Emerald Extended Cut ROM, "
+                                     "using the pret Emerald decompilation for its formats.",
+                           "date": "2026-12-03", "rev": 0, "region": "Hoenn", "layout": VANILLA, "split_regions": True,  # the Thor file's date: the ROM shows no version or author
+                           # its map sections: Emerald's (Hoenn), FireRed's (Kanto, then the Sevii Islands') with Johto's routes in
+                           # some of FireRed's Sevii slots, then Johto's towns and dungeons after Emerald's; its own places
+                           # (Crossgate Town, Routes 98-100, The Moon...) go with the maps they join
+                           "regions": [("Johto", [(0x63, 0x65), (0x9A, 0x9F), (0xA8, 0xA9), (0xAB, 0xAF), (0xB7, 0xB8), (0xBB, 0xC3), (0xD7, 0xF7)]),
+                                       ("Kanto", [(0x58, 0x8F)]),
+                                       ("Sevii Islands", [(0x8F, 0xC5)])]},
 }
 
 
@@ -63,6 +77,9 @@ class Rom(A.Rom):
         assert not any(self.d[o:o + 6] == b"RHHEXP" for o in (0x1FC, 0x204)), f"{path}: pokeemerald-expansion: tools/import_exrom.py"
         self.L = hack["layout"]
         self.fairy = self.L.get("fairy")
+        self.split_regions = hack.get("split_regions", False)  # import_frrom.world(): one overview per region
+        if self.L.get("vanilla"):  # import_frrom.build()'s Emerald tables: its own sizes
+            self.ITEM, self.TUTORS, self.DEX = F.Rom.ITEM, None, None
 
 
 def aligned(r, pat, align=4):
@@ -137,6 +154,11 @@ def find_tables(r):
             if r.u16(m.start() + 14) < 16 and A.is_name(r, m.start() + 44) and A.is_name(r, m.start() - 44):
                 at["items"] = m.start() - 44 * r.u16(m.start() + 14)
     assert "items" in at, "no item table"
+    # past the last item whose id is its index, over gaps of up to 64 (import_frrom.build() reads r.nitems)
+    own = lambda i: A.is_name(r, at["items"] + 44 * i) and r.u16(at["items"] + 44 * i + 14) == i
+    r.nitems, i = 1, 1
+    while i < r.nitems + 64:
+        r.nitems, i = (i + 1, i + 1) if own(i) else (r.nitems, i + 1)
     # item icons: the longest run of {LZ77 icon of 3 x 3 tiles, LZ77 palette}
     def icon(o):
         i, p = r.ptr(o), r.ptr(o + 4)
@@ -161,6 +183,8 @@ def find_tables(r):
         at["teach"] = one("teach", [o for o in range(at["learnsets"] + 4 * (r.nspecies - 8), at["learnsets"] + 4 * (r.nspecies + 8), 4)
                                     if r.ptr(o) is not None and r.ptr(o) == r.ptr(o + 4) and r.ptr(o - 4) != r.ptr(o)])
         r.nspecies = (at["teach"] - at["learnsets"]) // 4
+    if L["teach"] == "bits":
+        find_teach_bits(r)
     # TM and HM moves: the 8 HMs (Cut, Fly, Surf, Strength, Flash, Rock Smash, Waterfall, Dive) after the TMs, the
     # table's start one the code points to
     hms = aligned(r, struct.pack("<8H", 15, 19, 57, 70, 148, 249, 127, 291), 2)
@@ -174,10 +198,16 @@ def find_tables(r):
     n, z = L["evo"]
     at["evolutions"] = one("evolutions", [o - n * z for o in aligned(r, bytes.fromhex("040010000200"))
                                           if not any(r.d[o - n * z:o]) and r.d[o + n * z:o + n * z + 6] == bytes.fromhex("040020000300")])
-    # national Pokédex numbers ([species - 1]): of the tables starting 1, 2, 3..., the one holding Treecko's and
-    # Turtwig's numbers at their species
+    # national Pokédex numbers ([species - 1]): of the tables starting 1, 2, 3..., the one giving the most species their
+    # national number, by name (Emerald's species after Celebi aren't in national order; a hack's regional Pokédex,
+    # Extended Cut's, may start 1, 2, 3... too)
+    known = {"Treecko": 252, "Torchic": 255, "Mudkip": 258, "Wurmple": 265, "Rayquaza": 384, "Jirachi": 385, "Deoxys": 386,
+             "Turtwig": 387, "Snivy": 495, "Chespin": 650, "Rowlet": 722, "Grookey": 810}
+    sp_of = {F.tidy(r.text(at["species_names"] + L["nlen"] * sp, L["nlen"])).lower(): sp for sp in range(r.nspecies - 1, 0, -1)}
+    known = {sp_of[n.lower()]: no for n, no in known.items() if n.lower() in sp_of}
     cands = aligned(r, struct.pack("<20H", *range(1, 21)), 2)
-    at["dex_num"] = max(cands, key=lambda o: sum(r.u16(o + 2 * (sp - 1)) == sp for sp in range(252, min(r.nspecies, 900))))
+    at["dex_num"] = max(cands, key=lambda o: sum(r.u16(o + 2 * (sp - 1)) == no for sp, no in known.items()))
+    assert sum(r.u16(at["dex_num"] + 2 * (sp - 1)) == no for sp, no in known.items()) == len(known), "no national Pokédex numbers"
     # Pokédex entries: entry 1's category "Seed", entry 4's "Lizard"
     dz = L["dex"][0]
     at["dex_entries"] = one("dex_entries", [m.start() - dz for v in ("Seed", "SEED") for m in re.finditer(re.escape(A.enc(v) + b"\xff"), r.d)
@@ -185,10 +215,11 @@ def find_tables(r):
     # sprites: {LZ77 data, 0x800, species} sheets for species 0, 1, 2... (two of them: the front pictures, of two frames
     # (0x1000 bytes), and the back ones), the palettes {LZ77 data, species} and the shiny ones (tags from 500 or 5000)
     sheets = [m.start() for m in re.finditer(rb"...[\x08\x09]\x00\x08\x00\x00...[\x08\x09]\x00\x08\x01\x00", r.d, re.S) if m.start() % 4 == 0]
+    # (vanilla Emerald's third, gMonStillFrontPicTable, of one frame, is the one the code points to least)
     mons = [o for o in sheets if sprite_run(r, o, 0, 0x800) >= r.nspecies - 1]
-    assert len(mons) == 2, [hex(o) for o in mons]
     frames = lambda o: r.u32(r.ptr(o + 8)) >> 8
-    at["front_pics"], at["back_pics"] = sorted(mons, key=frames, reverse=True)
+    at["front_pics"] = max(mons, key=lambda o: (frames(o), len(refs(r, o))))
+    at["back_pics"] = max((o for o in mons if o != at["front_pics"] and frames(o) == 0x800), key=lambda o: len(refs(r, o)))
     pals = [m.start() for m in re.finditer(rb"...[\x08\x09]\x00\x00..", r.d, re.S) if m.start() % 4 == 0 and r.d[r.ptr(m.start()) or 0] == 0x10]
     at["palettes"] = one("palettes", [o for o in pals if sprite_run(r, o, 0) >= r.nspecies - 1])
     at["shiny_palettes"] = one("shiny_palettes", [o for t in (500, 5000) for o in aligned(r, struct.pack("<H", t))
@@ -205,7 +236,9 @@ def find_tables(r):
     at["wild"], size, _ = X.find_wild(r)
     assert size == 20, f"wild headers of {size} bytes: Emerald's 20 only"
     at["tile_flags"] = X.find_tile_flags(r)
-    at["region_map"], _ = X.find_region_map(r)
+    at["region_map"], n = X.find_region_map(r)
+    # map section names: every entry, across one with no name (Extended Cut's 0xEE, between Johto's places)
+    r.place = {s: X.tidy_name(r.text(r.ptr(at["region_map"] + 8 * s + 4), 40)) for s in range(n) if r.ptr(at["region_map"] + 8 * s + 4) is not None}
     found = A.find_trainers(r)
     assert found, "no trainers"
     at["trainers"], at["trainer_count"] = found
@@ -215,20 +248,49 @@ def find_tables(r):
     cls = A.name_list(r, "HIKER", "TEAM AQUA")
     if cls:
         at["trainer_class_names"] = {k: X.tidy_name(v) for k, v in cls.items()}
-    # the new game's first map: InsideOfTruck (Emerald's 25.40)
-    r.start = (25, 40)
-    for k, v in at.items():
+    # the new game's first map: WarpToTruck's SetWarpDestination(group, num, ...): push {lr}; sub sp, #4; movs r3, #1; negs
+    # r3, r3; str r3, [sp]; movs r0, #group; movs r1, #num; adds r2, r3, #0; bl; bl; add sp, #4; pop {r0}; bx r0 (Emerald's
+    # InsideOfTruck, 25.40; Extended Cut's 34.40)
+    pat = rb"\x00\xb5\x81\xb0\x01\x23\x5b\x42\x00\x93(.)\x20(.)\x21\x1a\x1c.[\xf0-\xf7].[\xf8-\xff].[\xf0-\xf7].[\xf8-\xff]\x01\xb0\x01\xbc\x00\x47"
+    r.start = one("WarpToTruck", [m.group(1)[0] << 8 | m.group(2)[0] for m in re.finditer(pat, r.d, re.S)])
+    r.start = (r.start >> 8, r.start & 0xFF)
+    for k, v in at.items() if not L.get("vanilla") else ():  # (import_frrom.build() prints them)
         print(f"  {k:20s} {v + 0x08000000:#09x}" if isinstance(v, int) and k != "trainer_count" else f"  {k:20s} {v if isinstance(v, int) else len(v)}")
     print(f"  {r.nspecies - 1} species, {r.nmoves - 1} moves, {r.nabilities - 1} abilities")
+
+
+def find_teach_bits(r):
+    """Emerald's TM and tutor tables: gTMHMLearnsets (8 bytes of flags a species, entry 0 empty; Bulbasaur's and Ivysaur's
+    as vanilla Emerald has them, else the run of entries with flags only for the 58 TMs and HMs in which Bulbasaur's are
+    Ivysaur's and Ivysaur's Venusaur's), gTutorMoves (Mega Punch, Swords Dance... 30 moves) and sTutorLearnsets right
+    after it (4 bytes a species; 8 with more than 32 tutors)."""
+    at = r.at
+    v = F.Rom(os.path.join(F.ROMS, "emerald.gba"))
+    bulba = v.d[v.at["tm_compat"] + 8:v.at["tm_compat"] + 24]
+    cands = [o - 8 for o in aligned(r, bulba) if not any(r.d[o - 8:o])]
+    if not cands:
+        q = lambda o: int.from_bytes(r.d[o:o + 8], "little")
+        for o in range(0, len(r.d) - 8 * r.nspecies, 4):
+            if r.d[o + 8] and not any(r.d[o:o + 8]) and q(o + 8) & ~q(o + 16) == 0 and q(o + 16) & ~q(o + 24) == 0 \
+                    and all(q(o + 8 * k) >> 58 == 0 for k in range(1, r.nspecies)) and bin(q(o + 8)).count("1") >= 8:
+                cands.append(o)
+    at["tm_compat"] = one("tm_compat", cands)
+    tut = aligned(r, struct.pack("<15H", 5, 14, 25, 34, 38, 68, 69, 102, 118, 135, 138, 86, 153, 157, 164), 2)
+    at["tutor_moves"] = one("tutor_moves", tut)
+    n = 0  # as many as come before the zeros padding it (a hack's more: Extended Cut's 33), 2, 4 or 8 bytes of flags a species
+    while r.u16(at["tutor_moves"] + 2 * n):
+        n += 1
+    size = 2 if n <= 16 else 4 if n <= 32 else 8
+    at["tutor_compat"] = at["tutor_moves"] + 2 * n + (-(at["tutor_moves"] + 2 * n)) % min(size, 4)
+    assert not any(r.d[at["tutor_compat"]:at["tutor_compat"] + size]) and any(r.d[at["tutor_compat"] + size:at["tutor_compat"] + 2 * size]), "no tutor learnsets"
+    r.TUTORS = (n, size)
 
 
 def pokedex(r):
     """DX, MV, EDGES, SPR, IM, PL, ITEMS, ITIMG; name_of {species: name}, ikey {item: ITEMS entry}, place {mapsec: name}."""
     at, L = r.at, r.L
     type_of = lambda i: "fairy" if i == r.fairy else F.TYPES[i] if i < len(F.TYPES) else r.name(at["type_names"] + 7 * i, 7).lower()
-    place, rm = {}, at["region_map"]
-    while len(place) < 0x100 and r.ptr(rm + 8 * len(place) + 4) is not None:
-        place[len(place)] = X.tidy_name(r.text(r.ptr(rm + 8 * len(place) + 4), 40))
+    place = r.place
 
     # ---------- moves ----------
     MV, (po, pz) = {}, L["power"]
@@ -245,9 +307,7 @@ def pokedex(r):
     ab_desc = {i: r.text(r.ptr(at["ability_descs"] + 4 * i)) for i in range(r.nabilities)}
 
     # ---------- items ----------
-    it0, nitems = at["items"], 1  # to the last item whose id is its index
-    while any(A.is_name(r, it0 + 44 * (nitems + j)) and r.u16(it0 + 44 * (nitems + j) + 14) == nitems + j for j in range(8)):
-        nitems += 1
+    it0, nitems = at["items"], r.nitems
     tm_moves = [r.u16(at["tm_moves"] + 2 * i) for i in range(L["ntm"] + 8)]
     item_name = {i: r.name(it0 + 44 * i, 14) for i in range(1, nitems)}
     # each pocket number's category (F.ITCATS), by items known to be in each
@@ -432,9 +492,11 @@ def main(args):
     r = Rom(path, hack)
     print(f"{path}: {r.d[0xA0:0xAC].decode('ascii', 'replace').strip(chr(0))}, a pokeemerald build")
     find_tables(r)
-    c, name_of, ikey, place = pokedex(r)
-    W = F.world(r, place, name_of, ikey, connected_first=True, kanto=hack.get("region", hack["name"]), regions=hack.get("regions"))
-    c.update(W)
+    if r.L.get("vanilla"):
+        c = F.build(r, connected_first=True, kanto=hack.get("region", hack["name"]), regions=hack.get("regions"))
+    else:
+        c, name_of, ikey, place = pokedex(r)
+        c.update(F.world(r, place, name_of, ikey, connected_first=True, kanto=hack.get("region", hack["name"]), regions=hack.get("regions")))
     c.update({"NAMEKEY": {e["n"]: e["k"] for e in c["DX"]}, "DEX": {e["n"]: {"t": e["t"], "e": []} for e in c["DX"]},
               "ITCATS": F.ITCATS, "KINDL": F.KINDL, "METHODS": F.METHODS, "DAYPARTS": [], "REGION": ""})
     globals()["check_" + args[0]](c)
@@ -444,6 +506,26 @@ def main(args):
     print(f"{len(c['DX'])} Pokémon, {len(c['DATA'])} areas with {sum(len(a['rows']) for a in c['DATA'])} encounter tables, "
           f"{len(c['ITEMS'])} items ({locs} with places), {len(c['SPR'])} sprite sets, {len(c['ITIMG'])} item icons, "
           f"{len(c['EDGES'])} evolutions")
+
+
+def check_emeraldextendedcut(c):
+    """Emerald Extended Cut: Emerald's 386 with its own maps: the truck at 34.40, Hoenn, Kanto, the Sevii Islands and
+    Johto, 33 tutors, 4 items past Emerald's. Facts read by hand from the ROM (offsets as find_tables() prints them); its
+    tables found on vanilla Emerald give vanilla's addresses."""
+    F.common_checks(c)
+    dx = {e["k"]: e for e in c["DX"]}
+    assert len(dx) == 386 and c["start"] == (34, 40) and dx["treecko"]["no"] == 252 and dx["treecko"]["cat"] == "Wood Gecko"
+    assert dx["bulbasaur"]["lv"][:2] == [[1, "m33"], [4, "m45"]] and "m338" in dx["venusaur"]["tu"]  # Frenzy Plant, tutor 31
+    assert {"Emerald", "Gs Ball", "Wish Star", "Giant Hook"} <= {i["n"] for i in c["ITEMS"]}
+    r101 = next(a for a in c["DATA"] if a["name"] == "Route 101")["rows"][0]
+    assert r101["d"][:2] == [["Wurmple", 45, "L2-3"], ["Poochyena", 45, "L2-3"]], r101
+    ad = c["ATLASDATA"]
+    party = {p[3]: ad["trainers"][p[6]] for m in ad["maps"] for p in m["pins"] if p[0] == "trainer"}
+    assert party["Leader Roxanne"]["mons"] == [["Geodude", 15], ["Larvitar", 16], ["Nosepass", 17]] and party["Leader Roxanne"]["pic"] is not None
+    assert party["Leader Falkner"]["mons"][0] == ["Doduo", 36] and "Leader Brock" in party
+    assert {m.get("region") for m in ad["maps"]} >= {"Hoenn", "Johto", "Kanto", "Sevii Islands"}
+    assert {"Littleroot Town", "Newbark Town", "Pallet Town", "Crossgate Town"} <= {m["name"] for m in ad["maps"]}
+    print("  Emerald Extended Cut checks passed")
 
 
 def check_runandbun(c):

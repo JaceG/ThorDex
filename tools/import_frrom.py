@@ -813,10 +813,12 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     own forms that share a species' name, named by hand."""
     names, evos = names or {}, evos or {}
     for k, v in r.at.items():
-        print(f"  {k:20s} {v + 0x08000000:#09x}")
+        print(f"  {k:20s} {v + 0x08000000:#09x}" if isinstance(v, int) else f"  {k:20s} {len(v)} entries")  # ({class: name}: import_emdecomp)
     if r.game == "fr":
         # MAPSECS: a hack that names sections before Kanto's or after FireRed's (Anime Version's Orange Islands)
         place = {s: tidy(r.text(r.ptr(r.at["map_names"] + 4 * (s - KANTO_MAPSEC)))) for s in range(*getattr(r, "MAPSECS", (KANTO_MAPSEC, MAPSEC_NONE)))}
+    elif getattr(r, "place", None):  # a reader that read them itself (tools/import_emdecomp.py: past a gap, past 0xFF)
+        place = r.place
     else:  # Emerald's and Ruby's region map entries: x, y, width, height, the name
         rm, place = r.at["region_map"], {}
         while len(place) < 0xFF and r.ptr(rm + 8 * len(place) + 4) is not None:
@@ -864,6 +866,8 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     base = {"fr": 375, "e": 377, "r": 349}[r.game]
     if sum(bool(re.fullmatch(r"[A-Z0-9][A-Za-z0-9 .'’\-é♂♀&:/]*", r.name(it0 + isize * i, ilen))) for i in range(base, base + 16)) < 8:
         nitems, gap = base, 0
+    if getattr(r, "nitems", None):  # a reader that counted them by their ids (tools/import_emdecomp.py: Extended Cut's 4 more)
+        nitems, gap = r.nitems, 0
     item_name = {i: r.name(it0 + isize * i, ilen) for i in range(1, nitems - gap)}
     ITEMS, ITIMG, ikey, icon_of = [], [], {}, {}
     for i, n in item_name.items():
@@ -1391,6 +1395,7 @@ def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey,
                 dx, dy = {2: (off, -th), 1: (off, ch), 3: (-tw, off), 4: (cw, off)}[d]
                 edges.setdefault(c, []).append((t, dx, dy))
     outdoor = sorted(edges)
+    split = getattr(r, "split_regions", False)  # a hack that joins its regions by road (Emerald Extended Cut): one overview each
     pos, comps = {}, []
     for c in outdoor:
         if c in pos:
@@ -1399,7 +1404,7 @@ def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey,
         while todo:
             a = todo.pop()
             for t, dx, dy in edges[a]:
-                if t not in pos:
+                if t not in pos and not (split and region(maps[t]) != region(maps[a])):
                     pos[t] = (pos[a][0] + dx, pos[a][1] + dy)
                     comp.append(t)
                     todo.append(t)
