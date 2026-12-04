@@ -149,6 +149,14 @@ def find_ngrams(r):
     return {start + i: g for i, g in enumerate(grams)}
 
 
+def find_tilesets(r):
+    """(Tilesets, its entry size, its bank) through LoadMapTileset (ld hl, Tilesets / ld bc, TILESET_LENGTH / ld a,
+    [wMapTileset] / call AddNTimes / ld de, wTilesetBank / ld bc, TILESET_LENGTH / ld a, BANK(Tilesets) / call
+    FarCopyBytes), or (None, 15, None) if the home bank has no such code."""
+    m = re.search(rb"\xe5\xc5\x21(..)\x01([\x0e\x0f])\x00\xfa..\xcd..\x11..\x01\2\x00\x3e(.)\xcd", r.d[:0x4000], re.S)
+    return (r.at(m.group(3)[0], r.u16(m.start(1))), m.group(2)[0], m.group(3)[0]) if m else (None, 15, None)
+
+
 def code_site(r, pattern):
     """Where a function's code is (its operands left open in the pattern): (bank, match)."""
     m = re.search(pattern, r.d, re.S)
@@ -276,30 +284,42 @@ def crystal(r, ctx):
             m["warps"] = [(r.d[ev + 1 + 5 * i + 1], r.d[ev + 1 + 5 * i], r.d[ev + 1 + 5 * i + 2], (r.d[ev + 1 + 5 * i + 3], r.d[ev + 1 + 5 * i + 4]))
                           for i in range(r.d[ev])]
             ev += 1 + 5 * r.d[ev]
+            m["coords"] = [(r.d[ev + 1 + 8 * i + 2], r.d[ev + 1 + 8 * i + 1], r.at(sb, r.u16(ev + 1 + 8 * i + 4)))
+                           for i in range(r.d[ev])]  # coord_event: scene, y, x, 0, dw script, 0, 0
             ev += 1 + 8 * r.d[ev]
             m["bgs"] = [(r.d[ev + 1 + 5 * i + 1], r.d[ev + 1 + 5 * i], r.d[ev + 1 + 5 * i + 2], r.at(sb, r.u16(ev + 1 + 5 * i + 3)))
                         for i in range(r.d[ev])]
             ev += 1 + 5 * r.d[ev]
             m["objects"] = [(r.d[o + 2] - 4, r.d[o + 1] - 4, r.d[o + 7] & 15, r.at(sb, r.u16(o + 9)))
                             for o in (ev + 1 + 13 * i for i in range(r.d[ev]))]
-            m["script_bank"] = sb
+            m["script_bank"], m["fish"], m["scripts"] = sb, r.d[e + 8], r.at(sb, r.u16(a + 7))
             maps[(g + 1, n + 1)] = m
-    # Tilesets: GFX, Meta and Coll as bank + pointer, Anim, a NULL word, PalMap (in the table's bank)
+    # block data: Crystal Clear's is LZ (each map's unpacks to exactly its size), Crystal's raw
+    def unpacks(m):
+        try:
+            return len(r.lz(m["blocks"])) == m["w"] * m["h"]
+        except IndexError:
+            return False
+    packed = all(unpacks(m) for m in list(maps.values())[:40])
+    for m in maps.values():
+        m["blockdata"] = r.lz(m["blocks"]) if packed else r.d[m["blocks"]:m["blocks"] + m["w"] * m["h"]]
+    # Tilesets: GFX, Meta and Coll as bank + pointer, Anim, a NULL word, PalMap (in the table's bank); found through
+    # LoadMapTileset, else by that shape. Crystal Clear's are 14 bytes: Anim, then PalMap as bank + pointer (a byte a tile)
+    tsbase, ts_size, ts_bank = find_tilesets(r)
     ts_ok = lambda o: all(0 < r.d[o + k] < 0x80 and 0x4000 <= r.u16(o + k + 1) < 0x8000 for k in (0, 3, 6)) and r.u16(o + 11) == 0 \
         and 0x4000 <= r.u16(o + 13) < 0x8000
-    tsbase = None
-    for o in range(0x4000, len(r.d) - 15 * 30):
+    for o in range(0x4000, len(r.d) - 15 * 30) if tsbase is None else ():
         if all(ts_ok(o + 15 * k) for k in range(20)):
-            tsbase = o
+            tsbase, ts_bank = o, o // 0x4000
             break
     assert tsbase, "no tilesets"
-    ts_bank = tsbase // 0x4000
 
     def tileset(t):
-        o = tsbase + 15 * t
+        o = tsbase + ts_size * t
         gfx = r.lz(r.at(r.d[o], r.u16(o + 1)))
         tiles = [gfx[16 * i:16 * i + 16] for i in range(len(gfx) // 16)]
-        return {"tiles": tiles, "meta": r.at(r.d[o + 3], r.u16(o + 4)), "palmap": r.at(ts_bank, r.u16(o + 13))}
+        palmap = r.at(ts_bank, r.u16(o + 13)) if ts_size == 15 else r.at(r.d[o + 11], r.u16(o + 12))
+        return {"tiles": tiles, "meta": r.at(r.d[o + 3], r.u16(o + 4)), "palmap": palmap, "bytewise": ts_size == 14}
     # palettes: LoadMapPals (environment colours, TilesetBGPalette, RoofPals) and LoadSpecialMapPalette's tilesets
     pb, m1 = code_site(r, rb"\xfa..\xe6\x07\x5f\x16\x00\x21(..)\x19\x19\x2a\x66\x6f\xfa..\xe6\x03\x87\x87\x87\x5f\x16\x00\x19\x5d\x54")
     env_ptrs = r.at(pb, r.u16(m1.start(1)))
@@ -317,7 +337,18 @@ def crystal(r, ctx):
         mm = re.compile(rb"\x21(..)\x01\x40\x00", re.S).search(r.d, fn, fn + 12)  # ld hl, palettes; ld bc, 8 palettes
         if mm:
             special.setdefault(t, r.at(sb_, r.u16(mm.start(1))))
-    rb_, m5 = code_site(r, rb"\xfa..\x5f\x16\x00\x21(..)\x19\x7e\xfe\xff\xc8\x21(..)\x01\x90\x00\xcd..\x11\xa0\x90")
+    m5 = re.search(rb"\xfa..\x5f\x16\x00\x21(..)\x19\x7e\xfe\xff\xc8\x21(..)\x01\x90\x00\xcd..\x11\xa0\x90", r.d, re.S)
+    roof_ptrs = None  # Crystal Clear's: a pointer to each roof's 9 tiles, in the roofs' bank
+    if not m5:
+        m5 = re.search(rb"\xfa..\x5f\x16\x00\x21(..)\x19\x7e\xfe\xff\xc8\x21(..)\x4f\x06\x00\x09\x09\x2a\x66\x6f\x11\xa0\x90\x01\x09(.)", r.d, re.S)
+        assert m5, "no LoadMapGroupRoof"
+        roof_ptrs = m5.group(3)[0]
+        # the tilesets that load it: the `cp TILESET / jr z` just before LoadTilesetGFX's farcall of it
+        fc = re.search(rb"\x3e" + bytes([m5.start() // 0x4000]) + rb"\x21" + struct.pack("<H", m5.start() % 0x4000 + 0x4000) + rb"\xcf", r.d[:0x4000])
+        cps = re.search(rb"((?:\xfe.\x28.)+)\x18.$", r.d[fc.start() - 40:fc.start()], re.S)
+        ctx = {**ctx, "roof_tilesets": tuple(cps.group(1)[k + 1] for k in range(0, len(cps.group(1)), 4)
+                                             if fc.start() - 40 + cps.start(1) + k + 4 + struct.unpack("<b", cps.group(1)[k + 3:k + 4])[0] == fc.start())}
+    rb_ = m5.start() // 0x4000
     group_roof, roofs = r.at(rb_, r.u16(m5.start(1))), r.at(rb_, r.u16(m5.start(2)))
 
     def palettes(m, group):
@@ -334,7 +365,8 @@ def crystal(r, ctx):
     def roof(group, t):
         """The 9 roof tiles a map group puts at $0a in the Johto tilesets (LoadMapGroupRoof), or None."""
         g = r.d[group_roof + group] if t in ctx.get("roof_tilesets", (1, 2, 4)) else 0xFF
-        return None if g == 0xFF else [r.d[roofs + 0x90 * g + 16 * i:roofs + 0x90 * g + 16 * i + 16] for i in range(9)]
+        o = roofs + 0x90 * g if roof_ptrs is None else r.at(roof_ptrs, r.u16(roofs + 2 * g))
+        return None if g == 0xFF else [r.d[o + 16 * i:o + 16 * i + 16] for i in range(9)]
 
     def draw(c):
         """RGB bytes of a map: a block is 4x4 tiles; a tile's palette (and VRAM bank: tiles $60+ of the tileset)
@@ -346,7 +378,7 @@ def crystal(r, ctx):
 
         def tile(t):
             if t not in cache:
-                a = r.d[ts["palmap"] + t // 2] >> (4 * (t & 1)) & 15
+                a = r.d[ts["palmap"] + t] & 15 if ts["bytewise"] else r.d[ts["palmap"] + t // 2] >> (4 * (t & 1)) & 15  # Crystal Clear: a byte a tile
                 i = (t & 0x7F) + (0x60 if a & 8 else 0)
                 src = rf[t - 0x0A] if rf and not a & 8 and 0x0A <= t < 0x13 else ts["tiles"][i] if i < len(ts["tiles"]) and (a & 8 or t & 0x7F < 0x60) else bytes(16)
                 p = pals[a & 7]
@@ -356,7 +388,7 @@ def crystal(r, ctx):
         for by in range(m["h"]):
             rows = [b""] * BLOCK
             for bx in range(m["w"]):
-                blk = r.d[m["blocks"] + by * m["w"] + bx]
+                blk = m["blockdata"][by * m["w"] + bx]
                 for ty in range(4):
                     for y in range(8):
                         rows[ty * 8 + y] += b"".join(tile(r.d[ts["meta"] + 16 * blk + 4 * ty + tx])[y] for tx in range(4))
@@ -570,9 +602,10 @@ def script_commands(path, branches=False):
     return out
 
 
-def script_gifts(r, cmds, bank, start):
+def script_gifts(r, cmds, bank, start, extra=None):
     """Items ((item, qty)) and Pokémon ((species, level, note)) a script hands over, following its jumps and calls
-    within its bank; it stops at a command it doesn't know (a hack's own)."""
+    within its bank; it stops at a command it doesn't know (a hack's own). extra: {command name: []} to collect where
+    other commands are (loadtrainer, pokemart...)."""
     by = {v[0]: k for k, v in cmds.items()}
     branch = {by[x]: off for x, off in (("scall", 1), ("sjump", 1), ("ifequal", 2), ("ifnotequal", 2), ("iffalse", 1), ("iftrue", 1),
                                         ("ifgreater", 2), ("ifless", 2)) if x in by}
@@ -592,6 +625,8 @@ def script_gifts(r, cmds, bank, start):
                 todo.append(r.at(bank, r.u16(o + branch[op])))
             wide = name in ("givepoke", "loadwildmon") and n >= {"givepoke": 8, "loadwildmon": 4}[name]  # species + form
             lv = r.d[o + 3 if wide else o + 2] if name in ("givepoke", "loadwildmon") else 0
+            if extra is not None and name in extra:
+                extra[name].append(o)
             if name in ("giveitem", "verbosegiveitem"):
                 items.append((r.d[o + 1], r.d[o + 2]))
             elif name == "givepoke":
@@ -689,10 +724,10 @@ def vanilla_labels(r, engine, maps, landmark):
     by = {}
     for c, m in vmaps.items():
         if c in consts:
-            by.setdefault((key(vland.get(m["lm"], "")), v.d[m["blocks"]:m["blocks"] + m["w"] * m["h"]]), set()).add(consts[c])
+            by.setdefault((key(vland.get(m["lm"], "")), m["blockdata"]), set()).add(consts[c])
     out = {}
     for c, m in maps.items():
-        cs = by.get((key(landmark.get(m["lm"], "")), r.d[m["blocks"]:m["blocks"] + m["w"] * m["h"]]), set())
+        cs = by.get((key(landmark.get(m["lm"], "")), m.get("blockdata", r.d[m["blocks"]:m["blocks"] + m["w"] * m["h"]])), set())
         words = [w.split("_") for w in cs]
         place = key(landmark.get(m["lm"], "")).split("-")
         labels = set()
