@@ -68,10 +68,11 @@ y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document
         <p class="meta">For Android 8.0 or newer. It keeps itself and your guides up to date.</p>
       </div>
       <figure class="hero-fig">
-        <!-- PLACEHOLDER (new recording): a hero photo of a fan-game guide on the Thor, e.g. the Atlas on the top
-             screen and the emulator on the bottom. Until then this is the PokeMMO guide, captioned as such. -->
-        <img class="hero-art" src="thor.jpg" width="1280" height="720" alt="An AYN Thor with ThorDex's PokeMMO guide on the top screen, showing the Kanto map beside Route 9's Pokémon, and PokeMMO running on the bottom screen.">
-        <figcaption>The PokeMMO guide on the top screen, the game below.</figcaption>
+        <div class="player" data-autoplay>
+          <video src="media/tour.mp4" poster="thor.jpg" preload="metadata" muted loop playsinline aria-label="Tour of ThorDex's PokeMMO guide on the Thor, 2 minutes 36 seconds, no sound"></video>
+          <button class="play" type="button" aria-label="Play the PokeMMO guide tour"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a.6.6 0 0 0 .9.5l10.4-6.5a.6.6 0 0 0 0-1L8.9 5a.6.6 0 0 0-.9.5Z"/></svg></button>
+        </div>
+        <figcaption>A tour of the PokeMMO guide on the Thor: every screen, then up close.</figcaption>
       </figure>
     </div>
   </section>
@@ -177,7 +178,7 @@ y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document
     <div class="center">
       <span class="chip">Inside a guide</span>
       <h2>Everything you'd stop to look up.</h2>
-      <p class="sub">Each guide lays its data out the way the game's own guide or source does. These samples are real rows from the guides.</p>
+      <p class="sub">Each guide lays its data out the way the game's own guide or source does. The screenshots are the guides themselves, running on the Thor.</p>
     </div>
 
     <div class="tabs" data-tabs>
@@ -196,20 +197,14 @@ y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document
           <p>Every Pokémon with its sprite and shiny sprite, base stats, EV yield, abilities, evolution chain, the moves it learns and how, and where it's found.</p>
           <ul><li>NEW marks a move it doesn't learn in the original game</li><li>Each game's own dex numbers</li></ul>
         </div>
-        <!-- PLACEHOLDER (new recording): a fan-game guide's Pokédex entry on the Thor. -->
-        <figure class="sample">
-          <figcaption>Numel, in the Lazarus guide</figcaption>
-          <p class="sample-head"><strong>Numel</strong><span>Fire · Ground</span></p>
-          <dl class="statbars">
-            <div><dt>HP</dt><dd style="--v:60">60</dd></div>
-            <div><dt>Attack</dt><dd style="--v:60">60</dd></div>
-            <div><dt>Defense</dt><dd style="--v:40">40</dd></div>
-            <div><dt>Sp. Atk</dt><dd style="--v:65">65</dd></div>
-            <div><dt>Sp. Def</dt><dd style="--v:45">45</dd></div>
-            <div><dt>Speed</dt><dd style="--v:35">35</dd></div>
-          </dl>
-          <p class="sample-row"><span>Abilities</span>Oblivious, Simple, Own Tempo</p>
-          <p class="sample-row"><span>Evolves</span>into Camerupt at Lv. 33</p>
+        <figure class="shot-fig">
+          <div class="slides">
+            <img class="shot on" src="shots/tab-dex-list.jpg" width="1000" height="870" loading="lazy" alt="The RiverTeal guide's Pokédex list, with sprites and type chips.">
+            <img class="shot" src="shots/tab-dex-entry.jpg" width="1000" height="870" loading="lazy" alt="Charizard's entry: front and back sprites, a shiny toggle, its description, height, weight, catch rate and base stats.">
+            <img class="shot" src="shots/tab-dex-abilities.jpg" width="1000" height="870" loading="lazy" alt="Further down Charizard's entry: EV yield, its ability Blaze, and breeding and training.">
+            <img class="shot" src="shots/tab-dex-moves.jpg" width="1000" height="870" loading="lazy" alt="Charizard's evolution chain from Charmander, and the moves it learns by level.">
+          </div>
+          <figcaption>Charizard, in the RiverTeal guide, on the Thor's small screen.</figcaption>
         </figure>
       </article>
 
@@ -219,20 +214,9 @@ y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document
           <p>Area by area in the game's order: each spot and method, with the rod or move it needs, every Pokémon's level, its chance by time of day where the game has one, and its EV yield.</p>
           <ul><li>Static and gift Pokémon with their notes</li><li>Tap a Pokémon to open its entry</li></ul>
         </div>
-        <!-- PLACEHOLDER (new recording): Wild Encounters, or the Area layout, in a fan-game guide. -->
-        <figure class="sample">
-          <figcaption>Route 29, walking, in the Crystal Legacy guide</figcaption>
-          <table class="mini">
-            <thead><tr><th scope="col">Pokémon</th><th scope="col">Level</th><th scope="col">Morning</th><th scope="col">Day</th><th scope="col">Night</th></tr></thead>
-            <tbody>
-              <tr><th scope="row">Pidgey</th><td>2–3</td><td>50%</td><td>50%</td><td class="dim">–</td></tr>
-              <tr><th scope="row">Sentret</th><td>2–3</td><td>40%</td><td>40%</td><td class="dim">–</td></tr>
-              <tr><th scope="row">Rattata</th><td>2</td><td>5%</td><td>5%</td><td class="dim">–</td></tr>
-              <tr><th scope="row">Hoppip</th><td>3</td><td>5%</td><td>5%</td><td class="dim">–</td></tr>
-              <tr><th scope="row">Hoothoot</th><td>2–3</td><td class="dim">–</td><td class="dim">–</td><td>55%</td></tr>
-              <tr><th scope="row">Rattata</th><td>2–3</td><td class="dim">–</td><td class="dim">–</td><td>45%</td></tr>
-            </tbody>
-          </table>
+        <figure class="shot-fig">
+          <img class="shot" src="shots/tab-wild.jpg" width="1000" height="870" loading="lazy" alt="Wild Encounters on Route 29 in Crystal Legacy: each Pokémon with its level and its chance in the morning, by day and at night.">
+          <figcaption>Route 29, walking, in the Crystal Legacy guide.</figcaption>
         </figure>
       </article>
 
@@ -242,16 +226,9 @@ y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document
           <p>Items in the game's own categories, each with its icon and what it does. Tap one for every place it's found: on the ground, hidden, in a shop with its price, or as a gift.</p>
           <ul><li>Search names, descriptions and places</li><li>Places open their wild Pokémon</li></ul>
         </div>
-        <!-- PLACEHOLDER (new recording): the Items tab in a fan-game guide. -->
-        <figure class="sample">
-          <figcaption>Max Repel, in the Crystal Legacy guide</figcaption>
-          <p class="sample-head"><strong>Max Repel</strong><span>Repels weak Pokémon for 250 steps.</span></p>
-          <ul class="places">
-            <li><span>Route 44</span>Ground item</li>
-            <li><span>Mt. Mortar</span>Hidden item</li>
-            <li><span>Blackthorn City</span>Shop, ¥200</li>
-            <li><span>Indigo Plateau</span>Shop, ¥200</li>
-          </ul>
+        <figure class="shot-fig">
+          <img class="shot" src="shots/tab-items.jpg" width="1000" height="870" loading="lazy" alt="The Max Repel card in Crystal Legacy: what it does, its price, and every place to find it, from Route 44 to the Celadon City shop.">
+          <figcaption>Max Repel, in the Crystal Legacy guide.</figcaption>
         </figure>
       </article>
 
@@ -261,13 +238,12 @@ y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document
           <p>For games whose guide has one: move tutors by place, and the changes to moves, abilities and items, with a search over all of it. Moves open what they do; places open their wild Pokémon.</p>
           <ul><li>In Generation 3 Evolved, Lazarus and RiverTeal</li></ul>
         </div>
-        <!-- PLACEHOLDER (new recording): the Info tab in Generation 3 Evolved or Lazarus. -->
-        <figure class="sample">
-          <figcaption>Ability changes, in the Generation 3 Evolved guide</figcaption>
-          <dl class="changes">
-            <div><dt>Blaze</dt><dd><s>1.5x damage with Fire moves below 33% HP</s>1.5x damage with Fire moves below 50% HP</dd></div>
-            <div><dt>Swarm</dt><dd><s>1.5x damage with Bug moves below 33% HP</s>1.5x damage with Bug moves below 50% HP</dd></div>
-          </dl>
+        <figure class="shot-fig">
+          <div class="slides">
+            <img class="shot on" src="shots/tab-info.jpg" width="1000" height="870" loading="lazy" alt="The RiverTeal guide's Info tab: features and changes, such as all 386 Pokémon obtainable and a 1/256 shiny rate.">
+            <img class="shot" src="shots/tab-info-tutors.jpg" width="1000" height="870" loading="lazy" alt="RiverTeal's move tutors: each move with the place its tutor is.">
+          </div>
+          <figcaption>What changed, then the move tutors, in the RiverTeal guide.</figcaption>
         </figure>
       </article>
 
@@ -277,17 +253,14 @@ y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document
           <p>Every area at its place in the world, down to each building's inside. Pick a map for its wild Pokémon, items, connections and markers. Drag, pinch to zoom and tap a pin.</p>
           <ul><li>Search maps, items and trainers</li><li>Turn each layer of pins on or off</li></ul>
         </div>
-        <!-- PLACEHOLDER (new recording): the Atlas in a fan-game guide, panning and tapping pins. -->
-        <figure class="sample">
-          <figcaption>The Crystal Legacy guide's Atlas, Johto and Kanto</figcaption>
-          <dl class="counts">
-            <div><dt>Maps</dt><dd>388</dd></div>
-            <div><dt><span aria-hidden="true">↗</span> Entrances</dt><dd>946</dd></div>
-            <div><dt><span aria-hidden="true">●</span> Items</dt><dd>316</dd></div>
-            <div><dt><span aria-hidden="true">T</span> TMs and HMs</dt><dd>49</dd></div>
-            <div><dt><span aria-hidden="true">♟</span> Trainers</dt><dd>367</dd></div>
-            <div><dt><span aria-hidden="true">✦</span> Pokémon</dt><dd>27</dd></div>
-          </dl>
+        <figure class="shot-fig">
+          <div class="slides">
+            <img class="shot on" src="shots/tab-atlas.jpg" width="1000" height="870" loading="lazy" alt="The Atlas of Johto in Crystal Legacy, every town joined into one map with numbered entrance pins.">
+            <img class="shot" src="shots/tab-atlas-map.jpg" width="1000" height="870" loading="lazy" alt="Cherrygrove City in the Crystal Legacy Atlas, its wild Pokémon listed beside the map.">
+            <img class="shot" src="shots/tab-atlas-door.jpg" width="1000" height="870" loading="lazy" alt="A door in Cherrygrove City tapped: it leads to the Pokémon Center's first floor.">
+            <img class="shot" src="shots/tab-atlas-trainer.jpg" width="1000" height="870" loading="lazy" alt="Youngster Mikey on Route 30 tapped: a Hoothoot at level 2 and a Sentret at level 4.">
+          </div>
+          <figcaption>The Crystal Legacy guide's Atlas: Johto, a town, a door and a trainer's team.</figcaption>
         </figure>
       </article>
 
@@ -314,15 +287,9 @@ y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document
         <p>Companion apps usually squeeze one view onto the small screen. ThorDex is laid out for both: open a layout and the guide takes the big screen with two panes side by side, like a map beside the Pokémon that live there, while your game keeps running on the small one. Swap screens trades them in one tap: pick your emulator once for each guide, and ThorDex brings the running game across.</p>
         <ul><li>Two panes side by side on the big screen</li><li>Hunt, Browse and Compare layouts in every guide; the downloadable guides add Area, and PokeMMO adds Story</li><li>Fill the screen with one pane when you need room</li></ul>
       </div>
-      <!-- PLACEHOLDER (new recording): a fan-game guide in the Area layout, then Swap screens with the emulator. -->
       <figure class="shot-fig">
-        <div class="grid4">
-          <img class="shot" src="shots/hunt.jpg" width="1280" height="720" loading="lazy" alt="Hunt: the map beside a route's Pokémon.">
-          <img class="shot" src="shots/story.jpg" width="1280" height="720" loading="lazy" alt="Story: the checklist beside the Pokémon at your next step.">
-          <img class="shot" src="shots/browse.jpg" width="1280" height="720" loading="lazy" alt="Browse: the Pokédex list beside an entry.">
-          <img class="shot" src="shots/compare.jpg" width="1280" height="720" loading="lazy" alt="Compare: catch rates beside locations.">
-        </div>
-        <figcaption>Top-screen layouts in the PokeMMO guide.</figcaption>
+        <video class="loop" src="media/layouts.mp4" poster="media/layouts-poster.jpg" width="1100" height="866" autoplay muted loop playsinline aria-label="The four top-screen layouts on the Thor, one after another, with the game on the small screen: Hunt, Story, Browse and Compare."></video>
+        <figcaption>Hunt, Story, Browse and Compare in the PokeMMO guide, with the game below.</figcaption>
       </figure>
     </article>
   </section>
@@ -376,15 +343,6 @@ y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document
     </div>
   </section>
 
-  <section class="section wrap center" id="tour">
-    <span class="chip">PokeMMO tour</span>
-    <h2>The PokeMMO guide in two and a half minutes.</h2>
-    <p class="sub">Every PokeMMO screen on the Thor, then up close.</p>
-    <div class="player">
-      <video src="media/tour.mp4" poster="thor.jpg" preload="none" playsinline aria-label="Tour of ThorDex's PokeMMO guide, 2 minutes 36 seconds, no sound"></video>
-      <button class="play" type="button" aria-label="Play the PokeMMO guide tour"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a.6.6 0 0 0 .9.5l10.4-6.5a.6.6 0 0 0 0-1L8.9 5a.6.6 0 0 0-.9.5Z"/></svg></button>
-    </div>
-  </section>
 
   <section class="section center" id="gallery">
     <h2 class="wrap">The PokeMMO guide, screen by screen.</h2>

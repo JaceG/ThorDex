@@ -26,7 +26,7 @@ if (menu && sections) {
   });
 }
 
-// lightbox: click any screenshot or photo (the carousel's current screen too) to see it full size.
+// lightbox: click any screenshot (the carousel's current screen too) to see it full size.
 // A click that ends a drag or swipe doesn't count, so the carousel's own gestures stay as they are.
 const box = document.createElement('dialog');
 box.className = 'lightbox';
@@ -50,18 +50,19 @@ document.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY
 document.addEventListener('click', (e) => {
   const moved = downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 8;
   downAt = null;
-  const hit = e.target.closest('.hero-art, .shot, .ga-photo');
+  const hit = e.target.closest('.shot, .ga-photo');
   if (moved || !hit || e.target.closest('button')) return;
   const img = hit.matches('img') ? hit : hit.querySelector('.ga-shot.is-active');
   if (img) zoom(img);
 });
-// the photo and screenshots open from the keyboard too
-for (const img of document.querySelectorAll('.hero-art, .shot')) {
-  img.tabIndex = 0;
-  img.setAttribute('role', 'button');
-  img.setAttribute('aria-label', `Enlarge: ${img.alt}`);
-  img.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); zoom(img, true); }
+// screenshots open from the keyboard too; a slideshow is one control that opens the screenshot showing
+for (const el of document.querySelectorAll('.shot:not(.slides > .shot), .slides')) {
+  const show = el.matches('.slides');
+  el.tabIndex = 0;
+  el.setAttribute('role', 'button');
+  el.setAttribute('aria-label', show ? 'Enlarge the screenshot showing' : `Enlarge: ${el.alt}`);
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); zoom(show ? el.querySelector('.on') : el, true); }
   });
 }
 
@@ -90,14 +91,33 @@ if (tabs) {
   tabs.classList.add('ready');
 }
 
-// the videos: the poster and a glass play button until it's asked for, then the browser's own controls
+// the videos: the poster and a glass play button until it's asked for, then the browser's own controls.
+// The hero's tour starts by itself, muted, unless the visitor asked for less motion or the browser won't autoplay.
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 for (const player of document.querySelectorAll('.player')) {
   const video = player.querySelector('video');
-  player.querySelector('.play').addEventListener('click', () => {
+  const play = () => {
     player.classList.add('playing');
     video.controls = true;
-    video.play();
-  });
+    return video.play();
+  };
+  player.querySelector('.play').addEventListener('click', play);
+  if ('autoplay' in player.dataset && !still) play().catch(() => { player.classList.remove('playing'); video.controls = false; });
+}
+// the looping videos and slideshows play like gifs, and hold still for anyone who asked for less motion
+for (const loop of document.querySelectorAll('.loop')) if (still) loop.pause();
+for (const show of document.querySelectorAll('.slides')) {
+  const shots = [...show.children];
+  let at = 0;
+  let held = false;
+  show.addEventListener('pointerenter', () => { held = true; });
+  show.addEventListener('pointerleave', () => { held = false; });
+  if (!still) setInterval(() => {
+    if (held || box.open) return;
+    shots[at].classList.remove('on');
+    at = (at + 1) % shots.length;
+    shots[at].classList.add('on');
+  }, 2800);
 }
 
 // the download card's rim lamp
