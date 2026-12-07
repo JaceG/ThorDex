@@ -8,7 +8,7 @@ The maps, doors and item places are read by tools/import_frrom.py, as for the Fi
 Pokémon are not: PokeMMO has its own, so each map keeps none and the app lists PokeMMO Hub's rows for the place the
 map is named for (Dex.placeKeyFor). Trainers and the games' fixed Pokémon are left out too: PokeMMO gives trainers
 its own teams and has its own legendaries, so the games' would be wrong (a guess, not checked against PokeMMO). The
-item pins are the games' (also a guess: that PokeMMO kept them where the games put them).
+item pins are the games', kept by Jace's choice (2026-12-07).
 """
 import os, shutil, sqlite3
 
