@@ -142,8 +142,9 @@ def import_maps(db, hub_keys):
 
 
 # The Hub's item categories (null for TMs and a few others), in the order the Items tab shows them
+# Cosmetics (the Hub's 6) are left out: no icons on the Hub, and one shared description (Jace, 2026-12-07).
 ITEM_GROUPS = [("Items", 0), ("Poké Balls", 1), ("Berries", 2), ("Seeds", 3), ("TMs", "tm"), ("Event Bags", 4),
-               ("Cosmetics", 6), ("Particle Effects", 5)]
+               ("Particle Effects", 5)]
 
 
 def item_group(n):
@@ -162,7 +163,8 @@ def tidy_text(s):
 def import_items(db):
     """The Hub's item list (names, descriptions, icons, its categories). It has no prices or places."""
     nodes = json.loads(get(HUB + "/page-data/items/page-data.json", "hub/items/page-data.json").read_text())
-    nodes = [n for n in nodes["result"]["data"]["allPokemmo"]["nodes"] if (n.get("n") or {}).get("en")]  # one has no name
+    nodes = [n for n in nodes["result"]["data"]["allPokemmo"]["nodes"]
+             if (n.get("n") or {}).get("en") and n["category"] != 6]  # one has no name
     db.executescript("""
         CREATE TABLE item_category(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
         CREATE TABLE item(id INTEGER PRIMARY KEY, name TEXT NOT NULL, category INTEGER NOT NULL, description TEXT,
