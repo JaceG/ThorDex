@@ -139,7 +139,9 @@ what's new and offers to update; the first time, Android asks you to allow insta
   [pokeemerald-expansion](https://github.com/rh-hideout/pokeemerald-expansion)'s source for their formats.
 - **PokeMMO guide:** story steps from MightyBoxer's PokeMMO storyline guide via BirdKeeperSneg's Story Progress Tracker;
   Pokédex data, encounter tables, items and sprites from [PokeMMO Hub](https://pokemmohub.com); region maps from
-  [Team Synergy](https://synergymmo.com/region-maps/). Used with their permission.
+  [Team Synergy](https://synergymmo.com/region-maps/). Used with their permission. The Atlas of Kanto, the Sevii
+  Islands and Hoenn is read from FireRed and Emerald, the games PokeMMO runs on, using the [pret](https://github.com/pret)
+  disassemblies for their formats.
 
 Every game belongs to its makers. Thank you all!
 

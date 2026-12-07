@@ -48,6 +48,7 @@ final class AtlasScreen {
     static final class AMap {
         int id, w, h, im, part;
         String name, region, roomLabel;
+        String place; // PokeMMO: the Hub's own key for the map's place ("Kanto|route 1"): its name alone is ambiguous
         int[] world, scene, floorPos, annex;
         List<String[]> links = new ArrayList<>(); // direction, name, target map id
         List<Pin> pins = new ArrayList<>();
@@ -78,6 +79,7 @@ final class AtlasScreen {
     final List<String> regions = new ArrayList<>();
     final List<Button> regionButtons = new ArrayList<>();
     JSONArray trainers = new JSONArray();
+    final java.util.Set<String> kinds = new java.util.HashSet<>(); // the pin kinds this atlas has: a chip for each
     String region;
     AMap selected;
     final List<Object[]> nav = new ArrayList<>(); // {selected or null, region}: where Back returns to
@@ -94,7 +96,7 @@ final class AtlasScreen {
         bar.setPadding(a.dp(16), a.dp(6), a.dp(8), a.dp(6));
         bar.setBackgroundColor(MainActivity.BAR);
         search = new EditText(a);
-        search.setHint("Find a map, item, or trainer");
+        search.setHint(trainers.length() > 0 ? "Find a map, item, or trainer" : "Find a map or item"); // PokeMMO's has no trainers
         search.setSingleLine();
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         // landscape keyboards otherwise go full-screen and hide the app
@@ -175,6 +177,7 @@ final class AtlasScreen {
             a.toast("Couldn't read this guide's atlas: " + e.getMessage());
         }
         sorted.addAll(maps);
+        for (AMap m : maps) for (Pin p : m.pins) kinds.add(p.k);
         sorted.sort((x, y) -> { int c = compareNatural(x.name, y.name); return c != 0 ? c : Integer.compare(x.id, y.id); });
     }
 
@@ -189,6 +192,7 @@ final class AtlasScreen {
         m.floorPos = ints(o.optJSONArray("floorPos"));
         m.annex = ints(o.optJSONArray("annex"));
         m.inWild = o.optBoolean("inWild");
+        m.place = o.optString("place", null);
         JSONArray areas = o.optJSONArray("areas"); // [area, sub]
         for (int i = 0; areas != null && i < areas.length(); i++) if (!m.areas.contains(areas.getJSONArray(i).getString(0))) m.areas.add(areas.getJSONArray(i).getString(0));
         JSONArray links = o.optJSONArray("links");
@@ -317,7 +321,7 @@ final class AtlasScreen {
         map.show(ps, m, point, indoors);
         renderPanel();
         syncBar();
-        a.atlasPicked(String.join(" · ", m.places()), m.places());
+        a.atlasPicked(String.join(" · ", m.places()), placeKey(m));
     }
 
     /** One of the guide's areas (from a Pokémon's locations): its region map, else its first map. False if it has none. */
@@ -347,6 +351,7 @@ final class AtlasScreen {
     void drawChips() {
         chips.removeAllViews();
         for (String[] l : LAYERS) {
+            if (!kinds.contains(l[0])) continue; // a layer with nothing on it
             boolean on = map.layers.contains(l[0]);
             TextView chip = a.chip(l[1] + " " + l[2], on ? Filters.ONLY : Filters.OFF);
             chip.setOnClickListener(v -> {
@@ -379,9 +384,12 @@ final class AtlasScreen {
         }
         AMap m = selected;
         title(m.title(), "Wild Pokémon encounters");
-        if (m.wild.isEmpty()) panel.addView(GuideEntry.dimmed(a.label("No regular wild encounters in this area.", 14, false, 6)));
-        if (a.listsPlaceMons()) for (Object[] w : m.wild) encounterCard((String) w[0], (JSONArray) w[1]); // tiles beside, in room
-        else wildTiles(m);
+        if (m.place != null) placeTiles(m); // PokeMMO: its own encounters, PokeMMO Hub's rows for the place
+        else {
+            if (m.wild.isEmpty()) panel.addView(GuideEntry.dimmed(a.label("No regular wild encounters in this area.", 14, false, 6)));
+            if (a.listsPlaceMons()) for (Object[] w : m.wild) encounterCard((String) w[0], (JSONArray) w[1]); // tiles beside, in room
+            else wildTiles(m);
+        }
         if (!m.items.isEmpty()) {
             heading("Items in this area");
             for (Object[] it : m.items) {
@@ -611,6 +619,45 @@ final class AtlasScreen {
 
     /** The map's wild Pokémon as tiles, one per Pokémon with its ways collapsed (PokeMMO's Map panel's list); a
      *  method naming a Pokémon this guide's Pokédex doesn't have keeps the guide's table. */
+    /** The encounter places a map shows, as Dex keys: PokeMMO's map names its own; a guide's by name. */
+    String placeKey(AMap m) {
+        if (m.place != null) return m.place;
+        String key = null;
+        for (String p : m.places()) {
+            String k = dex.placeKeyFor(p);
+            if (k != null) key = key == null ? k : key + Dex.PLACES + k;
+        }
+        return key;
+    }
+
+    /** PokeMMO: the place's encounters after the filters, as its Map tab lists them (Hunt lists them beside). */
+    void placeTiles(AMap m) {
+        List<Dex.Row> rows = dex.rowsAt(m.place, a.filters);
+        if (rows.isEmpty()) {
+            panel.addView(GuideEntry.dimmed(a.label(a.filters.activeCount() > 0 ? "Nothing here matches your filters." : "No wild Pokémon here.", 14, false, 6)));
+            return;
+        }
+        if (a.listsPlaceMons()) return;
+        panel.addView(GuideEntry.dimmed(a.label("Morning · Day · Night", 13, false, 6)));
+        MonGroups groups = new MonGroups(a, dex, new String[]{"Morning", "Day", "Night"}, true);
+        LinearLayout box = a.vbox();
+        groups.registerDataSetObserver(new android.database.DataSetObserver() { // a toggle opened or closed a Pokémon
+            @Override public void onChanged() {
+                box.removeAllViews();
+                for (int i = 0; i < groups.getCount(); i++) {
+                    View v = groups.getView(i, null, box);
+                    Dex.Mon mon = groups.mon(i);
+                    v.setOnClickListener(x -> a.openEntry(mon, m.place));
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
+                    lp.topMargin = a.dp(5);
+                    box.addView(v, lp);
+                }
+            }
+        });
+        groups.set(rows);
+        panel.addView(box);
+    }
+
     void wildTiles(AMap m) {
         List<Dex.Row> rows = new ArrayList<>();
         for (Object[] w : m.wild) {

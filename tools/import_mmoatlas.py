@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""PokeMMO's Atlas: Kanto and the Sevii Islands from FireRed (USA 1.1) and Hoenn from Emerald (USA), the ROMs PokeMMO
+runs on (their SHA-1s match the copies in PokeMMO's own roms folder, 2026-12-07). Writes assets/atlas/.
+
+  python3 tools/import_mmoatlas.py      # data-src/roms/firered.gba, emerald.gba -> assets/atlas/
+
+The maps, doors and item places are read by tools/import_frrom.py, as for the FireRed and Emerald hacks. The wild
+Pokémon are not: PokeMMO has its own, so each map keeps none and the app lists PokeMMO Hub's rows for the place the
+map is named for (Dex.placeKeyFor). Trainers and the games' fixed Pokémon are left out too: PokeMMO gives trainers
+its own teams and has its own legendaries, so the games' would be wrong (a guess, not checked against PokeMMO). The
+item pins are the games' (also a guess: that PokeMMO kept them where the games put them).
+"""
+import os, shutil, sqlite3
+
+import import_frrom as F
+import import_romatlas as A
+import import_romdocs as R
+
+ROOT = F.ROOT
+# seeds: maps only a dive leads to (surfacing is decided in code, not by a door): Sootopolis City, Seafloor Cavern's
+# entrance, the Sealed Chamber. FireRed: the Seagallop ferry reaches the Sevii Islands, which PokeMMO Hub lists.
+ROMS = {"firered.gba": ("dd5945db9b930750cb39d00c84da8571feebf417", {"ferry": True}, ()),
+        "emerald.gba": ("f3ae088181bf583e55daf962a92bb46f4f1d07b7", {"kanto": "Hoenn", "connected_first": True},
+                        ((0, 7), (24, 27), (24, 71)))}
+DEST = os.path.join(ROOT, "assets")
+
+
+def part(name):
+    import hashlib
+    path = os.path.join(F.ROMS, name)
+    sha, opts, seeds = ROMS[name]
+    assert hashlib.sha1(open(path, "rb").read()).hexdigest() == sha, f"{path} is not the ROM PokeMMO runs on"
+    r = F.Rom(path)
+    r.seeds = seeds
+    c = F.build(r, sprites=False, **opts)
+    ad = c["ATLASDATA"]
+    ad["trainers"], ad["portraits"] = [], []
+    for m in ad["maps"]:  # the games' fixed Pokémon (Snorlax, the legendaries) aren't PokeMMO's either
+        m["pins"] = [p for p in m["pins"] if p[0] not in ("trainer", "pokemon")]
+    return (ad, c["ATLASIMGS"]), c["ITEMS"]
+
+
+def main():
+    (fr, fr_items), (em, em_items) = part("firered.gba"), part("emerald.gba")
+    ad, imgs = A.merge([fr, em])
+    shutil.rmtree(os.path.join(DEST, "atlas"), ignore_errors=True)
+    keys = {i["k"] for i in fr_items}
+    items = fr_items + [i for i in em_items if i["k"] not in keys]  # an item pin names its item by key
+    for i in items:
+        i["loc"] = []  # the games' item lists aren't PokeMMO's: only the pins on the maps are kept
+    assert R.import_atlas(None, DEST, [], items, const={"ATLASDATA": ad, "ATLASIMGS": imgs}.get)
+    # which maps have a PokeMMO Hub place of their name, so the app lists its Pokémon (as Dex.placeKeyFor matches)
+    import json
+    from import_data import clean
+    db = sqlite3.connect(os.path.join(DEST, "dex.db"))
+    hub = {k for (k,) in db.execute("SELECT DISTINCT loc_key FROM location")}
+    path = os.path.join(DEST, "atlas", "atlas.json")
+    out = json.load(open(path))
+    # place: the Hub's own key for the map's place, its region by the ROM (the Hub puts the Sevii Islands in Kanto):
+    # names alone are ambiguous (Route 1 is in Kanto and Unova, Safari Zone in three regions), and rooms have no region
+    key = lambda m: f"{'Kanto' if m['id'] < len(fr[0]['maps']) else 'Hoenn'}|{clean(m['name'])}"
+    names = sorted({m["name"] for m in out["maps"]})
+    matched = sorted({m["name"] for m in out["maps"] if key(m) in hub})
+    cable = {m["id"] for m in out["maps"] if not m["name"]}  # Emerald's link rooms upstairs in Pokémon Centers: unnamed
+    for m in out["maps"]:
+        m["inWild"] = key(m) in hub
+        if m["inWild"]:
+            m["place"] = key(m)
+        if m["id"] in cable:
+            m["name"], m["region"] = "Cable Club", "Hoenn"
+        for p in m["pins"]:
+            if p["k"] == "warp" and p["to"] and p["to"][0] in cable:
+                p["t"] = "Cable Club" + p["t"]
+    assert len(cable) == 7, cable
+    json.dump(out, open(path, "w"), ensure_ascii=False)
+    print(f"{len(out['maps'])} maps, {len(imgs)} pictures; {len(matched)} of {len(names)} places named as a PokeMMO Hub place")
+    print("not matched:", ", ".join(n for n in names if n not in matched))
+
+
+if __name__ == "__main__":
+    main()

@@ -220,9 +220,9 @@ abstract class Base extends Activity {
     /** Does another pane list the Pokémon of the place the map or Atlas has picked (Hunt on the top screen)? */
     boolean listsPlaceMons() { return false; }
 
-    /** The Atlas tells this which map is open (null for a whole region) and the encounter places it shows, so another
-     *  pane can list their Pokémon. */
-    void atlasPicked(String title, java.util.List<String> places) { }
+    /** The Atlas tells this which map is open (null for a whole region) and its encounter places as a Dex scope key
+     *  (AtlasScreen.placeKey), so another pane can list their Pokémon. */
+    void atlasPicked(String title, String placeKey) { }
 
     /** A screen calls this for each top bar it builds, so the top window can add its pane button. */
     void addPaneButtons(LinearLayout bar, Object screen) { }

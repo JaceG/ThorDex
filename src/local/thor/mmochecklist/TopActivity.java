@@ -193,13 +193,8 @@ public class TopActivity extends Base {
 
     /** Hunt on a guide's Atlas: the right pane lists the Pokémon of the map that is open. */
     @Override
-    void atlasPicked(String title, java.util.List<String> places) {
-        String key = null;
-        for (String p : places == null ? java.util.Collections.<String>emptyList() : places) {
-            String k = dex().placeKeyFor(p);
-            if (k != null) key = key == null ? k : key + Dex.PLACES + k;
-        }
-        showPlace(title, key);
+    void atlasPicked(String title, String placeKey) {
+        showPlace(title, placeKey);
     }
 
     @Override
