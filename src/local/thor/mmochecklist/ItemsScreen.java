@@ -52,7 +52,7 @@ final class ItemsScreen {
         bar.setPadding(a.dp(16), a.dp(6), a.dp(8), a.dp(6));
         bar.setBackgroundColor(MainActivity.BAR);
         search = new EditText(a);
-        search.setHint("Search items or areas");
+        search.setHint(placesListed(all) ? "Search items or areas" : "Search items");
         search.setSingleLine();
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         // landscape keyboards otherwise go full-screen and hide the app
@@ -131,6 +131,10 @@ final class ItemsScreen {
             box.addView(name);
             box.addView(GuideEntry.dimmed(a.label("Power " + mv.power + " · Accuracy " + mv.accuracy + " · PP " + mv.pp, 14, false, 0)));
         }
+        if (it.places == null) { // a guide with no places at all (PokeMMO): left out, as a missing price is
+            dialog(a, dex, it, box);
+            return;
+        }
         TextView where = a.label("WHERE TO FIND IT", 14, true, 12);
         where.setTextColor(MainActivity.ACCENT);
         box.addView(where);
@@ -149,6 +153,15 @@ final class ItemsScreen {
         } catch (org.json.JSONException e) {
             box.addView(GuideEntry.dimmed(a.label("Not listed.", 14, false, 0)));
         }
+        dialog(a, dex, it, box);
+    }
+
+    static boolean placesListed(List<Dex.Item> items) {
+        for (Dex.Item it : items) if (it.places != null) return true;
+        return items.isEmpty();
+    }
+
+    static void dialog(Base a, Dex dex, Dex.Item it, LinearLayout box) {
         android.widget.ScrollView scroll = new android.widget.ScrollView(a);
         scroll.addView(box);
         new AlertDialog.Builder(a).setTitle(it.name).setIcon(new android.graphics.drawable.BitmapDrawable(a.getResources(), dex.itemIcon(it)))

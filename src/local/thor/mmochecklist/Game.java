@@ -20,7 +20,7 @@ final class Game {
     final int version; // a pack's version, compared with packs.json to offer updates; 0 for the built-in game
     String credit = ""; // where a pack's data comes from, shown in Options
     /** The tabs this game has, in rail order: checklist, map, dex, wild, items, filters. */
-    List<String> tabs = java.util.Arrays.asList("checklist", "map", "dex", "wild", "filters");
+    List<String> tabs = java.util.Arrays.asList("checklist", "map", "dex", "wild", "items", "filters");
     /** A guide's filter groups and its own methods and types; null for PokeMMO, which has its own. */
     List<String> filters;
     String[] methods, types;

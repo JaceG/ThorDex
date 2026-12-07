@@ -138,7 +138,7 @@ what's new and offers to update; the first time, Android asks you to allow insta
   the [pret](https://github.com/pret) FireRed, Emerald and Crystal disassemblies, CFRU's source and
   [pokeemerald-expansion](https://github.com/rh-hideout/pokeemerald-expansion)'s source for their formats.
 - **PokeMMO guide:** story steps from MightyBoxer's PokeMMO storyline guide via BirdKeeperSneg's Story Progress Tracker;
-  Pokédex data, encounter tables and sprites from [PokeMMO Hub](https://pokemmohub.com); region maps from
+  Pokédex data, encounter tables, items and sprites from [PokeMMO Hub](https://pokemmohub.com); region maps from
   [Team Synergy](https://synergymmo.com/region-maps/). Used with their permission.
 
 Every game belongs to its makers. Thank you all!

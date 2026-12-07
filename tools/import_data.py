@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Builds assets/dex.db, assets/sprites/ and assets/maps/ from two public sites:
-PokeMMO Hub's pokedex page (Pokémon, encounters, sprites) and Team Synergy's region maps (map images,
+PokeMMO Hub's pokedex and items pages (Pokémon, encounters, sprites, items and their icons) and Team Synergy's region maps (map images,
 area shapes, markers).
 
 Run from the project folder:  python3 tools/import_data.py [--refresh]
@@ -141,7 +141,51 @@ def import_maps(db, hub_keys):
             f"maps skipped because the site has no image for them: {', '.join(skipped) or 'none'}")
 
 
+# The Hub's item categories (null for TMs and a few others), in the order the Items tab shows them
+ITEM_GROUPS = [("Items", 0), ("Poké Balls", 1), ("Berries", 2), ("Seeds", 3), ("TMs", "tm"), ("Event Bags", 4),
+               ("Cosmetics", 6), ("Particle Effects", 5)]
+
+
+def item_group(n):
+    """An item's place in ITEM_GROUPS. The Hub calls its uncategorised items "Item", except TMs and particles."""
+    c, name = n["category"], n["n"]["en"]
+    if c is None:
+        c = "tm" if name.startswith(("TM ", "HM ")) else 5 if name.endswith("Particle Effect") else 0
+    return next(i for i, (_, k) in enumerate(ITEM_GROUPS) if k == c)
+
+
+def tidy_text(s):
+    """The game's description, wrapped for its own text box: lines joined, blank-line paragraphs kept."""
+    return "\n\n".join(" ".join(l.strip() for l in p.split("\n") if l.strip()) for p in (s or "").split("\n\n")).strip()
+
+
+def import_items(db):
+    """The Hub's item list (names, descriptions, icons, its categories). It has no prices or places."""
+    nodes = json.loads(get(HUB + "/page-data/items/page-data.json", "hub/items/page-data.json").read_text())
+    nodes = [n for n in nodes["result"]["data"]["allPokemmo"]["nodes"] if (n.get("n") or {}).get("en")]  # one has no name
+    db.executescript("""
+        CREATE TABLE item_category(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+        CREATE TABLE item(id INTEGER PRIMARY KEY, name TEXT NOT NULL, category INTEGER NOT NULL, description TEXT,
+            icon INTEGER, price INTEGER, places TEXT, key TEXT, move TEXT);
+    """)
+    db.executemany("INSERT INTO item_category VALUES(?,?)", [(i, g) for i, (g, _) in enumerate(ITEM_GROUPS)])
+    (ASSETS / "items").mkdir(parents=True, exist_ok=True)
+    no_icon = []
+    for i, n in enumerate(sorted(nodes, key=lambda n: (item_group(n), n["n"]["en"].lower()))):
+        icon = n["_id"]  # the Hub's own id names its icon file, not the game's item_id
+        try:
+            (ASSETS / "items" / f"{icon}.png").write_bytes(get(f"{HUB}/item/{icon}.png", f"hub/item/{icon}.png").read_bytes())
+        except urllib.error.HTTPError:
+            icon = None
+            no_icon.append(n["n"]["en"])
+        db.execute("INSERT INTO item VALUES(?,?,?,?,?,NULL,NULL,?,NULL)",
+                   (i, n["n"]["en"], item_group(n), tidy_text((n.get("d") or {}).get("en")), icon, n["slug"]))
+    return f"items: {len(nodes)}   without an icon ({len(no_icon)}): {', '.join(no_icon[:12])}{' …' if len(no_icon) > 12 else ''}"
+
+
 def main():
+    assert tidy_text("A spray-type\nmedicine.\n\nIt is\npopular.") == "A spray-type medicine.\n\nIt is popular.", "tidy_text"
+    assert item_group({"category": None, "n": {"en": "TM - Egg Bomb"}}) == 4 and item_group({"category": None, "n": {"en": "Hasty Nature Herb"}}) == 0
     chunks = [c.read_text(errors="replace") for c in hub_chunks()]
     mons = js_json(next(c for c in chunks if '"location_name_full"' in c), '[{"id":1,"name":"Bulbasaur"')
     # the catch-rate table the Hub's page actually uses (it differs from catch_rate for three Pokémon)
@@ -195,6 +239,7 @@ def main():
                 f"{l['region_name']}|{clean(l['location_name'])}"))
             rows += 1
     map_report = import_maps(db, hub_keys)
+    item_report = import_items(db)
     db.commit()
     db.execute("VACUUM")
     db.close()
@@ -204,6 +249,7 @@ def main():
     print(f"pokemon: {len(mons)}   location rows: {rows}   sprite files: {len(by_name)}")
     print(f"without a sprite ({len(no_sprite)}): {', '.join(no_sprite[:12])}{' …' if len(no_sprite) > 12 else ''}")
     print(map_report)
+    print(item_report)
     print(f"dex.db: {db_path.stat().st_size // 1024} KB   version: {(ASSETS / 'dex.version').read_text()}")
 
 

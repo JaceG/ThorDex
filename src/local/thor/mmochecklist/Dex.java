@@ -21,7 +21,7 @@ import java.util.Set;
 
 /**
  * Read-only access to dex.db and the bundled images. tools/import_data.py builds them: Pokémon, encounters and
- * sprites from PokeMMO Hub's pokedex; maps, area shapes and markers from Team Synergy's region maps.
+ * sprites from PokeMMO Hub's pokedex, items from its items page; maps, area shapes and markers from Team Synergy's region maps.
  */
 public final class Dex {
     public static final class Mon {
