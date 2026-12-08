@@ -873,8 +873,9 @@ def build(r, hack):
 
     def tile_kinds(c):
         m, ts, found = maps[c], maps[c]["ts"], set()
+        nmeta = F.prim_split(r, ts[0])[0]
         for i in set(r.u16(m["grid"] + 2 * j) & r.IDMASK for j in range(m["w"] * m["h"])):
-            base, k = (ts[0], i) if i < r.NMETA else (ts[1], i - r.NMETA)
+            base, k = (ts[0], i) if i < nmeta else (ts[1], i - nmeta)
             if base is not None and r.ptr(base + 16) is not None:
                 f = r.d[r.at["tile_flags"] + (r.u16(r.ptr(base + 16) + 2 * k) & 0xFF)]
                 if f & 1:

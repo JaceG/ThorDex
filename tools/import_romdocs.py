@@ -44,6 +44,9 @@ GUIDE = {
     # the page flags its gyms and Oak's lab for their town's Surf and fishing tables: no Gen 3 gym has a wild header
     # (pret's FireRed has none) and the guide lists none (a hack that adds one names it, Phoenix Red's Cerulean City Gym)
     "aesthetic-red": {"rev": 1, "no_wild": ["10-16", "7-5", "12-0", "11-3", "9-6", "5-1", "4-3"]},
+    # their Atlases redrawn with each primary tileset's own split (import_frrom.prim_split): Kanto's FireRed tilesets
+    # among Emerald's came out in stripes and magenta
+    "brisk-emerald": {"rev": 1}, "heart-and-soul": {"rev": 1},
     # the contest is held in the National Park, which has no map of its own for it here: the park shows both
     # Mystic Crystal's towers and dungeons have no drawn insides, only a pin on their town's map (Jace, 2026-12-02: put
     # their tables there); each town lists its own area too, to keep its tables

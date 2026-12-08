@@ -1109,6 +1109,17 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     return c
 
 
+@functools.lru_cache(maxsize=None)
+def prim_split(r, prim):
+    """(metatiles, tiles, palettes) of a map's primary tileset. A hack built on Emerald may mix Emerald's primaries
+    with FireRed's for its Kanto maps (Brisk Emerald, Heart and Soul), so in one that kept Emerald's sizes each primary
+    has its own: more than 512 tiles is FireRed's 640 / 640 / 7, else Emerald's 512 / 512 / 6 (one split for the whole
+    game drew the other kind in stripes and magenta). A hack that grew the metatiles (R.O.W.E.'s 2048) keeps its own."""
+    if r.game == "fr" or r.NMETA > 640 or prim is None or r.ptr(prim + 4) is None or not r.d[prim]:
+        return r.NMETA, r.NTILE, r.NPAL
+    return (640, 640, 7) if len(r.tile_data(prim)) > 32 * 512 else (512, 512, 6)
+
+
 def world(r, place, name_of, ikey, atlas=True, connected_first=False, ferry=False, kanto="Kanto", sevii="Sevii Islands", regions=None):
     """build()'s second half, apart so a reader with its own Pokédex (tools/import_emdecomp.py) can use it: the maps a new
     game reaches, their wild tables (DATA, rows), the items' places (into ikey's items) and the Atlas, from r.at's
@@ -1147,8 +1158,9 @@ def world(r, place, name_of, ikey, atlas=True, connected_first=False, ferry=Fals
     def tile_kinds(c):
         m, ts = maps[c], maps[c]["ts"]
         found = set()
+        nmeta = prim_split(r, ts[0])[0]
         for i in set(r.u16(m["grid"] + 2 * j) & r.IDMASK for j in range(m["w"] * m["h"])):
-            base, k = (ts[0], i) if i < r.NMETA else (ts[1], i - r.NMETA)
+            base, k = (ts[0], i) if i < nmeta else (ts[1], i - nmeta)
             if base is None:
                 continue
             if r.game == "fr" and r.ptr(base + 20) is not None:  # FireRed: each metatile's encounter type (1 land, 2 water)
@@ -1293,8 +1305,9 @@ def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey,
     @functools.lru_cache(maxsize=None)
     def metatile(prim, sec, i):
         """16 rows of RGB bytes: the bottom layer, then the top one over it (colour 0 is see-through)."""
-        n, sz = r.NTILE, r.MTSIZE
-        meta = tileset(prim)[2] + sz * i if i < r.NMETA else tileset(sec)[2] + sz * (i - r.NMETA)
+        nmeta, n, npal = prim_split(r, prim)
+        sz = r.MTSIZE
+        meta = tileset(prim)[2] + sz * i if i < nmeta else tileset(sec)[2] + sz * (i - nmeta)
         back = palette(prim, 0)[0]
         px = [back] * 256
         for layer in range(sz // 8):
@@ -1302,7 +1315,7 @@ def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey,
                 v = r.u16(meta + 2 * (layer * 4 + q))
                 t, pal = v & 0x3FF, v >> 12
                 pix = tile(prim, t) if t < n else tile(sec, t - n)
-                cols = palette(prim if pal < r.NPAL else sec, pal)
+                cols = palette(prim if pal < npal else sec, pal)
                 ox, oy = q % 2 * 8, q // 2 * 8
                 for y in range(8):
                     sy = 7 - y if v & 0x800 else y
