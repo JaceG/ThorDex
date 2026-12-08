@@ -424,7 +424,9 @@ final class GuideEntry {
     }
 
     /** The time-of-day columns this guide shows: its own times, or one Chance column when it has none. */
-    static String[] columns() { return Base.game.times.length > 0 ? Base.game.times : new String[]{"Chance"}; }
+    static String[] columns() {
+        return Base.game.builtIn() ? new String[]{"Morning", "Day", "Night"} : Base.game.times.length > 0 ? Base.game.times : new String[]{"Chance"};
+    }
 
     /** "+1 HP, +2 Spe" in the guide's short stat names. */
     static String evText(int[] ev) {

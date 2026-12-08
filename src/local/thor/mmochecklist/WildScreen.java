@@ -40,7 +40,7 @@ final class WildScreen {
     final EditText search;
     final TextView count;
     final List<Object[]> lines = new ArrayList<>(); // {AREA, area, kind} | {GROUP, spot, method label, needs} | {ROW, Row}
-    final List<String> areas = new ArrayList<>();
+    final List<Integer> areas = new ArrayList<>(); // the lines of the area headings, for Jump to area
     final String[] times = GuideEntry.columns(); // Morning/Day/Night, Day/Night, or one Chance column, as the guide has
     Target target; // on the top screen: open the tapped Pokémon in the other pane
 
@@ -76,8 +76,11 @@ final class WildScreen {
         Button jump = a.button("Jump to area ▾");
         jump.setOnClickListener(v -> {
             PopupMenu menu = new PopupMenu(a, jump);
-            for (int i = 0; i < areas.size(); i++) menu.getMenu().add(0, i, i, areas.get(i));
-            menu.setOnMenuItemClickListener(item -> { jumpTo(areas.get(item.getItemId())); return true; });
+            for (int i = 0; i < areas.size(); i++) {
+                Object[] h = lines.get(areas.get(i));
+                menu.getMenu().add(0, i, i, h[1] + (Base.game.builtIn() ? " · " + h[2] : "")); // PokeMMO has a Route 1 in two regions
+            }
+            menu.setOnMenuItemClickListener(item -> { showLine(areas.get(item.getItemId())); return true; });
             menu.show();
         });
         bar.addView(jump);
@@ -112,25 +115,47 @@ final class WildScreen {
         areas.clear();
         String area = null, group = null;
         int shownAreas = 0;
-        for (Dex.Row r : dex.rowsMatching(a.filters)) {
-            if (!r.area.equals(area)) {
-                area = r.area;
+        List<Dex.Row> rows = dex.rowsMatching(a.filters);
+        if (Base.game.builtIn()) rows = byPlace(rows);
+        for (Dex.Row r : rows) {
+            if (!(r.region + "|" + r.area).equals(area)) {
+                area = r.region + "|" + r.area;
                 group = null;
-                areas.add(area);
-                lines.add(new Object[]{AREA, area, r.kind});
+                areas.add(lines.size());
+                lines.add(new Object[]{AREA, r.area, r.kind != null ? r.kind : r.region}); // PokeMMO's: its region
                 shownAreas++;
             }
-            String spot = r.place.equals(r.area) ? "" : r.place.substring(r.area.length()).trim(); // the sub-area: "B3F", "Gym"
-            String g = spot + "|" + r.methodLabel() + "|" + r.needs;
+            // the sub-area: "B3F", "Gym" (PokeMMO writes "Mt. Moon (B1F)")
+            String spot = r.place.equals(r.area) ? "" : r.place.substring(r.area.length()).trim().replaceAll("^\\((.*)\\)$", "$1");
+            boolean season = r.season != null && !r.season.equals("Any") && !a.filters.season.active(); // PokeMMO's
+            String method = r.methodLabel() + (season ? " · " + r.season : "");
+            String g = spot + "|" + method + "|" + r.needs;
             if (!g.equals(group)) {
                 group = g;
-                lines.add(new Object[]{GROUP, spot, r.methodLabel(), r.needs});
+                lines.add(new Object[]{GROUP, spot, method, r.needs});
             }
             lines.add(new Object[]{ROW, r});
         }
         count.setText(shownAreas + (shownAreas == 1 ? " area" : " areas"));
         ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
     }
+
+    /** PokeMMO's rows go Pokémon by Pokémon: gathered place by place (in the order places first appear), and each
+     *  place's by part, method and season. */
+    static List<Dex.Row> byPlace(List<Dex.Row> rows) {
+        java.util.Map<String, List<Dex.Row>> by = new java.util.LinkedHashMap<>();
+        for (Dex.Row r : rows) by.computeIfAbsent(r.region + "|" + r.area, k -> new ArrayList<>()).add(r);
+        List<String> seasons = java.util.Arrays.asList(Filters.SEASONS);
+        List<Dex.Row> out = new ArrayList<>();
+        for (List<Dex.Row> g : by.values()) {
+            g.sort(java.util.Comparator.comparing((Dex.Row r) -> r.place).thenComparing(Dex.Row::methodLabel)
+                    .thenComparingInt(r -> seasons.indexOf(r.season)));
+            out.addAll(g);
+        }
+        return out;
+    }
+
+    void showLine(int i) { list.setSelection(i); }
 
     /** Scrolls to an area's heading (from the area list, or a row of a Pokémon's entry). */
     void jumpTo(String area) {
