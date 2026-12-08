@@ -311,6 +311,16 @@ final class AtlasScreen {
         a.atlasPicked(String.join(" · ", m.places()), m.places());
     }
 
+    /** One of the guide's areas (from a Pokémon's locations): its region map, else its first map. False if it has none. */
+    boolean openArea(String area) {
+        AMap best = null;
+        for (AMap m : sorted) if (m.places().contains(area) && (best == null || best.world == null && m.world != null)) best = m;
+        if (best == null) return false;
+        remember();
+        openMap(best, null);
+        return true;
+    }
+
     /** An entrance or gate: its destination map, at the spot it leads to. */
     void jump(int[] to) {
         if (to == null || to.length == 0 || to[0] >= maps.size()) return;

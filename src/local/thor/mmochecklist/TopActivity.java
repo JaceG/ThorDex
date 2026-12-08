@@ -243,8 +243,21 @@ public class TopActivity extends Base {
         map.showMon(m);
     }
 
+    /** A Pokémon's location row: its map on the Atlas (Compare has no map of its own), else Area's tables. */
     @Override
-    void openArea(String area) { if (wild != null) wild.jumpTo(area); }
+    void openArea(String area) {
+        if (area == null) return;
+        if (wild == null && areaOpensMap()) {
+            if (atlas == null) build("Hunt");
+            if (atlas.openArea(area)) return;
+        }
+        if (!hasTab("wild")) return;
+        if (wild == null) build("Area");
+        wild.jumpTo(area);
+    }
+
+    @Override
+    boolean areaOpensMap() { return wild == null && hasTab("atlas") && !hasTab("map"); }
 
     @Override
     void openEntry(Dex.Mon m, String locKey) { (dexRight != null ? dexRight : dexLeft).openMon(m, locKey); }

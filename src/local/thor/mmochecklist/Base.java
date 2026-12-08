@@ -172,6 +172,9 @@ abstract class Base extends Activity {
     /** Show one area in a guide's Wild Encounters (from a row of a Pokémon's entry). */
     void openArea(String area) { }
 
+    /** Does openArea show the area's map (the top screen, outside Area) rather than its Wild Encounters tables? */
+    boolean areaOpensMap() { return false; }
+
     /** Something shared changed. own is true in the window where the change was made. */
     abstract void onShared(boolean checklist, boolean own);
 

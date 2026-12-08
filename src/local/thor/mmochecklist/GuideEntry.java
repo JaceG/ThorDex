@@ -254,6 +254,9 @@ final class GuideEntry {
                 for (int i = 0; i < times.length; i++) cells[3 + i] = r.at(times[i]);
                 LinearLayout line = screen.row(w, false, cells);
                 ((DexScreen.RowRule) line.getBackground()).tinted = Dex.inPlaces(screen.focusKey, r.locKey);
+                TextView place = (TextView) line.getChildAt(0); // a link, as PokeMMO's location rows are
+                place.setText(r.place + "\u00A0›");
+                place.setTextColor(MainActivity.ACCENT);
                 line.setOnClickListener(v -> a.openArea(r.area));
                 LinearLayout box = a.vbox();
                 box.addView(line);
@@ -265,7 +268,7 @@ final class GuideEntry {
                 }
                 col.addView(box);
             }
-            col.addView(dim(a.label("Tap a row for that area in Wild Encounters.", 13, false, 4)));
+            col.addView(dim(a.label(a.areaOpensMap() ? "Tap a row for that area's map." : "Tap a row for that area in Wild Encounters.", 13, false, 4)));
         }
     }
 
