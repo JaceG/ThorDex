@@ -97,9 +97,9 @@ final class OptionsScreen {
         }
     }
 
-    static final String SUPPORT = "support@getthordex.com";
+    static final String SUPPORT = "help@getthordex.com";
 
-    /** An email to support@getthordex.com, its subject and body filled in with the open guide and both versions, so a
+    /** An email to help@getthordex.com, its subject and body filled in with the open guide and both versions, so a
      *  report says which guide and pack it's about without the user looking them up. */
     void report() {
         Game g = Base.game;
