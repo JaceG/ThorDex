@@ -5,6 +5,8 @@
     <!-- the updater: reads dl.getthordex.com/latest.json and downloads its APK, then hands it to Android to install -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 12+: the updater may install ThorDex's own updates without a confirm screen -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Swap screens: which screen of an emulator holds the game. The person grants it in Android's Usage access
          settings, or ThorDex asks the emulator instead (GameScreen) -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />

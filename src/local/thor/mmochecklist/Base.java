@@ -41,6 +41,14 @@ abstract class Base extends Activity {
     static Filters filters = new Filters(); // replaced by the open game's own filters
     static MainActivity main; // the window that is alive right now, or null
     static TopActivity top;
+    static int shown; // windows that are visible; the updater installs a quiet update when this falls to 0
+
+    @Override protected void onStart() { super.onStart(); shown++; }
+
+    @Override protected void onStop() {
+        super.onStop();
+        if (--shown == 0 && main != null && main.updater != null) main.updater.whenAway();
+    }
 
     @Override
     protected void onCreate(Bundle state) {

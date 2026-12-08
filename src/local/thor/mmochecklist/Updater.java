@@ -33,6 +33,10 @@ import java.net.URL;
  * answer (tag_name, body, assets[] with name, browser_download_url and size), which older versions read. When the app opens (at most every 6 hours) it reads the latest
  * release; if that is newer than what's installed it offers it, downloads the release's APK and hands it to Android,
  * which asks the person to confirm. Android only installs it over this app if it's signed with the same key.
+ * On Android 12 and later, once the person has allowed installs from ThorDex, an update the app finds by itself is
+ * downloaded quietly and installed when both windows are out of sight, with no confirm screen (an app may update
+ * itself without one: PackageInstaller.SessionParams.setRequireUserAction). If that fails or Android asks anyway,
+ * the version is offered the usual way next time the app opens.
  */
 public final class Updater {
     static final String FEED = "https://dl.getthordex.com/latest.json";
@@ -44,6 +48,7 @@ public final class Updater {
     final Base a;
     boolean busy;
     Release waiting; // offered, waiting for the person to allow installs from this app
+    File ready; // downloaded quietly, installed once the app is out of sight
     static boolean listening;
 
     Updater(Base a) { this.a = a; }
@@ -132,6 +137,12 @@ public final class Updater {
         if (a.isFinishing()) return;
         if (error != null) { if (byHand) a.toast("Couldn't check for updates: " + error); then.run(); return; }
         if (r == null || r.code <= installed()) { if (byHand) a.toast("You have the latest version (" + installedName(a) + ")"); then.run(); return; }
+        // one quiet try per version; if anything goes wrong it's offered the usual way next time
+        if (!byHand && Build.VERSION.SDK_INT >= 31 && a.getPackageManager().canRequestPackageInstalls() && !r.tag.equals(a.prefs.getString("quietTried", null))) {
+            fetchQuietly(r);
+            then.run();
+            return;
+        }
         String notes = r.notes.length() > 700 ? r.notes.substring(0, 700) + "…" : r.notes;
         new AlertDialog.Builder(a)
                 .setTitle("Version " + r.tag.replaceFirst("^[vV]", "") + " is available")
@@ -185,6 +196,39 @@ public final class Updater {
         }).start();
     }
 
+    void fetchQuietly(Release r) {
+        busy = true;
+        a.prefs.edit().putString("quietTried", r.tag).apply();
+        File apk = new File(a.getCacheDir(), "update.apk");
+        new Thread(() -> {
+            boolean ok;
+            try {
+                download(r, apk, done -> { });
+                PackageInfo p = a.getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
+                ok = p != null && a.getPackageName().equals(p.packageName);
+            } catch (Exception e) {
+                ok = false; // tried again at the next check
+            }
+            boolean got = ok;
+            a.runOnUiThread(() -> {
+                busy = false;
+                if (!got) { a.prefs.edit().putLong("updateChecked", 0).apply(); return; }
+                ready = apk;
+                if (Base.shown == 0) whenAway();
+            });
+        }).start();
+    }
+
+    /** Both windows are out of sight: installing now closes nothing the person is looking at. */
+    void whenAway() {
+        File apk = ready;
+        if (apk == null) return;
+        ready = null;
+        new Thread(() -> {
+            try { commit(apk); } catch (Exception e) { a.prefs.edit().putLong("updateChecked", 0).apply(); }
+        }).start();
+    }
+
     interface Progress { void at(double done); }
 
     static void download(Release r, File to, Progress progress) throws IOException {
@@ -207,7 +251,7 @@ public final class Updater {
         if (r.size > 0 && got != r.size) throw new IOException("download stopped early");
     }
 
-    /** Hands the APK to Android's installer, which shows its own confirm screen. */
+    /** Hands the APK to Android's installer, which shows its own confirm screen unless the app may update itself without one. */
     void commit(File apk) throws IOException {
         Context app = a.getApplicationContext();
         if (!listening) {
@@ -217,7 +261,8 @@ public final class Updater {
                     int status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
                     if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                         Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT);
-                        if (confirm != null) a.startActivity(confirm);
+                        if (Base.shown == 0) a.prefs.edit().putLong("updateChecked", 0).apply(); // nobody to ask now: offered next time the app opens
+                        else if (confirm != null) a.startActivity(confirm);
                     } else if (status != PackageInstaller.STATUS_SUCCESS && status != PackageInstaller.STATUS_FAILURE_ABORTED) {
                         a.toast("Update failed: " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
                     }
@@ -230,6 +275,7 @@ public final class Updater {
         PackageInstaller installer = app.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(app.getPackageName());
+        if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED); // Android still asks when it must: STATUS_PENDING_USER_ACTION
         int id = installer.createSession(params);
         try (PackageInstaller.Session s = installer.openSession(id)) {
             try (InputStream in = new FileInputStream(apk); OutputStream out = s.openWrite("app.apk", 0, apk.length())) {
