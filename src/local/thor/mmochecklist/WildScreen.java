@@ -26,7 +26,7 @@ import java.util.Objects;
  * each Pokémon's level, chance in the morning, by day and at night, and EV yield. Static encounters show their note
  * instead of a chance. The shared filters and search apply.
  */
-final class WildScreen {
+public final class WildScreen {
     static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
     static final int AREA = 0, GROUP = 1, ROW = 2;
     static final int LV_DP = 52, CHANCE_DP = 58; // narrow enough that names fit in half the top screen (Area layout)
@@ -140,14 +140,21 @@ final class WildScreen {
         ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
     }
 
-    /** PokeMMO's rows go Pokémon by Pokémon: gathered place by place (in the order places first appear), and each
-     *  place's by part, method and season. */
+    /** PokeMMO's rows go Pokémon by Pokémon: gathered place by place, region by region (in game order) and A to Z
+     *  in each (Route 2 before Route 10), and each place's by part, method and season. */
     static List<Dex.Row> byPlace(List<Dex.Row> rows) {
         java.util.Map<String, List<Dex.Row>> by = new java.util.LinkedHashMap<>();
-        for (Dex.Row r : rows) by.computeIfAbsent(r.region + "|" + r.area, k -> new ArrayList<>()).add(r);
+        List<String> regions = new ArrayList<>();
+        for (Dex.Row r : rows) {
+            if (!regions.contains(r.region)) regions.add(r.region); // the rows come region by region
+            by.computeIfAbsent(r.region + "|" + r.area, k -> new ArrayList<>()).add(r);
+        }
+        List<List<Dex.Row>> places = new ArrayList<>(by.values());
+        places.sort(java.util.Comparator.comparingInt((List<Dex.Row> g) -> regions.indexOf(g.get(0).region))
+                .thenComparing(g -> natural(g.get(0).area)));
         List<String> seasons = java.util.Arrays.asList(Filters.SEASONS);
         List<Dex.Row> out = new ArrayList<>();
-        for (List<Dex.Row> g : by.values()) {
+        for (List<Dex.Row> g : places) {
             g.sort(java.util.Comparator.comparing((Dex.Row r) -> r.place).thenComparing(Dex.Row::methodLabel)
                     .thenComparingInt(r -> seasons.indexOf(r.season)));
             out.addAll(g);
@@ -155,7 +162,18 @@ final class WildScreen {
         return out;
     }
 
-    void showLine(int i) { list.setSelection(i); }
+    /** A name that sorts numbers by value: "route 0002" before "route 0010". */
+    public static String natural(String name) {
+        StringBuilder b = new StringBuilder(), digits = new StringBuilder();
+        for (char c : (name.toLowerCase(java.util.Locale.US) + " ").toCharArray()) {
+            if (Character.isDigit(c)) { digits.append(c); continue; }
+            if (digits.length() > 0) { for (int i = digits.length(); i < 6; i++) b.append('0'); b.append(digits); digits.setLength(0); }
+            b.append(c);
+        }
+        return b.toString();
+    }
+
+        void showLine(int i) { list.setSelection(i); }
 
     /** For Back: how far down the list was. */
     Object[] save() { return new Object[]{list.getFirstVisiblePosition()}; }

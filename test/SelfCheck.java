@@ -7,6 +7,7 @@ import local.thor.mmochecklist.Packs;
 import local.thor.mmochecklist.Stats;
 import local.thor.mmochecklist.Updater;
 import local.thor.mmochecklist.WhatsNew;
+import local.thor.mmochecklist.WildScreen;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -36,6 +37,10 @@ public class SelfCheck {
         check(MainActivity.firstOpen(rows, done) == 3, "jumps to ROUTE 1 heading");
         done.add(3);
         check(MainActivity.firstOpen(rows, done) == 4, "all done -> last row");
+
+        // PokeMMO's Wild Encounters lists a region's places A to Z, numbers by value
+        check(WildScreen.natural("Route 2").compareTo(WildScreen.natural("Route 10")) < 0, "Route 2 before Route 10");
+        check(WildScreen.natural("Mt. Moon").compareTo(WildScreen.natural("Route 1")) < 0, "names A to Z");
 
         // a Pokémon found several ways shows its best chance: the highest percentage, else a word, else the first
         check("40%".equals(MonGroups.best(Arrays.asList("5%", "40%", "33.33%", "--"))), "best chance is the highest");
