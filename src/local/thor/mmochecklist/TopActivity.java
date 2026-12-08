@@ -136,7 +136,11 @@ public class TopActivity extends Base {
             panes.addView(rightView, new LinearLayout.LayoutParams(0, MATCH, 1));
         }
         root.addView(panes, new LinearLayout.LayoutParams(MATCH, 0, 1));
-        root.addView(strip());
+        android.widget.HorizontalScrollView strip = new android.widget.HorizontalScrollView(this); // scrolls if it ever overflows
+        strip.setFillViewport(true);
+        strip.setBackgroundColor(MainActivity.BAR);
+        strip.addView(strip());
+        root.addView(strip);
         setContentView(root);
         markActive();
     }

@@ -78,7 +78,6 @@ public class MainActivity extends Base {
     InfoScreen infoScreen;
     AtlasScreen atlasScreen;
     int tab;
-    boolean railCrowded; // more items than fit at their usual height: they share the rail's height instead
     boolean resumed;
     Updater updater;
 
@@ -97,8 +96,13 @@ public class MainActivity extends Base {
 
         LinearLayout shell = hbox();
         rail = vbox();
-        rail.setBackgroundColor(BAR);
-        shell.addView(rail, new LinearLayout.LayoutParams(dp(73), ViewGroup.LayoutParams.MATCH_PARENT));
+        ScrollView railScroll = new ScrollView(this); // more items than fit scroll, rather than squeezing
+        railScroll.setBackgroundColor(BAR);
+        railScroll.setFillViewport(true); // a short rail keeps Options, Screens and Minimize at the bottom
+        railScroll.setVerticalScrollbarPosition(View.SCROLLBAR_POSITION_LEFT); // along the screen's edge
+        railScroll.setScrollbarFadingEnabled(false); // always there while the rail runs past the screen
+        railScroll.addView(rail);
+        shell.addView(railScroll, new LinearLayout.LayoutParams(dp(73), ViewGroup.LayoutParams.MATCH_PARENT));
         content = new FrameLayout(this);
         shell.addView(content, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
         setContentView(shell);
@@ -228,10 +232,8 @@ public class MainActivity extends Base {
 
     void drawRail() {
         rail.removeAllViews();
-        int on = filters.activeCount(), items = 3; // Options, Screens, Minimize
-        if (!trail.isEmpty()) { railItem("‹ Back", false, v -> backTrail()); items++; } // where the last link came from
-        for (String key : game.tabs) if (hasTab(key)) items++;
-        railCrowded = items > 7; // seven fit on the Thor's screens at the usual height
+        int on = filters.activeCount();
+        if (!trail.isEmpty()) railItem("‹ Back", false, v -> backTrail()); // where the last link came from
         for (String key : game.tabs) {
             if (!hasTab(key)) continue;
             int t = java.util.Arrays.asList(TAB_KEYS).indexOf(key);
@@ -240,7 +242,7 @@ public class MainActivity extends Base {
                     : on == 0 ? "Filters" : "Filters (" + on + ")";
             if (t >= 0) railItem(label, tab == t, v -> { clearTrail(); selectTab(t); });
         }
-        if (!railCrowded) rail.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
+        rail.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1)); // nothing, once the rail scrolls
         railItem("Options", tab == TAB_OPTIONS, v -> { clearTrail(); selectTab(TAB_OPTIONS); });
         railItem("Screens", false, v -> showScreensSheet());
         railItem("Minimize", false, v -> moveTaskToBack(true)); // behind whatever was open on this screen; ticks are already saved
@@ -257,8 +259,7 @@ public class MainActivity extends Base {
             t.setBackground(bg);
         }
         t.setOnClickListener(action);
-        rail.addView(t, railCrowded ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1)
-                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(59)));
+        rail.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(59)));
     }
 
     void showInChecklistTab(View v) {
