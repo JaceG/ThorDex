@@ -26,6 +26,7 @@ final class MapScreen {
     final TextView spotChip;
     Dex.MapInfo current;
     Dex.Shape selected;
+    String part; // one part of the selected place ("Mt. Moon (B1F)") whose Pokémon are listed, or null for all
     List<Dex.Shape> shapes = new ArrayList<>();
     Dex.Mon spot; // the Pokémon whose places are lit up after "Show on map", or null
 
@@ -172,6 +173,7 @@ final class MapScreen {
             return;
         }
         selected = s;
+        part = null;
         map.setSelected(s);
         fillPanel();
     }
@@ -187,7 +189,11 @@ final class MapScreen {
             else if (a.filters.narrowing()) panel.addView(dim(a.label("Lit places have a Pokémon that matches your filters.", 13, false, 8)));
             return;
         }
-        List<Dex.Row> rows = dex.rowsAt(selected.locKey, a.filters);
+        List<Dex.Row> all = dex.rowsAt(selected.locKey, a.filters), rows = new ArrayList<>();
+        java.util.Set<String> parts = new java.util.LinkedHashSet<>();
+        for (Dex.Row r : all) parts.add(r.place);
+        if (!parts.contains(part)) part = null;
+        for (Dex.Row r : all) if (part == null || part.equals(r.place)) rows.add(r);
         TextView title = a.label(selected.name.toUpperCase(Locale.US), 15, true, 0);
         title.setTextColor(MainActivity.ACCENT);
         panel.addView(title);
@@ -199,6 +205,7 @@ final class MapScreen {
             panel.addView(dim(a.label(why, 13, false, 8)));
             return;
         }
+        if (parts.size() > 1) panel.addView(parts(parts));
         panel.addView(dim(a.label("Morning · Day · Night", 13, false, 6)));
         ListView list = new ListView(a);
         list.setDivider(new android.graphics.drawable.ColorDrawable(0x00000000)); // a gap between the tiles
@@ -209,6 +216,27 @@ final class MapScreen {
         // tapping a Pokémon opens its entry at this place
         list.setOnItemClickListener((p, v, pos, id) -> a.openEntry(groups.mon(pos), selected.locKey));
         panel.addView(list, new LinearLayout.LayoutParams(MATCH, 0, 1));
+    }
+
+    /** The place's parts (a cave's floors), as the Atlas lists a cave's other maps: a chip each lists only its Pokémon. */
+    View parts(java.util.Set<String> parts) {
+        LinearLayout row = a.hbox();
+        String prefix = selected.name + " (";
+        List<String> labels = new ArrayList<>();
+        labels.add(null);
+        labels.addAll(parts);
+        for (String p : labels) {
+            String text = p == null ? "All parts" : p.startsWith(prefix) && p.endsWith(")") ? p.substring(prefix.length(), p.length() - 1) : p;
+            TextView chip = a.chip(text, java.util.Objects.equals(p, part) ? Filters.ONLY : Filters.OFF);
+            chip.setOnClickListener(v -> { part = p; fillPanel(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(WRAP, WRAP);
+            lp.rightMargin = a.dp(5);
+            row.addView(chip, lp);
+        }
+        android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(a);
+        scroll.setPadding(0, a.dp(6), 0, 0);
+        scroll.addView(row);
+        return scroll;
     }
 
     /** "6 Pokémon", counting each Pokémon once however many ways it can be found. */
