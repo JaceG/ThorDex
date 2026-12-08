@@ -27,7 +27,7 @@ HACKS = {
     "animeversion": {"slug": "anime-version", "name": "Anime Version", "sha1": "a3a04fa4508fb53e8fbd51bb1f0df394d0572152",
                      "credit": "Pokédex, encounters, items, maps and sprites read from the Anime Version ROM (by HeavenAngle, "
                                "on Recharged Yellow by Jaizu), using the pret FireRed decompilation for its formats.",
-                     "date": "2026-12-03", "rev": 0, "connected_first": True,  # the ROM file's date: it shows no version
+                     "date": "2026-12-03", "rev": 1, "connected_first": True,  # the ROM file's date: it shows no version
                      # 48 bytes: an 18-byte name, no itemId; price 18, holdEffect 20, description 24, pocket 30
                      "item": (48, 18, 18, 24, 30),
                      # its evolution method 16 (Clamperl's): the Linking Cord used while it holds DeepSeaTooth / Scale
@@ -51,7 +51,7 @@ HACKS = {
     "rechargedyellow": {"slug": "recharged-yellow", "name": "Recharged Yellow", "sha1": "ed60654d7525ba005bfc8f799bf0ecba2ef08a2e",
                         "credit": "Pokédex, encounters, items, maps and sprites read from the Recharged Yellow ROM (by Jaizu), "
                                   "using the pret FireRed decompilation for its formats.",
-                        "date": "2026-06-12", "rev": 0, "connected_first": True},  # the ROM file's date: it shows no version
+                        "date": "2026-06-12", "rev": 1, "connected_first": True},  # the ROM file's date: it shows no version
 }
 for k in ("item", "evos", "dex", "pockets", "trainers"):
     HACKS["rechargedyellow"][k] = HACKS["animeversion"][k]

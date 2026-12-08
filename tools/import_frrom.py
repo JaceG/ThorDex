@@ -31,7 +31,7 @@ gives no item places. Moves take Gen 3's type-based physical/special kinds unles
 byte in each move holding 0 / 1 / 2, as Ash Gray's and Rocket Edition's do). Moves and abilities are counted from
 their name tables (Rocket Edition, on MrDollsteak's base, has 511 moves, 155 abilities and a Fairy type at 23).
 """
-import base64, functools, json, os, re, struct, subprocess, sys, tempfile, zlib
+import base64, collections, functools, json, os, re, struct, subprocess, sys, tempfile, zlib
 
 import import_romdocs
 
@@ -1135,6 +1135,12 @@ def world(r, place, name_of, ikey, atlas=True, connected_first=False, ferry=Fals
     if r.game != "fr":  # Emerald's and Ruby's metatile counts and layers (a hack may grow them)
         import import_romatlas
         r.NMETA, r.NTILE, r.NPAL, r.MTSIZE, r.IDMASK = import_romatlas.tileset_format(r, maps)
+    else:  # FireRed's metatiles have 2 layers, but a hack may give them 3 (Anime Version, Recharged Yellow): a
+        # primary's 640 metatiles are followed by their attributes, so the gap says which (all of them, scrambled)
+        gaps = collections.Counter(r.ptr(p + 20) - r.ptr(p + 12) for p in {m["ts"][0] for m in maps.values()}
+                                   if p is not None and r.ptr(p + 12) is not None and r.ptr(p + 20) is not None)
+        if gaps and gaps.most_common(1)[0][0] == 640 * 24:
+            r.MTSIZE = 24
     start, reach = reachable(r, maps, ferry)
     labels = pret_labels(maps, place)
     print(f"  {len(maps)} maps, {len(reach)} reachable from {start}")
