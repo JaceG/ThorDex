@@ -14,4 +14,14 @@ The ThorDex repo on GitHub is public. Jace doesn't want it to give away his plan
   tracking them, so they get buried under newer commits.
 - **When unsure** whether a new file counts, ask Jace before committing it.
 
+## Back up the local-only files
+
+Git treats ignored files as disposable: switching to a branch that tracks one overwrites it, and switching back
+deletes it. `tools/backup_local.sh` (local, not committed) copies every untracked file from each worktree to
+Jace's iCloud Drive, keeping old versions. Git hooks run it before every commit, merge commit and rebase.
+
+- **Run `tools/backup_local.sh` yourself** before `git checkout`, `git switch`, `git pull`, or a merge that may
+  fast-forward. No hook runs before those.
+- If it fails, stop and tell Jace before going on.
+
 This file holds rules only, never plans, so it can be committed.
