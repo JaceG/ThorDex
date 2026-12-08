@@ -6,7 +6,7 @@ Game Boy, Game Boy Color and GBA games only need one of the Thor's screens. Thor
 to the game: the Pokédex, what you can catch where, where every item is, and a map of every area with its doors, items
 and trainers. It has guides for 56 fan games and ROM hacks you download as you need them, and PokeMMO built in.
 
-**[⬇ Download the latest APK](https://github.com/JaceG/ThorDex/releases/latest/download/ThorDex.apk)** ·
+**[⬇ Download the latest APK](https://dl.getthordex.com/ThorDex.apk)** ·
 **[🌐 getthordex.com](https://getthordex.com)**
 
 ![The Atlas: Azalea Town's map with its doors and items, and the Pokémon in its trees](docs/screenshots-dex/atlas-map.jpg)
@@ -69,7 +69,7 @@ The built-in PokeMMO guide adds a story checklist (2,867 steps across five regio
 seasons, and region maps with every route. The downloadable guides have catch odds too, worked out the way each game's
 own code does.
 
-[![Watch the PokeMMO tour](docs/tour-preview.gif)](https://github.com/JaceG/ThorPokeMMODex/releases/download/v1.2.0/ThorPokeMMODex-tour.mp4)
+[![Watch the PokeMMO tour](docs/tour-preview.gif)](https://dl.getthordex.com/media/ThorPokeMMODex-tour.mp4)
 
 | | |
 |---|---|
@@ -92,8 +92,7 @@ They do different jobs, and they work well together.
 
 ## Install
 
-1. On your Thor, open the [latest release](https://github.com/JaceG/ThorDex/releases/latest) and download
-   `ThorDex.apk`.
+1. On your Thor, download [`ThorDex.apk`](https://dl.getthordex.com/ThorDex.apk).
 2. Open it. Android asks once whether your browser may install apps; allow it, then tap **Install**.
 3. Open ThorDex and tick the guides you want. You can add more, or remove ones you're done with, from Options.
 
@@ -154,8 +153,9 @@ Android Studio's bundled Java, runs a self-check, and signs the APK. Signing nee
 with its password in `signing/password`. An APK signed with a different key can't update copies installed from these
 releases.
 
-- `tools/release.sh 1.1.0 "notes"` publishes a new version (notes one change per line; they become What's new).
-- `tools/publish_packs.sh` rebuilds every guide and publishes them with `packs.json`. The importers in `tools/` read
+- `tools/release.sh 1.1.0 "notes"` publishes a new version (notes one change per line; they become What's new) to
+  dl.getthordex.com, where the app looks for updates.
+- `tools/publish_packs.sh` rebuilds every guide and publishes them with `packs.json` to dl.getthordex.com/packs. The importers in `tools/` read
   [ROMDocs](https://github.com/veturian/pokemon), each game's source code, or a game's own files; none of those sources
   are in this repository.
 - `tools/site_guides.py` refreshes the guide table on the website (`site/`).

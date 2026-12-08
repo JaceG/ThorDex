@@ -1,14 +1,17 @@
 #!/bin/zsh
 # Rebuilds every guide pack and publishes them: tools/publish_packs.sh [--no-build] [--dry-run]
-# Packs and packs.json live in the "packs" release of JaceG/ThorDex (a pre-release, so it never counts as the app's
-# latest release); the app reads https://github.com/JaceG/ThorDex/releases/download/packs/packs.json (Packs.FEED).
+# Packs and packs.json live at https://dl.getthordex.com/packs/ (S3 bucket getthordex-dl behind CloudFront), which
+# 1.2.1 and later read (Packs.FEED). 1.2.0 and older read packs.json from the "packs" pre-release of JaceG/ThorDex:
+# unless GITHUB=0, that release gets a copy whose urls point at dl.getthordex.com, and nothing else (needs the AWS CLI
+# signed in, and gh for GitHub).
 # --no-build zips what's already in data-src/packs; --dry-run builds and zips but uploads nothing.
 # Needs the sources the importers read: data-src/romdocs, polishedcrystal, yellowlegacy, crystallegacy,
 # pokelavender, pokefirered, pokeyellow, pokeemerald, pokeemerald-expansion (its compresSmol tool), pokecrystal (built), and the ROMs in
 # data-src/roms and data-src/roms/romdocs (none of them are in git).
 set -euo pipefail
 cd "${0:A:h}/.."
-REPO=JaceG/ThorDex
+REPO=JaceG/ThorDex GITHUB=${GITHUB:-1}
+BUCKET=getthordex-dl DIST=E1G28L1RA3JAKS DL=https://dl.getthordex.com
 OUT=data-src/packs-release
 BUILD=1 DRY=0
 for a in "$@"; do case $a in --no-build) BUILD=0;; --dry-run) DRY=1;; *) echo "unknown option $a"; exit 1;; esac; done
@@ -35,13 +38,19 @@ count=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1]))['
 echo "$count packs in $OUT/packs.json"
 (( DRY )) && { echo "dry run: nothing uploaded"; exit 0; }
 
-gh release view packs --repo $REPO >/dev/null 2>&1 || \
-  gh release create packs --repo $REPO --prerelease --title "Guide packs" \
-    --notes "The guides ThorDex downloads (packs.json and one zip per guide). Install guides from the app: Options → Add a guide."
-gh release upload packs $OUT/*.zip $OUT/packs.json --repo $REPO --clobber
-# remove zips the new packs.json no longer lists (older versions of updated guides)
-keep=(${(f)"$(cd $OUT && ls)"})
+# zips first and packs.json last, so the list never names a zip that isn't there yet; old zips go after
+aws s3 sync $OUT s3://$BUCKET/packs --exclude packs.json --only-show-errors
+aws s3 cp $OUT/packs.json s3://$BUCKET/packs/packs.json --content-type application/json --cache-control no-cache --only-show-errors
+aws cloudfront create-invalidation --distribution-id $DIST --paths /packs/packs.json --query Invalidation.Id --output text >/dev/null
+aws s3 sync $OUT s3://$BUCKET/packs --exclude packs.json --delete --only-show-errors  # removes zips packs.json no longer lists
+echo "published $count packs to $DL/packs/packs.json"
+(( GITHUB )) || exit 0
+mkdir -p $OUT-github
+
+python3 -I -c 'import json,sys; j=json.load(open(sys.argv[1])); [p.update(url=sys.argv[2]+"/packs/"+p["url"]) for p in j["packs"]]; json.dump(j,open(sys.argv[3],"w"),indent=1)' \
+  $OUT/packs.json $DL $OUT-github/packs.json
+gh release upload packs $OUT-github/packs.json --repo $REPO --clobber
 for old in ${(f)"$(gh release view packs --repo $REPO --json assets --jq '.assets[].name')"}; do
-  (( ${keep[(Ie)$old]} )) || gh release delete-asset packs "$old" --repo $REPO --yes
+  [[ $old == packs.json ]] || gh release delete-asset packs "$old" --repo $REPO --yes
 done
-echo "published $count packs to https://github.com/$REPO/releases/tag/packs"
+echo "and its copy for older versions to https://github.com/$REPO/releases/tag/packs"
