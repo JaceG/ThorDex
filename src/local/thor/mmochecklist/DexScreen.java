@@ -117,6 +117,11 @@ final class DexScreen {
     }
 
     /** True if Back closed an open entry. */
+    /** For Back: the entry that was open and the place it was opened for, or the list. */
+    Object[] save() { return new Object[]{openMon, focusKey}; }
+
+    void restore(Object[] s) { if (s[0] != null) openMon((Dex.Mon) s[0], (String) s[1]); else back(); }
+
     boolean back() {
         if (open < 0 || entryOnly) return false;
         open = -1;

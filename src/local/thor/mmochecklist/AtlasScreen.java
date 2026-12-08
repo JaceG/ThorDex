@@ -278,6 +278,15 @@ final class AtlasScreen {
         if (m == null) { selected = null; showRegion(); } else openMap(m, null);
     }
 
+    /** For Back (between windows' screens; the Atlas's own Back is nav): the map open (by id), or the region. */
+    Object[] save() { return new Object[]{selected == null ? -1 : selected.id, region}; }
+
+    void restore(Object[] s) {
+        region = (String) s[1];
+        int id = (int) s[0];
+        if (id < 0 || id >= maps.size()) { selected = null; showRegion(); } else openMap(maps.get(id), null);
+    }
+
     /** The whole region, nothing selected. */
     void showRegion() {
         List<AtlasView.Placed> ps = new ArrayList<>();

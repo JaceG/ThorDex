@@ -33,6 +33,7 @@ public class TopActivity extends Base {
     ChecklistScreen checklist; // Story
     DexScreen dexLeft, dexRight;
     View leftView, rightView;
+    Button backBtn;            // in the strip
     Object leftScreen, rightScreen;
     int filling;               // 0: both panes show, 1: the left one fills the screen, 2: the right one does
     boolean rightActive = true, buttonsUsed; // which pane the Thor's buttons drive, once they have been used
@@ -146,6 +147,10 @@ public class TopActivity extends Base {
         s.setGravity(Gravity.CENTER_VERTICAL);
         s.setPadding(dp(8), dp(6), dp(8), dp(6));
         s.setBackgroundColor(MainActivity.BAR);
+        backBtn = button("‹ Back"); // where the last link came from, until a layout is picked here
+        backBtn.setEnabled(!trail.isEmpty());
+        backBtn.setOnClickListener(v -> backTrail());
+        s.addView(backBtn);
         TextView title = label("Layout", 13, false, 0);
         title.setAlpha(0.6f);
         title.setPadding(0, 0, dp(8), 0);
@@ -153,7 +158,7 @@ public class TopActivity extends Base {
         for (String[] l : layouts()) {
             Button b = button(l[0]);
             toggle(b, l[0].equals(layout));
-            b.setOnClickListener(v -> build(l[0]));
+            b.setOnClickListener(v -> { clearTrail(); build(l[0]); });
             s.addView(b);
         }
         s.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
@@ -232,6 +237,7 @@ public class TopActivity extends Base {
     @Override
     void openOnMap(Dex.Place place) {
         if (place == null || !hasTab("map")) return;
+        leaving();
         if (map == null) build("Hunt"); // the layout with a map
         map.showPlace(place);
     }
@@ -239,6 +245,7 @@ public class TopActivity extends Base {
     @Override
     void showMonOnMap(Dex.Mon m) {
         if (!hasTab("map")) return; // an Atlas has no places to light up
+        leaving();
         if (map == null) build("Hunt");
         map.showMon(m);
     }
@@ -247,6 +254,7 @@ public class TopActivity extends Base {
     @Override
     void openArea(String area) {
         if (area == null) return;
+        leaving();
         if (wild == null && areaOpensMap()) {
             if (atlas == null) build("Hunt");
             if (atlas.openArea(area)) return;
@@ -260,7 +268,27 @@ public class TopActivity extends Base {
     boolean areaOpensMap() { return wild == null && hasTab("atlas") && !hasTab("map"); }
 
     @Override
-    void openEntry(Dex.Mon m, String locKey) { (dexRight != null ? dexRight : dexLeft).openMon(m, locKey); }
+    void openEntry(Dex.Mon m, String locKey) {
+        leaving();
+        (dexRight != null ? dexRight : dexLeft).openMon(m, locKey);
+    }
+
+    @Override
+    Runnable snapshot() {
+        String l = layout;
+        Object[] ms = map == null ? null : map.save(), as = atlas == null ? null : atlas.save(), ws = wild == null ? null : wild.save(),
+                ls = dexLeft == null ? null : dexLeft.save(), rs = dexRight == null ? null : dexRight.save();
+        return () -> {
+            if (!layout.equals(l)) build(l);
+            if (map != null && ms != null) map.restore(ms); // before the right pane: picking a place resets it
+            if (atlas != null && as != null) atlas.restore(as);
+            if (wild != null && ws != null) wild.restore(ws);
+            if (dexLeft != null && ls != null) dexLeft.restore(ls);
+            if (dexRight != null && rs != null) dexRight.restore(rs);
+        };
+    }
+
+    @Override void trailChanged() { if (backBtn != null) backBtn.setEnabled(!trail.isEmpty()); }
 
     @Override
     void onShared(boolean checklistChanged, boolean own) {
@@ -296,6 +324,7 @@ public class TopActivity extends Base {
 
     @Override
     public void onBackPressed() {
+        if (backTrail()) return;
         Object active = active();
         if (active instanceof DexScreen && ((DexScreen) active).back()) return;
         close();

@@ -115,6 +115,19 @@ final class MapScreen {
         fillPanel();
     }
 
+    /** For Back: the map, the place picked on it (by id: a rebuilt screen has its own shapes), its part, the lit Pokémon. */
+    Object[] save() { return new Object[]{current.id, selected == null ? null : selected.id, part, spot}; }
+
+    void restore(Object[] s) {
+        if (!current.id.equals(s[0])) show(byId((String) s[0]));
+        selected = null;
+        for (Dex.Shape x : shapes) if (x.id != null && x.id.equals(s[1])) selected = x;
+        part = (String) s[2];
+        spot = (Dex.Mon) s[3];
+        refresh();
+        if (selected != null) map.centreOn(selected);
+    }
+
     /** The places where the spotted Pokémon is found, after the filters. */
     java.util.Set<String> spotPlaces() {
         java.util.Set<String> keys = new java.util.HashSet<>();

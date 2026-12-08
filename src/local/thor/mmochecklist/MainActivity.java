@@ -180,14 +180,33 @@ public class MainActivity extends Base {
     // ---------- links between the tabs ----------
 
     @Override
+    Runnable snapshot() {
+        int t = tab;
+        Object[] s = t == TAB_DEX && dexScreen != null ? dexScreen.save() : t == TAB_MAP && mapScreen != null ? mapScreen.save()
+                : t == TAB_WILD && wildScreen != null ? wildScreen.save() : t == TAB_ATLAS && atlasScreen != null ? atlasScreen.save() : null;
+        return () -> {
+            selectTab(t);
+            if (s == null) return;
+            if (t == TAB_DEX) dexScreen.restore(s);
+            else if (t == TAB_MAP) mapScreen.restore(s);
+            else if (t == TAB_WILD) wildScreen.restore(s);
+            else atlasScreen.restore(s);
+        };
+    }
+
+    @Override void trailChanged() { drawRail(); }
+
+    @Override
     void openOnMap(Dex.Place place) {
         if (place == null) return;
+        leaving();
         selectTab(TAB_MAP);
         mapScreen.showPlace(place);
     }
 
     @Override
     void showMonOnMap(Dex.Mon m) {
+        leaving();
         selectTab(TAB_MAP);
         mapScreen.showMon(m);
     }
@@ -195,12 +214,14 @@ public class MainActivity extends Base {
     @Override
     void openArea(String area) {
         if (!hasTab("wild") || area == null) return;
+        leaving();
         selectTab(TAB_WILD);
         wildScreen.jumpTo(area);
     }
 
     @Override
     void openEntry(Dex.Mon m, String locKey) {
+        leaving();
         selectTab(TAB_DEX);
         dexScreen.openMon(m, locKey);
     }
@@ -208,6 +229,7 @@ public class MainActivity extends Base {
     void drawRail() {
         rail.removeAllViews();
         int on = filters.activeCount(), items = 3; // Options, Screens, Minimize
+        if (!trail.isEmpty()) { railItem("‹ Back", false, v -> backTrail()); items++; } // where the last link came from
         for (String key : game.tabs) if (hasTab(key)) items++;
         railCrowded = items > 7; // seven fit on the Thor's screens at the usual height
         for (String key : game.tabs) {
@@ -216,10 +238,10 @@ public class MainActivity extends Base {
             String label = key.equals("checklist") ? "Checklist" : key.equals("map") ? "Map" : key.equals("dex") ? "Pokédex"
                     : key.equals("wild") ? "Wild Encounters" : key.equals("items") ? "Items" : key.equals("info") ? "Info" : key.equals("atlas") ? "Atlas"
                     : on == 0 ? "Filters" : "Filters (" + on + ")";
-            if (t >= 0) railItem(label, tab == t, v -> selectTab(t));
+            if (t >= 0) railItem(label, tab == t, v -> { clearTrail(); selectTab(t); });
         }
         if (!railCrowded) rail.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
-        railItem("Options", tab == TAB_OPTIONS, v -> selectTab(TAB_OPTIONS));
+        railItem("Options", tab == TAB_OPTIONS, v -> { clearTrail(); selectTab(TAB_OPTIONS); });
         railItem("Screens", false, v -> showScreensSheet());
         railItem("Minimize", false, v -> moveTaskToBack(true)); // behind whatever was open on this screen; ticks are already saved
     }
@@ -248,6 +270,7 @@ public class MainActivity extends Base {
 
     @Override
     public void onBackPressed() {
+        if (backTrail()) return;
         if (tab == TAB_DEX && dexScreen.back()) return;
         super.onBackPressed();
     }

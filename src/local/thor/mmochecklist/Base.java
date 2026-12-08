@@ -160,6 +160,39 @@ abstract class Base extends Activity {
 
     // ---------- what each window does with a link, and with a change made in the other window ----------
 
+    // ---------- Back: where links have taken this window, until its menu (or layout strip) is used ----------
+
+    /** How to put back each screen a link took this window away from, newest first. */
+    final java.util.ArrayDeque<Runnable> trail = new java.util.ArrayDeque<>();
+
+    /** A link is about to change what this window shows: remember how to put it back. */
+    void leaving() {
+        trail.push(snapshot());
+        while (trail.size() > 40) trail.removeLast();
+        trailChanged();
+    }
+
+    /** Back: the screen the last link left, if there is one. */
+    boolean backTrail() {
+        Runnable r = trail.poll();
+        if (r == null) return false;
+        r.run();
+        trailChanged();
+        return true;
+    }
+
+    void clearTrail() {
+        if (trail.isEmpty()) return;
+        trail.clear();
+        trailChanged();
+    }
+
+    /** What this window shows now, as something that puts it back. */
+    abstract Runnable snapshot();
+
+    /** The trail grew or shrank: show or hide Back. */
+    void trailChanged() { }
+
     /** Jump the map to one place (from a location row or a checklist heading). */
     abstract void openOnMap(Dex.Place place);
 

@@ -157,6 +157,11 @@ final class WildScreen {
 
     void showLine(int i) { list.setSelection(i); }
 
+    /** For Back: how far down the list was. */
+    Object[] save() { return new Object[]{list.getFirstVisiblePosition()}; }
+
+    void restore(Object[] s) { showLine((int) s[0]); }
+
     /** Scrolls to an area's heading (from the area list, or a row of a Pokémon's entry). */
     void jumpTo(String area) {
         for (int i = 0; i < lines.size(); i++)
