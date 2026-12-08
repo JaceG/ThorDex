@@ -32,14 +32,14 @@ final class AddGuides {
     final List<Packs.Pack> offered = new ArrayList<>();
     final List<String> updateNow; // ids to tick and install as soon as the list loads (from the Guide updates offer)
 
-    /** For testing: --es packsFeed http://127.0.0.1:PORT/packs.json (an empty value goes back to GitHub). */
+    /** For testing: --es packsFeed http://127.0.0.1:PORT/packs.json (an empty value goes back to the real feed). */
     static void takeTestFeed(Intent i) {
         String feed = i == null ? null : i.getStringExtra("packsFeed");
         if (feed != null) {
             if (feed.isEmpty()) Base.prefs.edit().remove("packsFeed").apply();
             else if (feed.startsWith("http://127.0.0.1:") || feed.startsWith("http://localhost:")) Base.prefs.edit().putString("packsFeed", feed).putLong("packsChecked", 0).apply();
         }
-        // --es testInstall <id>: install (or reinstall) that guide from the local feed and open it; never from GitHub
+        // --es testInstall <id>: install (or reinstall) that guide from the local feed and open it; never from the real feed
         String id = i == null ? null : i.getStringExtra("testInstall");
         if (i != null) i.removeExtra("testInstall"); // once: reopening the guide recreates the window with this intent
         testInstall = id != null && !Packs.feed().equals(Packs.FEED) ? id : null;

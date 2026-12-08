@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="local.thor.dex">
 
-    <!-- the updater: reads the latest GitHub release and downloads its APK, then hands it to Android to install -->
+    <!-- the updater: reads dl.getthordex.com/latest.json and downloads its APK, then hands it to Android to install -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Swap screens: which screen of an emulator holds the game. The person grants it in Android's Usage access

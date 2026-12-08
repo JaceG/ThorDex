@@ -89,7 +89,7 @@ final class OptionsScreen {
         version.addView(check);
         body.addView(version);
         body.addView(row("What's new", "The changes in each version", null, false, () -> WhatsNew.showAll(a)));
-        body.addView(row("Report a problem", "Something wrong in the " + Base.game.name + " guide? Tell us on GitHub", null, false, this::report));
+        body.addView(row("Report a problem", "Something wrong in the " + Base.game.name + " guide? Email us", null, false, this::report));
         if (!Base.game.credit.isEmpty()) {
             TextView credit = a.label(Base.game.credit, 13, false, 8);
             credit.setAlpha(0.6f);
@@ -97,18 +97,24 @@ final class OptionsScreen {
         }
     }
 
-    /** A new GitHub issue in the browser, its title and body filled in with the open guide and both versions, so a
+    static final String SUPPORT = "support@getthordex.com";
+
+    /** An email to support@getthordex.com, its subject and body filled in with the open guide and both versions, so a
      *  report says which guide and pack it's about without the user looking them up. */
     void report() {
         Game g = Base.game;
         String body = "Guide: " + g.name + " (" + g.id + (g.builtIn() ? ", built in" : ", pack " + g.version) + ")\n"
                 + "App: ThorDex " + Updater.installedName(a) + "\n\nWhat's wrong (which tab, map, Pokémon or item):\n\n";
-        android.net.Uri uri = android.net.Uri.parse("https://github.com/JaceG/ThorDex/issues/new").buildUpon()
-                .appendQueryParameter("title", g.name + ": ").appendQueryParameter("body", body).build();
+        String subject = "ThorDex: " + g.name;
+        // mailto is an opaque uri (Uri.Builder drops its query), so the query is written out; some apps read the extras instead
+        android.net.Uri uri = android.net.Uri.parse("mailto:" + SUPPORT + "?subject=" + android.net.Uri.encode(subject) + "&body=" + android.net.Uri.encode(body));
         try {
-            a.startActivity(new Intent(Intent.ACTION_VIEW, uri));
+            a.startActivity(new Intent(Intent.ACTION_SENDTO, uri).putExtra(Intent.EXTRA_SUBJECT, subject).putExtra(Intent.EXTRA_TEXT, body));
         } catch (android.content.ActivityNotFoundException e) {
-            android.widget.Toast.makeText(a, "No browser to open github.com/JaceG/ThorDex/issues", android.widget.Toast.LENGTH_LONG).show();
+            // the Thor has no email app out of the box: hand over the details to paste into a webmail
+            ((android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE))
+                    .setPrimaryClip(android.content.ClipData.newPlainText(subject, subject + "\n\n" + body));
+            android.widget.Toast.makeText(a, "No email app. The guide and versions are copied: email them to " + SUPPORT, android.widget.Toast.LENGTH_LONG).show();
         }
     }
 

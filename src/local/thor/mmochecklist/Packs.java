@@ -23,13 +23,13 @@ import java.util.zip.ZipInputStream;
  */
 public final class Packs {
     // shortcut: the manifest's home is fixed here; move it by publishing a packs.json there that points elsewhere
-    static final String FEED = "https://github.com/JaceG/ThorDex/releases/download/packs/packs.json";
+    static final String FEED = "https://dl.getthordex.com/packs/packs.json";
 
     public static final class Pack { String id, name, platform, url, sha256; int version; long size; }
 
     private Packs() { }
 
-    /** The feed: GitHub, or a local test server set with --es packsFeed http://127.0.0.1:PORT/packs.json. */
+    /** The feed: dl.getthordex.com, or a local test server set with --es packsFeed http://127.0.0.1:PORT/packs.json. */
     static String feed() { return Base.prefs.getString("packsFeed", FEED); }
 
     static List<Pack> list(String feed) throws Exception {
@@ -80,7 +80,7 @@ public final class Packs {
     }
 
     static void download(Pack p, File to, Progress progress) throws Exception {
-        HttpURLConnection c = open(p.url); // GitHub redirects to its file host; https to https is followed
+        HttpURLConnection c = open(p.url); // a redirect from https to https is followed
         if (c.getResponseCode() != 200) throw new IOException("download answered " + c.getResponseCode());
         MessageDigest sha = MessageDigest.getInstance("SHA-256");
         long got = 0;

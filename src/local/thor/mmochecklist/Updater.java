@@ -29,13 +29,13 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * Keeps the app up to date from its GitHub releases. When the app opens (at most every 6 hours) it reads the latest
+ * Keeps the app up to date from dl.getthordex.com. latest.json there has the shape of GitHub's releases/latest
+ * answer (tag_name, body, assets[] with name, browser_download_url and size), which older versions read. When the app opens (at most every 6 hours) it reads the latest
  * release; if that is newer than what's installed it offers it, downloads the release's APK and hands it to Android,
  * which asks the person to confirm. Android only installs it over this app if it's signed with the same key.
  */
 public final class Updater {
-    static final String REPO = "JaceG/ThorDex";
-    static final String FEED = "https://api.github.com/repos/" + REPO + "/releases/latest";
+    static final String FEED = "https://dl.getthordex.com/latest.json";
     static final String INSTALLED = "local.thor.mmochecklist.UPDATE_RESULT";
     static final long EVERY = 6 * 60 * 60 * 1000L;
 
@@ -62,7 +62,7 @@ public final class Updater {
 
     /**
      * For testing on the device: launching the app with --es updateFeed http://127.0.0.1:PORT/latest.json reads
-     * releases from a local server instead of GitHub (an empty value goes back to GitHub). Only this device's own
+     * releases from a local server instead of GitHub (an empty value goes back to the real feed). Only this device's own
      * address is accepted; whatever it serves still has to be signed with this app's key to install.
      */
     void takeTestFeed(Intent i) {
@@ -112,10 +112,9 @@ public final class Updater {
         HttpURLConnection c = (HttpURLConnection) new URL(feed).openConnection();
         c.setConnectTimeout(10000);
         c.setReadTimeout(15000);
-        c.setRequestProperty("Accept", "application/vnd.github+json");
         c.setRequestProperty("User-Agent", "ThorDex-updater");
         if (c.getResponseCode() == 404) return null; // no release published yet
-        if (c.getResponseCode() != 200) throw new IOException("GitHub answered " + c.getResponseCode());
+        if (c.getResponseCode() != 200) throw new IOException("the update server answered " + c.getResponseCode());
         JSONObject j = new JSONObject(read(c.getInputStream()));
         Release r = new Release();
         r.tag = j.getString("tag_name");
@@ -189,7 +188,7 @@ public final class Updater {
     interface Progress { void at(double done); }
 
     static void download(Release r, File to, Progress progress) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(r.url).openConnection(); // GitHub redirects to its file host; https to https is followed
+        HttpURLConnection c = (HttpURLConnection) new URL(r.url).openConnection(); // a redirect from https to https is followed
         c.setConnectTimeout(10000);
         c.setReadTimeout(30000);
         c.setRequestProperty("User-Agent", "ThorDex-updater");
