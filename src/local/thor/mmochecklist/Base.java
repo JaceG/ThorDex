@@ -217,6 +217,9 @@ abstract class Base extends Activity {
      */
     boolean placePicked(Dex.Shape place) { return false; }
 
+    /** Does another pane list the Pokémon of the place the map or Atlas has picked (Hunt on the top screen)? */
+    boolean listsPlaceMons() { return false; }
+
     /** The Atlas tells this which map is open (null for a whole region) and the encounter places it shows, so another
      *  pane can list their Pokémon. */
     void atlasPicked(String title, java.util.List<String> places) { }

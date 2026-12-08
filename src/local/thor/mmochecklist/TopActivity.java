@@ -167,7 +167,7 @@ public class TopActivity extends Base {
         }
         s.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
         if (twoPanes) {
-            TextView tip = label("⤢ on a pane fills the screen", 13, false, 0);
+            TextView tip = label("⤢ fills the screen", 13, false, 0); // short: the strip also holds Back
             tip.setAlpha(0.6f);
             tip.setPadding(0, 0, dp(8), 0);
             s.addView(tip);
@@ -201,6 +201,9 @@ public class TopActivity extends Base {
         }
         showPlace(title, key);
     }
+
+    @Override
+    boolean listsPlaceMons() { return layout.equals("Hunt") && dexRight != null; }
 
     boolean showPlace(String name, String locKey) {
         if (!layout.equals("Hunt") || dexRight == null) return false;

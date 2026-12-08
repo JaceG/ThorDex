@@ -380,7 +380,8 @@ final class AtlasScreen {
         AMap m = selected;
         title(m.title(), "Wild Pokémon encounters");
         if (m.wild.isEmpty()) panel.addView(GuideEntry.dimmed(a.label("No regular wild encounters in this area.", 14, false, 6)));
-        wildTiles(m);
+        if (a.listsPlaceMons()) for (Object[] w : m.wild) encounterCard((String) w[0], (JSONArray) w[1]); // tiles beside, in room
+        else wildTiles(m);
         if (!m.items.isEmpty()) {
             heading("Items in this area");
             for (Object[] it : m.items) {
