@@ -21,7 +21,7 @@ import java.util.UUID;
  * tools/stats.py prints the totals. Turning it off deletes the id and anything not yet sent.
  */
 public final class Stats {
-    public static final String PING = "https://dl.getthordex.com/s/ping";
+    public static final String PING = "https://24rnqetbwuhudnyqf34yyzxedi0icnxa.lambda-url.us-east-1.on.aws/";
     static final long DAY = 24 * 60 * 60 * 1000L;
     static final String ABOUT = "ThorDex can send a short, anonymous report once a day: the app version, your device model and "
             + "Android version, which guides you opened, and what went wrong if the app crashed.\n\n"
