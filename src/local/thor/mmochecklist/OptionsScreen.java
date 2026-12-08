@@ -89,6 +89,8 @@ final class OptionsScreen {
         version.addView(check);
         body.addView(version);
         body.addView(row("What's new", "The changes in each version", null, false, () -> WhatsNew.showAll(a)));
+        body.addView(row("Share usage stats", "Anonymous: app version, device, guides opened and crashes, once a day", Stats.on() ? "On" : "Off", false,
+                () -> Stats.ask(a, this::refresh)));
         body.addView(row("Report a problem", "Something wrong in the " + Base.game.name + " guide? Email us", null, false, this::report));
         if (!Base.game.credit.isEmpty()) {
             TextView credit = a.label(Base.game.credit, 13, false, 8);

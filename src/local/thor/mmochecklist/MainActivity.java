@@ -109,9 +109,11 @@ public class MainActivity extends Base {
         updater = new Updater(this);
         updater.takeTestFeed(getIntent());
         AddGuides.takeTestFeed(getIntent());
-        // one offer at a time: what's new after an update, then a new app version, then guide updates
+        // one offer at a time: what's new after an update, the usage stats question, then a new app version, then guide updates
+        boolean firstRun = !prefs.contains("whatsNewSeen");
         Runnable checks = () -> updater.check(false, () -> AddGuides.checkUpdates(this));
-        if (state == null) WhatsNew.onLaunch(this, checks); else checks.run();
+        if (state == null) WhatsNew.onLaunch(this, () -> Stats.askOnce(this, firstRun, checks)); else checks.run();
+        if (state == null) Stats.send(this);
         if (state == null) AddGuides.offerOnce(this);
         if (AddGuides.testInstall != null) new AddGuides(this, false);
     }

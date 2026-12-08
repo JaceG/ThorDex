@@ -3,6 +3,7 @@ import local.thor.mmochecklist.Dex;
 import local.thor.mmochecklist.Filters;
 import local.thor.mmochecklist.MainActivity;
 import local.thor.mmochecklist.Packs;
+import local.thor.mmochecklist.Stats;
 import local.thor.mmochecklist.Updater;
 import local.thor.mmochecklist.WhatsNew;
 
@@ -127,6 +128,12 @@ public class SelfCheck {
         // release tags as the updater compares them; build.sh derives the version code the same way
         check(Updater.code("v1.1.0") == 10100 && Updater.code("1.2.3") == 10203 && Updater.code("V2.0.10") == 20010, "release tags");
         check(Updater.code("v1.10.0") > Updater.code("v1.9.9") && Updater.code("v2.0.0") > Updater.code("v1.99.99"), "newer tags are bigger");
+        check(Stats.count("", "unbound").equals("unbound:1") && Stats.count("unbound:1,prism:2", "prism").equals("unbound:1,prism:3")
+                && Stats.count("unbound:1", "pokemmo").equals("unbound:1,pokemmo:1"), "guide open counts");
+        String ping = Stats.link("abc", "1.2.2", "AYN Thor", 33, "unbound:2", "java.lang.X: a&b=c\n\tat Y");
+        check(ping.startsWith(Stats.PING + "?id=abc&v=1.2.2&m=AYN+Thor&a=33&g=unbound%3A2&c=java.lang.X%3A+a%26b%3Dc"), "stats link is encoded");
+        check(!Stats.link("abc", "1", "m", 33, "", null).contains("&c="), "no crash, no c");
+        check(Stats.crash(new RuntimeException("boom")).startsWith("java.lang.RuntimeException: boom\nat SelfCheck.main"), "crash is short");
         check(Updater.code("v1.2") == -1 && Updater.code("latest") == -1 && Updater.code("v1.100.0") == -1, "tags that aren't versions");
         // a pack's zip may only write inside the pack's own folder
         java.io.File dir = new java.io.File(System.getProperty("java.io.tmpdir"), "pack-check");

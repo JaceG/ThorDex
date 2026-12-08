@@ -53,6 +53,8 @@ abstract class Base extends Activity {
         save.execSQL("CREATE TABLE IF NOT EXISTS done(user INTEGER, region TEXT, step INTEGER, PRIMARY KEY(user, region, step))");
         game = Game.find(Game.installed(getFilesDir()), prefs.getString("game", Game.BUILT_IN));
         loadFilters();
+        Stats.watchCrashes(getFilesDir());
+        Stats.opened(game.id);
     }
 
     void loadFilters() {
@@ -109,6 +111,7 @@ abstract class Base extends Activity {
     void switchGame(Game g) {
         prefs.edit().putString("game", g.id).apply();
         game = g;
+        Stats.opened(g.id);
         dex = null; // shortcut: the old database is left to be collected, not closed, since a screen may still draw from it once
         loadFilters();
         if (top != null) top.finish(); // its layout may need data the new game doesn't have
