@@ -63,10 +63,9 @@ final class DexScreen {
     String scopeKey;     // list only the Pokémon at this place (the "Here" pane)
     Target onOpened;     // told which Pokémon's entry this pane has just opened
     Dex.Mon picked;      // the tile to mark: the Pokémon another pane is showing
-    final List<Dex.Row> placeRows = new ArrayList<>(); // a scoped pane lists encounters, not Pokédex tiles
     ListView placeList;
     View placeCol;
-    BaseAdapter placeAdapter;
+    MonGroups placeAdapter; // a scoped pane lists the Pokémon at its place, not Pokédex tiles
     TextView scopeTitle, hint;
     ListView entryList;  // the locations list of the open entry, for the top screen's d-pad
     String focusKey; // the place an entry was opened for: its rows are tinted and scrolled to
@@ -257,9 +256,7 @@ final class DexScreen {
         ((BaseAdapter) gallery.getAdapter()).notifyDataSetChanged();
         boolean none = shown.isEmpty();
         if (scopeKey != null) {
-            placeRows.clear();
-            placeRows.addAll(dex.rowsAt(scopeKey, a.filters));
-            placeAdapter.notifyDataSetChanged();
+            placeAdapter.set(dex.rowsAt(scopeKey, a.filters));
             placeCol.setVisibility(none ? View.GONE : View.VISIBLE);
         }
         empty.setVisibility(none ? View.VISIBLE : View.GONE);
@@ -286,7 +283,7 @@ final class DexScreen {
         return r.methodLabel() + " · Lv " + Dex.levels(r.min, r.max) + season;
     }
 
-    /** A scoped pane's list: one row per encounter at the place, with its chance by time of day. */
+    /** A scoped pane's list: one tile per Pokémon at the place, with its chance by time of day (MonGroups). */
     View buildPlaceList() {
         LinearLayout col = a.vbox();
         LinearLayout head = a.hbox();
@@ -305,39 +302,9 @@ final class DexScreen {
         placeList.setPadding(a.dp(6), 0, a.dp(6), a.dp(8));
         placeList.setClipToPadding(false);
         placeList.addFooterView(dim(a.label("Tap a Pokémon to open its entry in this pane.", 13, false, 6)), null, false);
-        placeAdapter = new BaseAdapter() {
-            public int getCount() { return placeRows.size(); }
-            public Object getItem(int i) { return placeRows.get(i); }
-            public long getItemId(int i) { return i; }
-            public View getView(int i, View reuse, ViewGroup parent) {
-                LinearLayout box = (LinearLayout) reuse;
-                if (box == null) {
-                    box = a.hbox();
-                    box.setGravity(Gravity.CENTER_VERTICAL);
-                    box.setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(6));
-                    box.setBackground(rounded(TILE, 4)); // the same tile as in the Pokédex list
-                    box.addView(new ImageView(a), new LinearLayout.LayoutParams(a.dp(48), a.dp(48)));
-                    LinearLayout text = a.vbox();
-                    text.setPadding(a.dp(8), 0, 0, 0);
-                    TextView name = a.label("", 18, true, 0);
-                    name.setTextColor(WHITE);
-                    text.addView(name);
-                    text.addView(dim(a.label("", 13, false, 0)));
-                    box.addView(text, new LinearLayout.LayoutParams(0, WRAP, 1));
-                    for (int k = 0; k < times.length; k++) box.addView(a.label("", 15, false, 0), new LinearLayout.LayoutParams(a.dp(CHANCE_DP), WRAP));
-                }
-                Dex.Row r = placeRows.get(i);
-                Dex.Mon m = dex.mon(r.mon);
-                ((ImageView) box.getChildAt(0)).setImageBitmap(dex.sprite(m));
-                LinearLayout text = (LinearLayout) box.getChildAt(1);
-                ((TextView) text.getChildAt(0)).setText(m.name);
-                ((TextView) text.getChildAt(1)).setText(how(r, a.filters));
-                for (int k = 0; k < times.length; k++) ((TextView) box.getChildAt(2 + k)).setText(r.at(times[k]));
-                return box;
-            }
-        };
+        placeAdapter = new MonGroups(a, dex, times, false);
         placeList.setAdapter(placeAdapter);
-        placeList.setOnItemClickListener((p, v, pos, id) -> { if (pos < placeRows.size()) pick(shown.indexOf(dex.mon(placeRows.get(pos).mon))); });
+        placeList.setOnItemClickListener((p, v, pos, id) -> { if (pos < placeAdapter.getCount()) pick(shown.indexOf(placeAdapter.mon(pos))); });
         col.addView(placeList, new LinearLayout.LayoutParams(MATCH, 0, 1));
         col.setVisibility(View.GONE);
         return col;

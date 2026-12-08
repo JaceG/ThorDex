@@ -2,6 +2,7 @@ import local.thor.mmochecklist.Catch;
 import local.thor.mmochecklist.Dex;
 import local.thor.mmochecklist.Filters;
 import local.thor.mmochecklist.MainActivity;
+import local.thor.mmochecklist.MonGroups;
 import local.thor.mmochecklist.Packs;
 import local.thor.mmochecklist.Stats;
 import local.thor.mmochecklist.Updater;
@@ -35,6 +36,11 @@ public class SelfCheck {
         check(MainActivity.firstOpen(rows, done) == 3, "jumps to ROUTE 1 heading");
         done.add(3);
         check(MainActivity.firstOpen(rows, done) == 4, "all done -> last row");
+
+        // a Pokémon found several ways shows its best chance: the highest percentage, else a word, else the first
+        check("40%".equals(MonGroups.best(Arrays.asList("5%", "40%", "33.33%", "--"))), "best chance is the highest");
+        check("Lure".equals(MonGroups.best(Arrays.asList("--", "Lure", "Special"))), "a word when no percentage");
+        check("--".equals(MonGroups.best(Arrays.asList("--", "--"))), "-- when found at no time");
 
         // Hunt on an Atlas map that shows several places (a hole and its route): one scope key names them all
         String two = "Hoenn|route 101 hole" + Dex.PLACES + "Hoenn|route 101";

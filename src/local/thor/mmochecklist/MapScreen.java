@@ -3,9 +3,7 @@ package local.thor.mmochecklist;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.BaseAdapter;
 import android.widget.Button;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.PopupMenu;
@@ -205,44 +203,11 @@ final class MapScreen {
         ListView list = new ListView(a);
         list.setDivider(new android.graphics.drawable.ColorDrawable(0x00000000)); // a gap between the tiles
         list.setDividerHeight(a.dp(5));
-        list.setAdapter(new BaseAdapter() {
-            public int getCount() { return rows.size(); }
-            public Object getItem(int i) { return rows.get(i); }
-            public long getItemId(int i) { return i; }
-            public View getView(int i, View reuse, ViewGroup parent) {
-                LinearLayout box = (LinearLayout) reuse;
-                if (box == null) {
-                    box = a.hbox();
-                    box.setGravity(Gravity.CENTER_VERTICAL);
-                    box.setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(6));
-                    box.setBackground(a.rounded(DexScreen.TILE, 4)); // the same tile as in the Pokédex list
-                    ImageView img = new ImageView(a);
-                    box.addView(img, new LinearLayout.LayoutParams(a.dp(36), a.dp(36)));
-                    LinearLayout text = a.vbox();
-                    text.setPadding(a.dp(8), 0, 0, 0);
-                    TextView name = a.label("", 15, true, 0);
-                    name.setTextColor(DexScreen.WHITE);
-                    TextView how = dim(a.label("", 13, false, 0));
-                    TextView chance = a.label("", 13, false, 0);
-                    chance.setTextColor(MainActivity.TEAL);
-                    text.addView(name);
-                    text.addView(how);
-                    text.addView(chance);
-                    box.addView(text, new LinearLayout.LayoutParams(0, WRAP, 1));
-                    box.setTag(new Object[]{img, name, how, chance});
-                }
-                Object[] t = (Object[]) box.getTag();
-                Dex.Row r = rows.get(i);
-                Dex.Mon m = dex.mon(r.mon);
-                ((ImageView) t[0]).setImageBitmap(dex.sprite(m));
-                ((TextView) t[1]).setText(m.name);
-                ((TextView) t[2]).setText(DexScreen.how(r, a.filters));
-                ((TextView) t[3]).setText(r.morning + " · " + r.day + " · " + r.night);
-                return box;
-            }
-        });
+        MonGroups groups = new MonGroups(a, dex, new String[]{"Morning", "Day", "Night"}, true);
+        groups.set(rows);
+        list.setAdapter(groups);
         // tapping a Pokémon opens its entry at this place
-        list.setOnItemClickListener((p, v, pos, id) -> a.openEntry(dex.mon(rows.get(pos).mon), selected.locKey));
+        list.setOnItemClickListener((p, v, pos, id) -> a.openEntry(groups.mon(pos), selected.locKey));
         panel.addView(list, new LinearLayout.LayoutParams(MATCH, 0, 1));
     }
 
