@@ -371,7 +371,7 @@ final class AtlasScreen {
         AMap m = selected;
         title(m.title(), "Wild Pokémon encounters");
         if (m.wild.isEmpty()) panel.addView(GuideEntry.dimmed(a.label("No regular wild encounters in this area.", 14, false, 6)));
-        for (Object[] w : m.wild) encounterCard((String) w[0], (JSONArray) w[1]);
+        wildTiles(m);
         if (!m.items.isEmpty()) {
             heading("Items in this area");
             for (Object[] it : m.items) {
@@ -597,6 +597,52 @@ final class AtlasScreen {
 
     void openItem(String key) {
         for (Dex.Item it : dex.items()) if (key.equals(it.key)) { ItemsScreen.show(a, dex, it); return; }
+    }
+
+    /** The map's wild Pokémon as tiles, one per Pokémon with its ways collapsed (PokeMMO's Map panel's list); a
+     *  method naming a Pokémon this guide's Pokédex doesn't have keeps the guide's table. */
+    void wildTiles(AMap m) {
+        List<Dex.Row> rows = new ArrayList<>();
+        for (Object[] w : m.wild) {
+            JSONArray t = (JSONArray) w[1];
+            boolean known = true;
+            for (int i = 0; i < t.length(); i++) if (monNamed(t.optJSONArray(i).optString(0)) == null) known = false;
+            if (!known) { encounterCard((String) w[0], t); continue; }
+            for (int i = 0; i < t.length(); i++) {
+                JSONArray e = t.optJSONArray(i);
+                Dex.Row r = new Dex.Row();
+                r.mon = monNamed(e.optString(0)).id;
+                r.method = (String) w[0];
+                r.season = "Any";
+                r.day = GuideEntry.trim(e.optDouble(1)) + "%"; // "Chance": a map's table has one rate
+                String[] lv = e.optString(2).split("[-–]");
+                r.min = level(lv[0]);
+                r.max = level(lv[lv.length - 1]);
+                rows.add(r);
+            }
+        }
+        if (rows.isEmpty()) return;
+        MonGroups groups = new MonGroups(a, dex, new String[]{"Chance"}, true);
+        LinearLayout box = a.vbox();
+        groups.registerDataSetObserver(new android.database.DataSetObserver() { // a toggle opened or closed a Pokémon
+            @Override public void onChanged() {
+                box.removeAllViews();
+                for (int i = 0; i < groups.getCount(); i++) {
+                    View v = groups.getView(i, null, box);
+                    Dex.Mon mon = groups.mon(i);
+                    v.setOnClickListener(x -> a.openEntry(mon, null));
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
+                    lp.topMargin = a.dp(5);
+                    box.addView(v, lp);
+                }
+            }
+        });
+        groups.set(rows);
+        panel.addView(box);
+    }
+
+    static int level(String s) {
+        try { return Integer.parseInt(s.trim()); } catch (NumberFormatException e) { return 0; }
     }
 
     void encounterCard(String method, JSONArray rows) {
