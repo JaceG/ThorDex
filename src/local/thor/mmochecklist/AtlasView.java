@@ -42,6 +42,9 @@ final class AtlasView extends View {
     Listener listener;
     AtlasScreen.AMap selected;
     boolean interior;
+    AtlasScreen.AMap you; // Follow: the map you're on in the game, and your spot on it in the map's pixels
+    float youX, youY;
+    java.util.function.Consumer<Boolean> shown; // Follow: told when the Atlas comes on or off screen, null when it is gone
     float scale = 1, tx, ty, minScale = .02f;
     final float dp;
 
@@ -141,6 +144,45 @@ final class AtlasView extends View {
         }
         drawLabels(c);
         drawPins(c);
+        drawYou(c);
+    }
+
+    /** Your spot, from Follow: a ring the guide's pins don't use. */
+    void drawYou(Canvas c) {
+        Placed at = placedOf(you);
+        if (at == null) return;
+        float x = tx + (at.x + youX) * scale, y = ty + (at.y + youY) * scale, r = Math.max(7 * dp, 8 * scale);
+        fill.setColor(0xFFFF7043);
+        c.drawCircle(x, y, r, fill);
+        line.setColor(0xFFFFFFFF);
+        line.setStrokeWidth(2.5f * dp);
+        c.drawCircle(x, y, r, line);
+    }
+
+    Placed placedOf(AtlasScreen.AMap m) {
+        if (m != null) for (Placed p : placed) if (p.m == m) return p;
+        return null;
+    }
+
+    /** Moves your spot; the view slides only when the spot nears an edge, so a walk doesn't shake the map. */
+    void setYou(AtlasScreen.AMap m, float x, float y) {
+        you = m;
+        youX = x;
+        youY = y;
+        Placed at = placedOf(m);
+        if (at != null && getWidth() > 0) {
+            float sx = tx + (at.x + x) * scale, sy = ty + (at.y + y) * scale, edge = 48 * dp;
+            if (sx < edge || sy < edge || sx > getWidth() - edge || sy > getHeight() - edge) {
+                tx = getWidth() / 2f - (at.x + x) * scale;
+                ty = getHeight() / 2f - (at.y + y) * scale;
+            }
+        }
+        invalidate();
+    }
+
+    @Override public void onVisibilityAggregated(boolean visible) {
+        super.onVisibilityAggregated(visible);
+        if (shown != null) shown.accept(visible);
     }
 
     /** Map names over the world, larger maps first, skipping any that would overlap (routes go when zoomed far out). */
@@ -274,5 +316,5 @@ final class AtlasView extends View {
         return b;
     }
 
-    @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); decoder.shutdownNow(); }
+    @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); decoder.shutdownNow(); if (shown != null) shown.accept(null); }
 }

@@ -801,7 +801,7 @@ def atlas(maps, map_c, dims, first_indoor, num_city, gbc, area_of, sub_of, rows,
         for p in pins:
             pin_count[p[0]] = pin_count.get(p[0], 0) + 1
         w, h = dims[c]
-        m = {"id": ids[c], "key": c, "name": area_of[c], "w": w * BLOCK, "h": h * BLOCK, "crop": [0, 0], "part": 0,
+        m = {"id": ids[c], "key": c, "rom": [maps[c]["id"]], "name": area_of[c], "w": w * BLOCK, "h": h * BLOCK, "crop": [0, 0], "part": 0,
              "links": [[DIRS[d], title(t), [ids[t]]] for d, t, _ in mp["conns"] if t in ids],
              "wl": 1 if c in rows else 0, "pins": pins, "im": ids[c]}
         if sub_of(c):

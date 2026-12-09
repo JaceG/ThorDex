@@ -881,7 +881,7 @@ def atlas(rows, statics, ikey, name, species, fruit, fruit_c, script_gifts):
             pin_count[p[0]] = pin_count.get(p[0], 0) + 1
         mp = maps[c]
         room = sub_of(c)
-        m = {"id": ids[c], "key": c, "name": landmark(c), "w": mp["w"] * BLOCK, "h": mp["h"] * BLOCK, "crop": [0, 0], "part": 0,
+        m = {"id": ids[c], "key": c, "rom": [mp["group"], mp["num"]], "name": landmark(c), "w": mp["w"] * BLOCK, "h": mp["h"] * BLOCK, "crop": [0, 0], "part": 0,
              "links": [[DIRS[d], title(t), [ids[t]]] for d, t, _ in conns.get(c, []) if t in ids],
              "wl": 1 if c in rows else 0, "pins": pins, "im": ids[c]}
         if room:

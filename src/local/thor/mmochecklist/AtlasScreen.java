@@ -49,6 +49,9 @@ final class AtlasScreen {
         int id, w, h, im, part;
         String name, region, roomLabel;
         String place; // PokeMMO: the Hub's own key for the map's place ("Kanto|route 1"): its name alone is ambiguous
+        String rom; // the map's number in the game ("group.number", or "number" on Game Boy), for Follow; null if unknown
+        int romPart; // a game in several ROMs (Elysium): which one, from 0; its maps' numbers repeat between ROMs
+        int[] crop; // how far into the game's map the picture starts, in pixels; null for none
         int[] world, scene, floorPos, annex;
         List<String[]> links = new ArrayList<>(); // direction, name, target map id
         List<Pin> pins = new ArrayList<>();
@@ -83,6 +86,11 @@ final class AtlasScreen {
     String region;
     AMap selected;
     final List<Object[]> nav = new ArrayList<>(); // {selected or null, region}: where Back returns to
+    final Map<String, List<AMap>> byRom = new java.util.HashMap<>(); // Follow: the game's map numbers (one map per ROM)
+    int lastPart; // Follow, in a game in several ROMs: the one you were last seen in
+    Button follow; // null when the guide's maps have no numbers (PokeMMO's, a guide built before Follow)
+    TextView followNote;
+    Follow reader;
 
     AtlasScreen(Base a, Dex dex) {
         this.a = a;
@@ -111,20 +119,38 @@ final class AtlasScreen {
         clear.setVisibility(View.GONE);
         clear.setOnClickListener(v -> search.setText(""));
         bar.addView(clear);
+        // the places to go scroll sideways, so a guide with many regions (or Follow) doesn't squeeze them
+        HorizontalScrollView placesScroll = new HorizontalScrollView(a);
+        placesScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout places = a.hbox();
+        placesScroll.addView(places);
+        if (!byRom.isEmpty()) {
+            follow = a.button("Follow");
+            follow.setOnClickListener(v -> setFollow(!Base.prefs.getBoolean("follow", false)));
+            places.addView(follow);
+        }
         back = a.button("‹ Back");
         back.setOnClickListener(v -> goBack());
-        bar.addView(back);
+        places.addView(back);
         overview = a.button("Overview");
         overview.setOnClickListener(v -> { remember(); selected = null; showRegion(); });
-        bar.addView(overview);
+        places.addView(overview);
         for (String r : regions) {
             Button b = a.button(r);
             b.setOnClickListener(v -> { remember(); selected = null; region = r; showRegion(); });
             regionButtons.add(b);
-            bar.addView(b);
+            places.addView(b);
         }
+        bar.addView(placesScroll, new LinearLayout.LayoutParams(0, WRAP, 1.4f));
         a.addPaneButtons(bar, this);
         root.addView(bar);
+        followNote = a.label("", 14, false, 0);
+        followNote.setPadding(a.dp(16), a.dp(6), a.dp(16), a.dp(6));
+        followNote.setBackgroundColor(0xFF3A3326);
+        followNote.setTextColor(0xFFFFD08A);
+        followNote.setVisibility(View.GONE);
+        followNote.setOnClickListener(v -> followHelp());
+        root.addView(followNote);
 
         HorizontalScrollView chipScroll = new HorizontalScrollView(a);
         chips = a.hbox();
@@ -155,6 +181,11 @@ final class AtlasScreen {
         root.addView(body, new LinearLayout.LayoutParams(MATCH, 0, 1));
         drawChips();
         showRegion();
+        map.shown = on -> {
+            if (on == null) stopReader(); // gone for good: its screen was closed
+            else if (reader != null) reader.visible = on;
+        };
+        if (follow != null) setFollow(Base.prefs.getBoolean("follow", false));
     }
 
     // ---------- data ----------
@@ -178,6 +209,7 @@ final class AtlasScreen {
         }
         sorted.addAll(maps);
         for (AMap m : maps) for (Pin p : m.pins) kinds.add(p.k);
+        for (AMap m : maps) if (m.rom != null) byRom.computeIfAbsent(m.rom, k -> new ArrayList<>()).add(m);
         sorted.sort((x, y) -> { int c = compareNatural(x.name, y.name); return c != 0 ? c : Integer.compare(x.id, y.id); });
     }
 
@@ -193,6 +225,12 @@ final class AtlasScreen {
         m.annex = ints(o.optJSONArray("annex"));
         m.inWild = o.optBoolean("inWild");
         m.place = o.optString("place", null);
+        JSONArray rom = o.optJSONArray("rom");
+        if (rom != null) {
+            m.rom = rom.length() == 1 ? String.valueOf(rom.getInt(0)) : rom.getInt(0) + "." + rom.getInt(1);
+            m.romPart = rom.length() > 2 ? rom.getInt(2) : 0;
+            m.crop = ints(o.optJSONArray("crop"));
+        }
         JSONArray areas = o.optJSONArray("areas"); // [area, sub]
         for (int i = 0; areas != null && i < areas.length(); i++) if (!m.areas.contains(areas.getJSONArray(i).getString(0))) m.areas.add(areas.getJSONArray(i).getString(0));
         JSONArray links = o.optJSONArray("links");
@@ -265,6 +303,75 @@ final class AtlasScreen {
             case "building": return 0xFFE0C18F;
             default: return 0xFF7AE4C1; // entrances, indoor items
         }
+    }
+
+    // ---------- Follow: the map you're on in RetroArch ----------
+
+    void setFollow(boolean on) {
+        Base.prefs.edit().putBoolean("follow", on).apply();
+        a.toggle(follow, on);
+        stopReader();
+        map.setYou(null, 0, 0);
+        followNote.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (!on) return;
+        followNote.setText("Looking for RetroArch…");
+        Map<String, int[]> sizes = new java.util.HashMap<>(); // in 16-px steps, as the game counts your spot
+        for (Map.Entry<String, List<AMap>> e : byRom.entrySet()) {
+            int w = 0, h = 0;
+            for (AMap m : e.getValue()) {
+                w = Math.max(w, (m.w + (m.crop == null ? 0 : m.crop[0])) / 16);
+                h = Math.max(h, (m.h + (m.crop == null ? 0 : m.crop[1])) / 16);
+            }
+            sizes.put(e.getKey(), new int[]{w, h});
+        }
+        reader = new Follow(sizes, Base.game.followAt, new Follow.Listener() {
+            public void at(String rom, int x, int y) { followed(rom, x, y); }
+            public void state(int state) { followState(state); }
+        });
+        Thread t = new Thread(reader, "Follow");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    void stopReader() {
+        if (reader != null) reader.stop();
+        reader = null;
+    }
+
+    void followed(String rom, int x, int y) {
+        List<AMap> on = byRom.get(rom);
+        if (on == null) return;
+        AMap m = on.get(0);
+        for (AMap o : on) if (o.romPart == lastPart) m = o;
+        if (on.size() == 1) lastPart = m.romPart; // a map only one ROM has says which ROM is running
+        int[] spot = {x * 16 + 8, y * 16 + 8}; // the middle of your step, in the map picture's pixels (drawn at 1x)
+        if (m.crop != null) { spot[0] -= m.crop[0]; spot[1] -= m.crop[1]; }
+        if (m != selected) openMap(m, spot);
+        map.setYou(m, spot[0], spot[1]);
+        followNote.setVisibility(View.GONE);
+    }
+
+    void followState(int state) {
+        String note = state == Follow.NO_ANSWER ? "RetroArch isn't answering. Tap to see how to set it up."
+                : state == Follow.NO_GAME ? "RetroArch is open: start your game in it."
+                : state == Follow.LOOKING ? "Finding you in the game…"
+                : state == Follow.WALK ? "Walk a few steps so ThorDex can find you." : null;
+        if (state != Follow.FOLLOWING) map.setYou(null, 0, 0);
+        followNote.setText(note == null ? "" : note);
+        followNote.setVisibility(note == null ? View.GONE : View.VISIBLE);
+    }
+
+    void followHelp() {
+        new android.app.AlertDialog.Builder(a)
+                .setTitle("Follow your game in RetroArch")
+                .setMessage("The Atlas opens the map you're on and shows your spot, as you play.\n\n"
+                        + "1. Play in RetroArch Nightly (1.22.2 or newer). RetroArch's normal version doesn't answer other apps yet.\n\n"
+                        + "2. In RetroArch: Settings › Network › Network Commands: On.\n\n"
+                        + "3. Settings › On-Screen Display › On-Screen Overlay › Display Overlay: Off. Its buttons otherwise cover ThorDex on the small screen.\n\n"
+                        + "4. Keep the game on one screen and ThorDex on the other. RetroArch stops answering while something covers it.\n\n"
+                        + "Follow works with the Game Boy, Game Boy Color and Game Boy Advance guides that have an Atlas.")
+                .setPositiveButton("OK", null)
+                .show();
     }
 
     // ---------- moving around ----------

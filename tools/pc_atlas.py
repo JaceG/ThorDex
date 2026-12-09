@@ -25,13 +25,14 @@ def build(P, ctx):
 
     # ---------- the game's map table, with what drawing needs ----------
     consts = [args(l, "map_const")[0] for l in lines("constants/map_constants.asm") if args(l, "map_const") and len(args(l, "map_const")) == 3]
-    group, groups = {}, 0
+    group, number, groups = {}, {}, 0
     for l in lines("constants/map_constants.asm"):
         if code(l) == "newgroup":
             groups += 1
         a = args(l, "map_const")
         if a and len(a) == 3:
             group[a[0]] = groups
+            number[a[0]] = sum(g == groups for g in group.values())  # from 1 within its group, as map_const counts
     rows = [(args(l, "map"), l) for l in lines("data/maps/maps.asm") if args(l, "map") and len(args(l, "map")) == 8]
     info = {}
     for c, (a, line) in zip(consts, rows):
@@ -366,7 +367,7 @@ def build(P, ctx):
             pin_count[p[0]] = pin_count.get(p[0], 0) + 1
         w, h = dims[c]
         name, room = landmark[info[c]["lm"]], sub(c, info[c]["lm"])
-        m = {"id": ids[c], "key": c, "name": name, "w": w * BLOCK, "h": h * BLOCK, "crop": [0, 0], "part": 0,
+        m = {"id": ids[c], "key": c, "rom": [group[c], number[c]], "name": name, "w": w * BLOCK, "h": h * BLOCK, "crop": [0, 0], "part": 0,
              "links": [[DIRS[d], title(t), [ids[t]]] for d, t, _, _, real in conns.get(c, []) if real and t in ids],
              "wl": 1 if c in ctx["rows"] else 0, "pins": pins, "im": ids[c]}
         if room:

@@ -27,7 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "data-src", "romdocs")
 OUT = os.path.join(ROOT, "data-src", "packs")
 APP_DB = os.path.join(ROOT, "assets", "dex.db")  # its schema is the layout the app reads
-FORMAT = 8  # bump when this script's output changes, so every pack gets a new version
+FORMAT = 9  # bump when this script's output changes, so every pack gets a new version. 9: Atlas maps keep "rom"
 # Atlases drawn from a guide's ROM where ROMDocs' page has none (tools/import_romatlas.py): <slug>.json. Such a guide's
 # version goes up by ROMATLAS_REV (bump it when those Atlases change) and its credit says where the maps come from.
 ROMATLAS = os.path.join(ROOT, "data-src", "romatlas")
@@ -37,6 +37,17 @@ ROMGAPS = os.path.join(ROOT, "data-src", "romgaps")
 CREDIT = "Encounters, Pokédex data and sprites from ROMDocs by veturian (veturian.github.io/pokemon), used as published there."
 PARTS = ["Morning", "Day", "Evening", "Night"]  # Evening: Silver Mirror
 KIND = {"land": "Land route", "water": "Sea route", "city": "City / Town", "cave": "Cave / Dungeon"}  # the guide's own labels
+# Follow (the app's Follow in the Atlas, beside RetroArch): where a Game Boy game keeps the map you're on, its wMapGroup
+# (wCurMap on Game Boy). Crystal's engine reads the map as "ld a, [wMapGroup] / ld b, a / ld a, [wMapNumber] / ld c, a"
+# (FA lo hi 47 FA lo+1 hi 4F) all over its code, so the commonest address in that pattern is wMapGroup; it gives the
+# .sym's answer for pret's Crystal, Prism, Orange, Lavender, Polished Crystal 3.2.3 and Crystal Legacy V1.3.1 (builds
+# byte-identical to the ROMs players have). Game Boy ones: the .sym, or (Yellow Rediscovered) read on the Thor while
+# standing in the player's room, map 38. Checked 2026-12-09. An unlisted Game Boy guide gets Crystal's and Yellow's.
+FOLLOW_AT = {
+    "polished-crystal": 0xDCAC, "crystal-legacy": 0xDCC0, "prism": 0xDCB5, "orange": 0xDBA2, "lavender": 0xDCA3,
+    "crystal-clear": 0xDA3A, "mystic-crystal": 0xDC83, "silver-mirror": 0xDCCF, "crystal-inheritance": 0xDCA2,
+    "yellow-legacy": 0xD3AB, "static-yellow": 0xD35D, "yellow-rediscovered": 0xD371,
+}
 # What each guide shows, decided one guide at a time with Jace. Unlisted guides get the default below.
 GUIDE = {
     # its encounter tables switch between two modes; the Pokédex is the same in both. rev 1: Route 28 and Silver Cave
@@ -336,6 +347,10 @@ def import_atlas(html, dest, DATA, ITEMS, const=None):
         for p in pins:
             p.pop("keys", None)
         keep = {k: m[k] for k in ("id", "name", "w", "h", "links", "part", "im", "world", "region", "roomLabel", "scene", "floorPos", "annex", "areas") if k in m}
+        if rom_number(m):
+            keep["rom"] = rom_number(m)
+            if any(m.get("crop") or []):
+                keep["crop"] = m["crop"]  # the picture starts this far into the map (a ROMDocs page's Saffron City)
         keep.update({"wild": wild, "pins": pins, "items": items, "inWild": area is not None})
         out.append(keep)
     json.dump({"maps": out, "trainers": ad.get("trainers") or [], "other": ad.get("other") or [],
@@ -343,6 +358,23 @@ def import_atlas(html, dest, DATA, ITEMS, const=None):
                + sorted({m["region"] for m in out if m.get("region") and m["region"] not in ("Johto", "Kanto", "Sevii", "Hoenn")})},
               open(os.path.join(dest, "atlas", "atlas.json"), "w"), ensure_ascii=False)
     return True
+
+
+def rom_number(m):
+    """The map's number in the game, as the game keeps it while you play (the app's Follow reads it from the running
+    game): [group, number] on Game Boy Color and Game Boy Advance, [number] on Game Boy; then the ROM, from 1, for a
+    game in several ROMs (its second ROM's maps reuse the first's numbers). An importer that knows its
+    maps by name sets "rom" itself; the rest key their maps "group.number" ("group-number" on ROMDocs' pages). None
+    for a map the game doesn't number."""
+    if m.get("rom"):
+        return m["rom"]
+    k = m.get("key")
+    if isinstance(k, int):
+        return [k]
+    if isinstance(k, str) and re.fullmatch(r"\d+[.-]\d+", k):  # "3.43" from our readers, "3-43" on ROMDocs' pages
+        # a game in several ROMs (Elysium): the ROM's number after the map's, from the second on
+        return [int(x) for x in re.split(r"[.-]", k)] + ([m["romPart"]] if m.get("romPart") else [])
+    return None
 
 
 def with_gaps(const, slug):
@@ -602,7 +634,8 @@ def import_guide(slug, names, ver="", page=None):
                "types": [t.capitalize() for t in types], "times": times, "region": const("REGION") or "",
                "versions": versions(html, slug) if alt or guide.get("modes") else [],
                "versionsTitle": guide.get("modes", {}).get("title", "Game version"),
-               "dayparts": [d for d in const("DAYPARTS") or [] if d[0] in times]},  # [label, hours], as the guide notes them
+               "dayparts": [d for d in const("DAYPARTS") or [] if d[0] in times],  # [label, hours], as the guide notes them
+               **({"followAt": FOLLOW_AT[slug]} if slug in FOLLOW_AT else {})},
               open(os.path.join(dest, "pack.json"), "w"), ensure_ascii=False, indent=1)
     print(f"{slug}: {name}, {len(DX)} Pokémon, {rows} encounter rows, {len(items)} items, tabs {tabs}, version {version}"
           + (f"; bare entries for {len(stubs)}" if stubs else "") + (f"; DROPPED, no data at all for {sorted(unknown)}" if unknown else ""))

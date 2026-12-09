@@ -617,10 +617,10 @@ def read_maps():
         a = args(l, "map_header")
         if a and len(a) == 8:
             c = const_of[a[0]]
-            g, _, h, w = dims[c]
+            g, n, h, w = dims[c]
             assert g == group, (c, g, group)
             out[c] = {"camel": a[0], "file": f"maps/{a[0]}.asm", "tileset": a[1], "env": a[2], "lm": a[3], "tod": a[6],
-                      "fish": a[7], "group": g, "w": w, "h": h, "order": len(out)}
+                      "fish": a[7], "group": g, "num": n, "w": w, "h": h, "order": len(out)}
     return out
 
 
@@ -985,7 +985,7 @@ def atlas(rows, statics, ikey, name, species, fruit, fruit_c, script_gifts):
             pin_count[p[0]] = pin_count.get(p[0], 0) + 1
         mp = maps[c]
         room = sub_of(c)
-        m = {"id": ids[c], "key": c, "name": landmark(c), "w": mp["w"] * BLOCK, "h": mp["h"] * BLOCK, "crop": [0, 0], "part": 0,
+        m = {"id": ids[c], "key": c, "rom": [mp["group"], mp["num"]], "name": landmark(c), "w": mp["w"] * BLOCK, "h": mp["h"] * BLOCK, "crop": [0, 0], "part": 0,
              "links": [[DIRS[d], title(t), [ids[t]]] for d, t, _ in conns.get(c, []) if t in ids],
              "wl": 1 if c in rows else 0, "pins": pins, "im": ids[c]}
         if room:

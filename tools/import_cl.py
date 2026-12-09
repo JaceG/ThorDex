@@ -338,16 +338,17 @@ def build():
 
     # ---------- maps ----------
     map_rows = [args(l, "map") for l in lines("data/maps/maps.asm") if args(l, "map") and len(args(l, "map")) == 8]
-    maps, group = {}, 0
+    maps, group, number = {}, 0, 0
     for l in lines("constants/map_constants.asm"):
         if args(l, "newgroup"):
-            group += 1
+            group, number = group + 1, 0
         a = args(l, "map_const")
         if a and len(a) == 3:
+            number += 1
             row = map_rows[len(maps)]
             assert a[0].replace("_", "") == row[0].upper().replace("_", ""), (a[0], row[0])
             maps[a[0]] = {"camel": row[0], "file": f"maps/{row[0]}.asm", "tileset": row[1], "env": row[2], "lm": row[3][9:],
-                          "tod": row[6], "fish": row[7], "group": group, "w": int(a[1]), "h": int(a[2]), "order": len(maps)}
+                          "tod": row[6], "fish": row[7], "group": group, "num": number, "w": int(a[1]), "h": int(a[2]), "order": len(maps)}
     assert len(maps) == len(map_rows)
     lm_c = consts("constants/landmark_constants.asm", True)
     lm_labels = [args(l, "landmark")[2] for l in lines("data/maps/landmarks.asm") if args(l, "landmark") and len(args(l, "landmark")) == 3]
@@ -901,7 +902,7 @@ def atlas(maps, landmark, lm_index, sub_of, rows, statics, ikey, name, species, 
             pin_count[p[0]] = pin_count.get(p[0], 0) + 1
         mp = maps[c]
         room = sub_of(c, mp["lm"])
-        m = {"id": ids[c], "key": c, "name": landmark[mp["lm"]], "w": mp["w"] * BLOCK, "h": mp["h"] * BLOCK, "crop": [0, 0], "part": 0,
+        m = {"id": ids[c], "key": c, "rom": [mp["group"], mp["num"]], "name": landmark[mp["lm"]], "w": mp["w"] * BLOCK, "h": mp["h"] * BLOCK, "crop": [0, 0], "part": 0,
              "links": [[DIRS[d], title(t), [ids[t]]] for d, t, _ in conns.get(c, []) if t in ids],
              "wl": 1 if c in rows else 0, "pins": pins, "im": ids[c]}
         if room:

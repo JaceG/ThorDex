@@ -918,7 +918,7 @@ def build_atlas(r, maps, reach, rows, area_of, sub_of, hidden, gifts, statics, i
                 pins.append(["pokemon", *at(*spot(c, s[1])), display(s[2]), [], f"{s[4]} · Lv. {s[3]}"])
         for p in pins:
             pin_count[p[0]] = pin_count.get(p[0], 0) + 1
-        m = {"id": ids[c], "key": names.get(c, str(c)), "name": area_of[c], "w": mp["w"] * BLOCK, "h": mp["h"] * BLOCK,
+        m = {"id": ids[c], "key": names.get(c, str(c)), "rom": [c], "name": area_of[c], "w": mp["w"] * BLOCK, "h": mp["h"] * BLOCK,
              "crop": [0, 0], "part": 0, "links": [[Y.DIRS[dr], title(t), [ids[t]]] for dr, t, _ in mp["conns"] if t in ids],
              "wl": 1 if c in rows else 0, "pins": pins, "im": ids[c], "_c": c}
         if sub_of(c):

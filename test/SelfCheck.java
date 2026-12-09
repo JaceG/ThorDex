@@ -1,6 +1,7 @@
 import local.thor.mmochecklist.Catch;
 import local.thor.mmochecklist.Dex;
 import local.thor.mmochecklist.Filters;
+import local.thor.mmochecklist.Follow;
 import local.thor.mmochecklist.MainActivity;
 import local.thor.mmochecklist.MonGroups;
 import local.thor.mmochecklist.Packs;
@@ -173,5 +174,29 @@ public class SelfCheck {
         check(!WhatsNew.unseen("1.3.0", "1.0.0", "1.2.0"), "never a version newer than the installed one");
         check(WhatsNew.unseen("1.0.0", null, "1.2.0") && WhatsNew.unseen("1.10.0", "1.9.0", "1.10.0"), "nothing seen yet; 1.10 is after 1.9");
         System.out.println("self-check ok");
+
+        // Follow: a SaveBlock1 passes only with your map and spot on the guide's maps, and its map references fit too
+        java.util.Map<String, int[]> gen3 = new java.util.HashMap<>();
+        gen3.put("0.0", new int[]{30, 30}); gen3.put("0.9", new int[]{20, 20}); gen3.put("3.1", new int[]{10, 10});
+        Follow f3 = new Follow(gen3, 0, null);
+        byte[] sb = new byte[44];
+        sb[0] = 5; sb[2] = 7; sb[4] = 0; sb[5] = 9;           // x 5, y 7 on map 0.9
+        for (int w = 12; w <= 36; w += 8) { sb[w] = -1; sb[w + 1] = -1; }
+        sb[28] = 3; sb[29] = 1;                                // last Pokémon Center: 3.1
+        for (int i = 6; i < 44; i += 8) { sb[i] = 4; sb[i + 2] = 6; } // the warps' spots
+        check(f3.saveBlock(sb, 0) == 2, "SaveBlock1: map, spot and one map reference");
+        sb[0] = 25;
+        check(f3.saveBlock(sb, 0) == 0, "SaveBlock1: a spot off its map fails");
+        sb[0] = 5; sb[12] = 7; sb[13] = 7;
+        check(f3.saveBlock(sb, 0) == 2, "SaveBlock1: a map reference the Atlas leaves out neither counts nor fails");
+        sb[28] = 3; sb[29] = 1; sb[32] = 12;                   // 3.1 is 10 steps wide: x 12 is off it
+        check(f3.saveBlock(sb, 0) == 0, "SaveBlock1: a map reference with its spot off its map fails");
+        java.util.Map<String, int[]> gen1 = new java.util.HashMap<>();
+        gen1.put("12", new int[]{10, 18});
+        Follow f1 = new Follow(gen1, 0, null);
+        check(f1.fitsGb(new byte[]{12, 0, 0, 17, 9}, 0) && !f1.fitsGb(new byte[]{12, 0, 0, 18, 9}, 0), "Game Boy: map, then y and x");
+        check(!f1.fitsGb(new byte[]{12, 0, 0, 0, 0}, 0), "Game Boy: 0,0 is cleared memory, not you");
+        gen3.put("0.0", new int[]{30, 30});
+        check(f3.saveBlock(new byte[44], 0) == 0, "SaveBlock1: all zeros is cleared memory");
     }
 }
