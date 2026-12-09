@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""PokeMMO's Atlas: Kanto and the Sevii Islands from FireRed (USA 1.1), Hoenn from Emerald (USA) and Sinnoh from
-Platinum (USA), the ROMs PokeMMO runs on (their SHA-1s match the copies in PokeMMO's own roms folder, 2026-12-07 and
-2026-12-09). Writes assets/atlas/.
+"""PokeMMO's Atlas: Kanto and the Sevii Islands from FireRed (USA 1.1), Hoenn from Emerald (USA), Sinnoh from
+Platinum (USA) and Johto from HeartGold (USA), the ROMs PokeMMO runs on (their SHA-1s match the copies in PokeMMO's
+own roms folder, 2026-12-07 and 2026-12-09). Writes assets/atlas/.
 
-  python3 tools/import_ndsatlas.py      # first, once: draws Sinnoh -> data-src/ndsatlas/platinum.json
-  python3 tools/import_mmoatlas.py      # data-src/roms/firered.gba, emerald.gba + platinum.json -> assets/atlas/
+  python3 tools/import_ndsatlas.py      # first, once: draws Sinnoh and Johto -> data-src/ndsatlas/<game>.json
+  python3 tools/import_mmoatlas.py      # data-src/roms/firered.gba, emerald.gba + those -> assets/atlas/
 
-Sinnoh's maps are drawn by tools/import_ndsatlas.py (DS maps are 3D models), with doors, item balls and hidden items.
+Sinnoh's and Johto's maps are drawn by tools/import_ndsatlas.py (DS maps are 3D models), with doors, item balls and
+hidden items.
 
 The maps, doors and item places are read by tools/import_frrom.py, as for the FireRed and Emerald hacks. The wild
 Pokémon are not: PokeMMO has its own, so each map keeps none and the app lists PokeMMO Hub's rows for the place the
@@ -27,6 +28,7 @@ ROMS = {"firered.gba": ("dd5945db9b930750cb39d00c84da8571feebf417", {"ferry": Tr
         "emerald.gba": ("f3ae088181bf583e55daf962a92bb46f4f1d07b7", {"kanto": "Hoenn", "connected_first": True},
                         ((0, 7), (24, 27), (24, 71)))}
 DEST = os.path.join(ROOT, "assets")
+DS = (("platinum", "Sinnoh"), ("heartgold", "Johto"))  # tools/import_ndsatlas.py's, in this order after Hoenn
 
 
 def part(name):
@@ -46,20 +48,23 @@ def part(name):
 
 def main():
     (fr, fr_items), (em, em_items) = part("firered.gba"), part("emerald.gba")
-    pt = json.load(open(os.path.join(ROOT, "data-src", "ndsatlas", "platinum.json")))
     keys = {i["k"] for i in fr_items}
     items = fr_items + [i for i in em_items if i["k"] not in keys]  # an item pin names its item by key
-    # Platinum's items: a key Gen 3 gives another item (HM05 is Flash there, Defog here) becomes the Sinnoh one's own
-    gen3 = {i["k"]: i["n"].lower() for i in items}
-    own = {i["k"]: "sinnoh-" + i["k"] if i["k"] in gen3 and gen3[i["k"]] != i["n"].lower() else i["k"] for i in pt["ITEMS"]}
-    for m in pt["ATLASDATA"]["maps"]:
-        for p in m["pins"]:
-            if p[0] == "item":
-                p[3] = own[p[3]]
-    items += [dict(i, k=own[i["k"]], loc=[]) for i in pt["ITEMS"] if own[i["k"]] not in gen3]
-    pt = (pt["ATLASDATA"], pt["ATLASIMGS"])
-    first = {"Hoenn": len(fr[0]["maps"]), "Sinnoh": len(fr[0]["maps"]) + len(em[0]["maps"])}  # each ROM's maps, in order
-    ad, imgs = A.merge([fr, em, pt])
+    parts, first = [fr, em], {"Kanto": 0, "Hoenn": len(fr[0]["maps"])}  # each ROM's maps, in order
+    for game, region in DS:
+        d = json.load(open(os.path.join(ROOT, "data-src", "ndsatlas", game + ".json")))
+        # a key an earlier game gives another item (HM05 is Flash in Kanto, Defog in Sinnoh) becomes this region's own
+        known = {i["k"]: i["n"].lower() for i in items}
+        own = {i["k"]: f"{region.lower()}-{i['k']}" if known.get(i["k"], i["n"].lower()) != i["n"].lower() else i["k"] for i in d["ITEMS"]}
+        for m in d["ATLASDATA"]["maps"]:
+            for p in m["pins"]:
+                if p[0] == "item":
+                    p[3] = own[p[3]]
+        items += [dict(i, k=own[i["k"]], loc=[]) for i in d["ITEMS"] if own[i["k"]] not in known]
+        first[region] = sum(len(a["maps"]) for a, _ in parts)
+        parts.append((d["ATLASDATA"], d["ATLASIMGS"]))
+    ad, imgs = A.merge(parts)
+    ad["regions"] = ["Kanto", "Johto", "Hoenn", "Sevii Islands", "Sinnoh"]  # the Atlas opens on the first: Kanto, as before
     shutil.rmtree(os.path.join(DEST, "atlas"), ignore_errors=True)
     for i in items:
         i["loc"] = []  # the games' item lists aren't PokeMMO's: only the pins on the maps are kept
@@ -72,7 +77,7 @@ def main():
     out = json.load(open(path))
     # place: the Hub's own key for the map's place, its region by the ROM (the Hub puts the Sevii Islands in Kanto):
     # names alone are ambiguous (Route 1 is in Kanto and Unova, Safari Zone in three regions), and rooms have no region
-    key = lambda m: f"{'Sinnoh' if m['id'] >= first['Sinnoh'] else 'Hoenn' if m['id'] >= first['Hoenn'] else 'Kanto'}|{clean(m['name'])}"
+    key = lambda m: f"{max((s, r) for r, s in first.items() if s <= m['id'])[1]}|{clean(m['name'])}"
     names = sorted({m["name"] for m in out["maps"]})
     matched = sorted({m["name"] for m in out["maps"] if key(m) in hub})
     cable = {m["id"] for m in out["maps"] if not m["name"]}  # Emerald's link rooms upstairs in Pokémon Centers: unnamed
