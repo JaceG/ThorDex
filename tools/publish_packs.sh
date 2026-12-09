@@ -1,9 +1,9 @@
 #!/bin/zsh
 # Rebuilds every guide pack and publishes them: tools/publish_packs.sh [--no-build] [--dry-run]
-# Packs and packs.json live at https://dl.getthordex.com/packs/ (S3 bucket getthordex-dl behind CloudFront), which
+# Packs and packs.json live at https://dl.getthordex.com/packs/ (S3 bucket getthordex-downloads behind CloudFront, in the ThorDex AWS account), which
 # 1.2.1 and later read (Packs.FEED). 1.2.0 and older read packs.json from the "packs" pre-release of JaceG/ThorDex:
 # unless GITHUB=0, that release gets a copy whose urls point at dl.getthordex.com, and nothing else (needs the AWS CLI
-# signed in, and gh for GitHub).
+# signed in to the ThorDex account: aws sso login --profile thordex, and gh for GitHub).
 # --no-build zips what's already in data-src/packs; --dry-run builds and zips but uploads nothing.
 # Needs the sources the importers read: data-src/romdocs, polishedcrystal, yellowlegacy, crystallegacy,
 # pokelavender, pokefirered, pokeyellow, pokeemerald, pokeemerald-expansion (its compresSmol tool), pokecrystal (built), and the ROMs in
@@ -11,7 +11,8 @@
 set -euo pipefail
 cd "${0:A:h}/.."
 REPO=JaceG/ThorDex GITHUB=${GITHUB:-1}
-BUCKET=getthordex-dl DIST=E1G28L1RA3JAKS DL=https://dl.getthordex.com
+BUCKET=getthordex-downloads DIST=E2YAOA9S1K8OYY DL=https://dl.getthordex.com
+export AWS_PROFILE=${AWS_PROFILE:-thordex}
 OUT=data-src/packs-release
 BUILD=1 DRY=0
 for a in "$@"; do case $a in --no-build) BUILD=0;; --dry-run) DRY=1;; *) echo "unknown option $a"; exit 1;; esac; done
