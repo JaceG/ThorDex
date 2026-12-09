@@ -88,6 +88,9 @@ final class GuideEntry {
         types.setPadding(0, a.dp(4), 0, a.dp(4));
         screen.fillTypes(types, m);
         titles.addView(types);
+        LinearLayout.LayoutParams chip = new LinearLayout.LayoutParams(WRAP, WRAP);
+        chip.bottomMargin = a.dp(4);
+        titles.addView(a.caughtChip(m), chip);
         String tx = in.optString("tx");
         if (!tx.isEmpty()) titles.addView(a.label(tx, 14, false, 0));
         head.addView(titles, new LinearLayout.LayoutParams(0, WRAP, 1));

@@ -655,6 +655,7 @@ final class AtlasScreen {
             }
         });
         groups.set(rows);
+        box.setTag(groups); // so a tick redraws it (Base.redrawCaught)
         panel.addView(box);
     }
 
@@ -695,6 +696,7 @@ final class AtlasScreen {
             }
         });
         groups.set(rows);
+        box.setTag(groups); // so a tick redraws it (Base.redrawCaught)
         panel.addView(box);
     }
 

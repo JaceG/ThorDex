@@ -374,6 +374,7 @@ final class DexScreen {
                 t[4] = m == picked ? Boolean.TRUE : null;
             }
             ((ImageView) t[0]).setImageBitmap(dex.sprite(m));
+            a.markCaught((ImageView) t[0], m, false);
             if (card) {
                 ((TextView) t[1]).setText(m.name);
                 ((TextView) t[2]).setText(Dex.number(m.num));
@@ -468,6 +469,9 @@ final class DexScreen {
         head.addView(titles, new LinearLayout.LayoutParams(0, WRAP, 1));
         Button onMap = a.button("Show on map");
         onMap.setOnClickListener(v -> a.showMonOnMap(m));
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(WRAP, WRAP);
+        gap.rightMargin = a.dp(8);
+        head.addView(a.caughtChip(m), gap);
         if (dex.hasMaps()) head.addView(onMap);
         col.addView(head);
 
