@@ -32,6 +32,8 @@ FORMAT = 8  # bump when this script's output changes, so every pack gets a new v
 # version goes up by ROMATLAS_REV (bump it when those Atlases change) and its credit says where the maps come from.
 ROMATLAS = os.path.join(ROOT, "data-src", "romatlas")
 ROMATLAS_REV = 3
+# What a guide's page leaves empty, read from its ROM (tools/import_romgaps.py): <slug>.json, taken by with_gaps()
+ROMGAPS = os.path.join(ROOT, "data-src", "romgaps")
 CREDIT = "Encounters, Pokédex data and sprites from ROMDocs by veturian (veturian.github.io/pokemon), used as published there."
 PARTS = ["Morning", "Day", "Evening", "Night"]  # Evening: Silver Mirror
 KIND = {"land": "Land route", "water": "Sea route", "city": "City / Town", "cave": "Cave / Dungeon"}  # the guide's own labels
@@ -48,6 +50,8 @@ GUIDE = {
     # their Atlases redrawn with each primary tileset's own split (import_frrom.prim_split): Kanto's FireRed tilesets
     # among Emerald's came out in stripes and magenta
     "brisk-emerald": {"rev": 1}, "heart-and-soul": {"rev": 1},
+    "elysium": {"rev": 1},
+    "ceruleum": {"rev": 1},  # rev 1: its 29 Pokémon missing from ROMDocs' Pokédex, move descriptions, held items (with_gaps)  # rev 1: items, tutor moves, held items and move effects from its ROMs (with_gaps)
     # the contest is held in the National Park, which has no map of its own for it here: the park shows both
     # Mystic Crystal's towers and dungeons have no drawn insides, only a pin on their town's map (Jace, 2026-12-02: put
     # their tables there); each town lists its own area too, to keep its tables
@@ -298,6 +302,31 @@ def import_atlas(html, dest, DATA, ITEMS, const=None):
     return True
 
 
+def with_gaps(const, slug):
+    """const, with what tools/import_romgaps.py read from the guide's ROM where the page has nothing: a whole constant
+    the page lacks (ITEMS), empty fields of its DX and MV entries (tutor moves, held items), and Pokémon its encounters
+    name but its Pokédex lacks (DXADD: their entries, sprites in "spr"). The page's values win."""
+    path = os.path.join(ROMGAPS, slug + ".json")
+    if not os.path.isfile(path):
+        return const
+    gaps = json.load(open(path, encoding="utf-8"))
+
+    add = gaps.get("DXADD", [])
+
+    def c(name):
+        v, g = const(name), gaps.get(name)
+        if name == "DX" and v is not None:
+            return [dict(e, **{f: x for f, x in (g or {}).get(e["k"], {}).items() if not e.get(f)}) for e in v] + add
+        if name == "MV" and v is not None:
+            return {k: dict(m, **{f: x for f, x in (g or {}).get(k, {}).items() if not m.get(f)}) for k, m in v.items()}
+        if name == "SPR" and add:
+            return dict(v or {}, **{e["k"]: e["spr"] for e in add if "spr" in e})
+        if name == "NAMEKEY" and add:
+            return dict(v or {}, **{e["n"]: e["k"] for e in add})
+        return v if g is None else v or g
+    return c
+
+
 def versioned(const, ver, slug=""):
     """The guide's data for one game version. ALT holds what the other version changes; this applies it the way the
     guide's page does when you pick that version (Aesthetic Red: Normal / Faithful). A guide's modes swap whole
@@ -343,7 +372,7 @@ def import_guide(slug, names, ver="", page=None):
     page: (html, const) for a guide that isn't a ROMDocs page (tools/import_pc.py): const(name) gives the same data a
     ROMDocs page holds, plus CREDIT and PACKDATE ("YYYY-MM-DD", the pack version's date)."""
     html, raw = page or (open(os.path.join(SRC, slug, "index.html"), encoding="utf-8").read(), None)
-    const = versioned(raw or consts(html), ver, slug)
+    const = versioned(raw or with_gaps(consts(html), slug), ver, slug)
     shared_sprites = ver and GUIDE.get(slug, {}).get("modes")  # a mode changes encounters only: sprites stay at the root
     DATA, DX, SPR, IM, PL = const("DATA"), const("DX"), const("SPR"), const("IM"), const("PL")
     NAMEKEY, TYPES = const("NAMEKEY") or {}, const("DEX") or {}  # DEX: types of every species in the encounters
@@ -385,8 +414,9 @@ def import_guide(slug, names, ver="", page=None):
         for idx, suffix in ((s[0], ""), (s[1], "b")):
             png = base64.b64decode(IM[idx] if isinstance(idx, int) else idx)
             open(os.path.join(dest, "sprites", f"{i:03d}{suffix}.png"), "wb").write(png)
-            if PL and isinstance(s[2], int):
-                open(os.path.join(dest, "sprites", f"{i:03d}{suffix}s.png"), "wb").write(shiny(png, PL[s[2]]))
+            pal = PL[s[2]] if PL and isinstance(s[2], int) else s[2] if isinstance(s[2], str) else None  # (with_gaps: inline)
+            if pal:
+                open(os.path.join(dest, "sprites", f"{i:03d}{suffix}s.png"), "wb").write(shiny(png, pal))
 
     ids = {}
     for i, e in enumerate(DX, 1):
@@ -422,7 +452,7 @@ def import_guide(slug, names, ver="", page=None):
             os.makedirs(os.path.join(dest, "items"))
         icons = const("ITIMG") or []
         m = re.search(r"\bconst\s+KINDL\s*=\s*\{([^}]*)\}", html)  # how an item is had: a JS object, not JSON
-        how = raw("KINDL") if raw else dict(re.findall(r"(\w+):'([^']*)'", m.group(1))) if m else {}
+        how = raw("KINDL") if raw else dict(re.findall(r"(\w+):'([^']*)'", m.group(1))) if m else const("KINDL") or {}
         for c, cname in enumerate(const("ITCATS") or []):
             db.execute("INSERT INTO item_category VALUES (?,?)", (c, cname))
         for n, it in enumerate(items, 1):
@@ -523,7 +553,8 @@ def import_guide(slug, names, ver="", page=None):
         [l for labels, _ in r["g"] for l in labels] if "g" in r else ["Day", "Night"] if r.get("n", "same") != "same" else [])}
     times = [p for p in PARTS if p in parts]
     json.dump({"id": slug, "name": name, "platform": "", "version": version, "tabs": tabs,
-               "credit": (const("CREDIT") or CREDIT) + (" Maps read from the game itself." if from_rom else ""),
+               "credit": (const("CREDIT") or CREDIT) + (" Maps read from the game itself." if from_rom else "")
+               + (" Where ROMDocs has gaps, filled in from the game itself." if os.path.isfile(os.path.join(ROMGAPS, slug + ".json")) else ""),
                "filters": [f for f in guide["filters"] if f != "time" or times], "methods": methods,
                "types": [t.capitalize() for t in types], "times": times, "region": const("REGION") or "",
                "versions": versions(html, slug) if alt or guide.get("modes") else [],

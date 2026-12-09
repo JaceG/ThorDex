@@ -390,9 +390,17 @@ def find_portraits(r, count):
     return None
 
 
+def area_name(n, areas, prefer="", region=""):
+    """A map section's name as the guide writes its area ("Route 1 (Part B)", "Safari Zone (Hoenn)"), or its own."""
+    hits = [a for a in areas if F.key_of(re.sub(r"\s*\(.*\)$", "", a)) == F.key_of(n)]
+    hits.sort(key=lambda a: (a.isupper(), F.key_of(prefer) not in F.key_of(a),  # "SHOAL CAVE": a second table
+                             F.key_of(region) not in F.key_of(a)))
+    return hits[0] if hits else n
+
+
 def read(slug, game):
     html = open(os.path.join(R.SRC, slug, "index.html"), encoding="utf-8").read()
-    const = R.consts(html)
+    const = R.with_gaps(R.consts(html), slug)  # a guide's items read from its ROM (tools/import_romgaps.py) get pins too
     DATA, ITEMS = const("DATA"), const("ITEMS") or []
     r = Rom(os.path.join(ROMS, game["rom"]))
     print(f"{slug}: {game['rom']} ({'FireRed' if r.game == 'fr' else 'Emerald'})")
@@ -428,11 +436,7 @@ def read(slug, game):
     region_of = lambda s: game.get("rename", {}).get(*[next((n for top, n in regions if s < top), regions[-1][1])] * 2)
 
     def guide_name(s):
-        n = place_raw.get(s, "")
-        hits = [a for a in areas if F.key_of(re.sub(r"\s*\(.*\)$", "", a)) == F.key_of(n)]
-        hits.sort(key=lambda a: (a.isupper(), F.key_of(game.get("prefer", "")) not in F.key_of(a),  # "SHOAL CAVE": a second table
-                                 F.key_of(region_of(s)) not in F.key_of(a)))
-        return hits[0] if hits else n
+        return area_name(place_raw.get(s, ""), areas, game.get("prefer", ""), region_of(s))
     place_raw.update(game.get("sections", {}))
     place = {s: guide_name(s) for s in place_raw}
 
