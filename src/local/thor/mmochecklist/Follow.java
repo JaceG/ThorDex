@@ -128,6 +128,9 @@ public final class Follow implements Runnable {
             int v = u32(iw, i);
             if (!ewram(v) || v + 44 > 0x02040000) continue;
             int score = saveBlock(ew, v - 0x02000000);
+            // pret's engines keep gSaveBlock1Ptr, gSaveBlock2Ptr and gPokemonStoragePtr side by side: a new game has
+            // few map references set yet (Recharged Yellow's first room scored 2), so that counts too
+            if (score > 0 && i + 12 <= iw.length && ewram(u32(iw, i + 4)) && ewram(u32(iw, i + 8))) score++;
             if (score > bestScore) { bestScore = score; best = 0x03000000 + i; }
         }
         return best;
