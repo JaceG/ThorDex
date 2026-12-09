@@ -143,7 +143,8 @@ what's new and offers to update; the first time, Android asks you to allow insta
   Pokédex data, encounter tables, items and sprites from [PokeMMO Hub](https://pokemmohub.com); region maps from
   [Team Synergy](https://synergymmo.com/region-maps/). Used with their permission. The Atlas of Kanto, the Sevii
   Islands and Hoenn is read from FireRed and Emerald, the games PokeMMO runs on, using the [pret](https://github.com/pret)
-  disassemblies for their formats.
+  disassemblies for their formats. Sinnoh's is drawn from Platinum's 3D maps with
+  [apicula](https://github.com/scurest/apicula) and [Blender](https://www.blender.org).
 
 Every game belongs to its makers. Thank you all!
 

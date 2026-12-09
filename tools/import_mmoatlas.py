@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""PokeMMO's Atlas: Kanto and the Sevii Islands from FireRed (USA 1.1) and Hoenn from Emerald (USA), the ROMs PokeMMO
-runs on (their SHA-1s match the copies in PokeMMO's own roms folder, 2026-12-07). Writes assets/atlas/.
+"""PokeMMO's Atlas: Kanto and the Sevii Islands from FireRed (USA 1.1), Hoenn from Emerald (USA) and Sinnoh from
+Platinum (USA), the ROMs PokeMMO runs on (their SHA-1s match the copies in PokeMMO's own roms folder, 2026-12-07 and
+2026-12-09). Writes assets/atlas/.
 
-  python3 tools/import_mmoatlas.py      # data-src/roms/firered.gba, emerald.gba -> assets/atlas/
+  python3 tools/import_ndsatlas.py      # first, once: draws Sinnoh -> data-src/ndsatlas/platinum.json
+  python3 tools/import_mmoatlas.py      # data-src/roms/firered.gba, emerald.gba + platinum.json -> assets/atlas/
+
+Sinnoh's maps are drawn by tools/import_ndsatlas.py (DS maps are 3D models); they have doors only, no item pins yet.
 
 The maps, doors and item places are read by tools/import_frrom.py, as for the FireRed and Emerald hacks. The wild
 Pokémon are not: PokeMMO has its own, so each map keeps none and the app lists PokeMMO Hub's rows for the place the
@@ -10,7 +14,7 @@ map is named for (Dex.placeKeyFor). Trainers and the games' fixed Pokémon are l
 its own teams and has its own legendaries, so the games' would be wrong (a guess, not checked against PokeMMO). The
 item pins are the games', kept by Jace's choice (2026-12-07).
 """
-import os, shutil, sqlite3
+import json, os, shutil, sqlite3
 
 import import_frrom as F
 import import_romatlas as A
@@ -42,7 +46,10 @@ def part(name):
 
 def main():
     (fr, fr_items), (em, em_items) = part("firered.gba"), part("emerald.gba")
-    ad, imgs = A.merge([fr, em])
+    pt = json.load(open(os.path.join(ROOT, "data-src", "ndsatlas", "platinum.json")))
+    pt = (pt["ATLASDATA"], pt["ATLASIMGS"])
+    first = {"Hoenn": len(fr[0]["maps"]), "Sinnoh": len(fr[0]["maps"]) + len(em[0]["maps"])}  # each ROM's maps, in order
+    ad, imgs = A.merge([fr, em, pt])
     shutil.rmtree(os.path.join(DEST, "atlas"), ignore_errors=True)
     keys = {i["k"] for i in fr_items}
     items = fr_items + [i for i in em_items if i["k"] not in keys]  # an item pin names its item by key
@@ -50,7 +57,6 @@ def main():
         i["loc"] = []  # the games' item lists aren't PokeMMO's: only the pins on the maps are kept
     assert R.import_atlas(None, DEST, [], items, const={"ATLASDATA": ad, "ATLASIMGS": imgs}.get)
     # which maps have a PokeMMO Hub place of their name, so the app lists its Pokémon (as Dex.placeKeyFor matches)
-    import json
     from import_data import clean
     db = sqlite3.connect(os.path.join(DEST, "dex.db"))
     hub = {k for (k,) in db.execute("SELECT DISTINCT loc_key FROM location")}
@@ -58,7 +64,7 @@ def main():
     out = json.load(open(path))
     # place: the Hub's own key for the map's place, its region by the ROM (the Hub puts the Sevii Islands in Kanto):
     # names alone are ambiguous (Route 1 is in Kanto and Unova, Safari Zone in three regions), and rooms have no region
-    key = lambda m: f"{'Kanto' if m['id'] < len(fr[0]['maps']) else 'Hoenn'}|{clean(m['name'])}"
+    key = lambda m: f"{'Sinnoh' if m['id'] >= first['Sinnoh'] else 'Hoenn' if m['id'] >= first['Hoenn'] else 'Kanto'}|{clean(m['name'])}"
     names = sorted({m["name"] for m in out["maps"]})
     matched = sorted({m["name"] for m in out["maps"] if key(m) in hub})
     cable = {m["id"] for m in out["maps"] if not m["name"]}  # Emerald's link rooms upstairs in Pokémon Centers: unnamed
