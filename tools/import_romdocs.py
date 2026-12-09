@@ -37,8 +37,9 @@ PARTS = ["Morning", "Day", "Evening", "Night"]  # Evening: Silver Mirror
 KIND = {"land": "Land route", "water": "Sea route", "city": "City / Town", "cave": "Cave / Dungeon"}  # the guide's own labels
 # What each guide shows, decided one guide at a time with Jace. Unlisted guides get the default below.
 GUIDE = {
-    # its encounter tables switch between two modes; the Pokédex is the same in both
-    "silver-mirror": {"modes": {"title": "Encounter mode", "swap": {"DATA": "DATA_G"}, "versions": [
+    # its encounter tables switch between two modes; the Pokédex is the same in both. rev 1: Route 28 and Silver Cave
+    # moved to Johto's overview
+    "silver-mirror": {"rev": 1, "modes": {"title": "Encounter mode", "swap": {"DATA": "DATA_G"}, "versions": [
         ["", "Classic", "Wild encounters as Classic mode has them"],
         ["g", "Alternate Gen 2", "Wild encounters as Alternate Gen 2 mode has them"]]}},
     # the page flags its gyms and Oak's lab for their town's Surf and fishing tables: no Gen 3 gym has a wild header
@@ -356,7 +357,9 @@ def import_guide(slug, names, ver="", page=None):
     shutil.rmtree(dest, ignore_errors=True)
     os.makedirs(os.path.join(dest, "sprites") if not shared_sprites else dest)
     db = sqlite3.connect(os.path.join(dest, "dex.db"))
-    for (sql,) in sqlite3.connect(APP_DB).execute("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type DESC"):
+    # item and item_category: the app's (PokeMMO's Items tab) needs a category; a guide's item may have none
+    for (sql,) in sqlite3.connect(APP_DB).execute("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL"
+                                                  " AND tbl_name NOT IN ('item', 'item_category') ORDER BY type DESC"):
         db.execute(sql)
     db.executescript("""
         ALTER TABLE pokemon ADD COLUMN num INTEGER;
