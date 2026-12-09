@@ -973,7 +973,8 @@ def read(slug, game):
     comps.sort(key=len, reverse=True)
     box = {}
     for comp in comps:
-        rg = max({region(c) for c in comp}, key=lambda x: sum(region(c) == x for c in comp))
+        # a tie (Route 28 + Silver Cave: one Kanto landmark, one Johto) goes to Johto, the same on every run
+        rg = max(("Johto", "Kanto"), key=lambda x: sum(region(c) == x for c in comp))
         x0, y0 = min(pos[c][0] for c in comp), min(pos[c][1] for c in comp)
         shift = (box[rg][0] - x0, box[rg][3] + 8 - y0) if rg in box else (-x0, -y0)
         for c in comp:
