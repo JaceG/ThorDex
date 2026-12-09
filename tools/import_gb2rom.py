@@ -37,8 +37,8 @@ HACKS = {
         "slug": "crystal-clear", "name": "Crystal Clear", "sha1": "84d5c4924c3f1f3fc690669148b7e392948fb23d",
         "credit": "Pokédex, encounters, items, maps and sprites read from the Crystal Clear ROM (by ShockSlayer), "
                   "using the pret Crystal disassembly for its formats.",
-        # the ROM names no version (its only date: a "CRYSTAL CLEAR 2018" trophy); a guess: v2.6.0, the latest listed
-        # release (2026-03-13 on a ROM site) before this copy (2026-11-22); ShockSlayer posts versions only on Discord
+        # v2.6.0, Standard Colors build: the ROM names no version (its only date: a "CRYSTAL CLEAR 2018" trophy), but its
+        # SHA-1 is v2.6.0's in published ROM hash lists; date: v2.6.0's release (2026-03-13 on a ROM site)
         "date": "2026-03-13", "rev": 0},
     "pokecrystal": {"sha1": None, "path": os.path.join(PRET, "pokecrystal.gbc")},  # pret's build: the check only
 }
