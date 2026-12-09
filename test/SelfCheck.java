@@ -2,6 +2,7 @@ import local.thor.mmochecklist.Catch;
 import local.thor.mmochecklist.Dex;
 import local.thor.mmochecklist.Filters;
 import local.thor.mmochecklist.Follow;
+import local.thor.mmochecklist.ItemFinder;
 import local.thor.mmochecklist.MainActivity;
 import local.thor.mmochecklist.MonGroups;
 import local.thor.mmochecklist.Packs;
@@ -178,7 +179,7 @@ public class SelfCheck {
         // Follow: a SaveBlock1 passes only with your map and spot on the guide's maps, and its map references fit too
         java.util.Map<String, int[]> gen3 = new java.util.HashMap<>();
         gen3.put("0.0", new int[]{30, 30}); gen3.put("0.9", new int[]{20, 20}); gen3.put("3.1", new int[]{10, 10});
-        Follow f3 = new Follow(gen3, 0, null);
+        Follow f3 = new Follow(gen3, 0, 0, null);
         byte[] sb = new byte[44];
         sb[0] = 5; sb[2] = 7; sb[4] = 0; sb[5] = 9;           // x 5, y 7 on map 0.9
         for (int w = 12; w <= 36; w += 8) { sb[w] = -1; sb[w + 1] = -1; }
@@ -193,9 +194,13 @@ public class SelfCheck {
         check(f3.saveBlock(sb, 0) == 0, "SaveBlock1: a map reference with its spot off its map fails");
         java.util.Map<String, int[]> gen1 = new java.util.HashMap<>();
         gen1.put("12", new int[]{10, 18});
-        Follow f1 = new Follow(gen1, 0, null);
+        Follow f1 = new Follow(gen1, 0, 0, null);
         check(f1.fitsGb(new byte[]{12, 0, 0, 17, 9}, 0) && !f1.fitsGb(new byte[]{12, 0, 0, 18, 9}, 0), "Game Boy: map, then y and x");
         check(!f1.fitsGb(new byte[]{12, 0, 0, 0, 0}, 0), "Game Boy: 0,0 is cleared memory, not you");
+        // the item finder: flag n is byte n / 8, bit n % 8 (FireRed's hidden items from 0x3E8: byte 125)
+        byte[] fl = new byte[0x200];
+        fl[0x3EA / 8] = (byte) (1 << (0x3EA % 8));
+        check(ItemFinder.picked(fl, 0x3EA) && !ItemFinder.picked(fl, 0x3E9) && !ItemFinder.picked(null, 0x3EA), "flag bits");
         gen3.put("0.0", new int[]{30, 30});
         check(f3.saveBlock(new byte[44], 0) == 0, "SaveBlock1: all zeros is cleared memory");
     }

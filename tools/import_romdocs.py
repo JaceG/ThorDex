@@ -48,6 +48,15 @@ FOLLOW_AT = {
     "crystal-clear": 0xDA3A, "mystic-crystal": 0xDC83, "silver-mirror": 0xDCCF, "crystal-inheritance": 0xDCA2,
     "yellow-legacy": 0xD3AB, "static-yellow": 0xD35D, "yellow-rediscovered": 0xD371,
 }
+# The item finder: where a Game Boy game keeps the flags its hidden items set (wEventFlags on Crystal's engine,
+# wObtainedHiddenItemsFlags on Yellow's), from the .sym files above, Orange's own comments (byte $D952) and, for the
+# ROM-only hacks, "ld hl, wEventFlags / call FlagAction / ret" (EventFlagAction; it gives Crystal Legacy's .sym answer).
+# Not found: Crystal Clear, Crystal Inheritance (the finder then can't tell picked-up items). Yellow Rediscovered's is
+# read from its ROM (tools/import_gb1rom.py: hidden_flags).
+FLAGS_AT = {
+    "polished-crystal": 0xDA5A, "crystal-legacy": 0xDA7D, "prism": 0xDA72, "orange": 0xD952, "lavender": 0xDA58,
+    "mystic-crystal": 0xDA2D, "silver-mirror": 0xDA8E, "yellow-legacy": 0xD6EF, "static-yellow": 0xD6EF,
+}
 # What each guide shows, decided one guide at a time with Jace. Unlisted guides get the default below.
 GUIDE = {
     # its encounter tables switch between two modes; the Pokédex is the same in both. rev 1: Route 28 and Silver Cave
@@ -204,6 +213,24 @@ def alias_areas(maps, table):
             hit[0].setdefault("areas", []).append([name, where[k] if isinstance(where, dict) else ""])
 
 
+def page_flags(ad, slug):
+    """The item finder's flags for a page's own Atlas, which has none: each hidden item's, by its map and spot, and
+    where the game keeps them, as tools/import_romgaps.py read them from the ROM (HIDDENFLAGS, FLAGSAT)."""
+    path = os.path.join(ROMGAPS, slug + ".json")
+    g = json.load(open(path, encoding="utf-8")) if os.path.isfile(path) else {}
+    hidden = g.get("HIDDENFLAGS") or {}
+    for m in ad["maps"]:
+        spots = {(x, y): f for x, y, f in hidden.get(str(m.get("key", "")).replace("-", "."), [])}
+        cx, cy = m.get("crop") or [0, 0]
+        for p in m["pins"] if spots else []:
+            if p[0] == "item" and p[5] == "h" and len(p) < 8:
+                f = spots.get(((p[1] + cx) // 16, (p[2] + cy) // 16))
+                if f is not None:
+                    p.append(f)
+    if g.get("FLAGSAT") and not ad.get("flagsAt"):
+        ad["flagsAt"] = g["FLAGSAT"]
+
+
 def add_maps(ad, imgs, slug):
     """The page's Atlas with the maps it lacks, drawn from the ROM (tools/import_romgaps.py: ATLASADD), after its own:
     their doors to its maps found by key, and an indoor pin of its own at such a door, with nowhere to go, now going in
@@ -249,6 +276,7 @@ def import_atlas(html, dest, DATA, ITEMS, const=None):
     if not ad or not imgs:
         return False
     ad, imgs = add_maps(ad, imgs, os.path.basename(dest))
+    page_flags(ad, os.path.basename(dest))
     os.makedirs(os.path.join(dest, "atlas"))
     for i, b64 in enumerate(imgs):
         open(os.path.join(dest, "atlas", f"{i}.webp"), "wb").write(base64.b64decode(b64))
@@ -323,6 +351,8 @@ def import_atlas(html, dest, DATA, ITEMS, const=None):
                 continue
             p["c"].append([desc, it["n"]])
             p["keys"].append([it["k"], desc])
+            if pin[5] == "h" and len(pin) > 7 and pin[7] is not None:
+                p["f"] = pin[7]  # its flag, set once it's picked up (the app's item finder)
             if not tm:
                 p["k"] = "item"
         for p in spot.values():
@@ -353,11 +383,34 @@ def import_atlas(html, dest, DATA, ITEMS, const=None):
                 keep["crop"] = m["crop"]  # the picture starts this far into the map (a ROMDocs page's Saffron City)
         keep.update({"wild": wild, "pins": pins, "items": items, "inWild": area is not None})
         out.append(keep)
+    flags_at = ad.get("flagsAt") or FLAGS_AT.get(os.path.basename(dest))  # the item finder: where the game keeps its flags
     json.dump({"maps": out, "trainers": ad.get("trainers") or [], "other": ad.get("other") or [],
+               **({"flagsAt": flags_at} if flags_at else {}),
                "regions": ad.get("regions") or [r for r in ("Johto", "Kanto", "Sevii", "Hoenn") if any(m.get("region") == r for m in out)]
                + sorted({m["region"] for m in out if m.get("region") and m["region"] not in ("Johto", "Kanto", "Sevii", "Hoenn")})},
               open(os.path.join(dest, "atlas", "atlas.json"), "w"), ensure_ascii=False)
     return True
+
+
+def event_flags(src):
+    """{EVENT_X: its number} from a pokecrystal-based source's constants/event_flags.asm (const_def, const, const_skip,
+    const_next), for the item finder: a hidden item's event flag is set once it's picked up."""
+    out, n = {}, 0
+    for line in open(os.path.join(src, "constants", "event_flags.asm"), encoding="utf-8", errors="replace"):
+        w = line.split(";")[0].split()
+        if not w:
+            continue
+        arg = (lambda s: int(s.replace("$", "0x"), 0) if s and re.fullmatch(r"\$?[0-9a-fA-Fx]+", s) else None)(w[1].rstrip(",") if len(w) > 1 else "")
+        if w[0] == "const_def":
+            n = arg or 0
+        elif w[0] == "const_next" and arg is not None:
+            n = arg
+        elif w[0] == "const_skip":
+            n += arg or 1
+        elif w[0] == "const" and len(w) > 1:
+            out[w[1]] = n
+            n += 1
+    return out
 
 
 def rom_number(m):

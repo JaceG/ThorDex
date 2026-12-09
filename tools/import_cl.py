@@ -697,6 +697,7 @@ def tilesets():
 def atlas(maps, landmark, lm_index, sub_of, rows, statics, ikey, name, species, fruit, fruit_c, ts, script_gifts):
     """(ATLASDATA, ATLASIMGS) as pc_atlas.build makes them: every map drawn from its blocks, metatiles and tiles in the
     palettes LoadMapPals picks, the towns and routes placed on a Johto and a Kanto overview by their connections, pins."""
+    events = import_romdocs.event_flags(SRC)  # the item finder: hidden items' event flags
     keep = [c for c, mp in sorted(maps.items(), key=lambda x: x[1]["order"]) if mp["camel"] in ts["blk"]]
     ids = {c: i for i, c in enumerate(keep)}
 
@@ -854,9 +855,9 @@ def atlas(maps, landmark, lm_index, sub_of, rows, statics, ikey, name, species, 
     for c in keep:
         src, body, pins = lines(maps[c]["file"]), labelled(maps[c]["file"]), []
 
-        def item_pin(x, y, item, how, note=""):
-            if item in ikey:
-                pins.append(["item", *at(x, y), ikey[item]["k"], [], how, note])
+        def item_pin(x, y, item, how, note="", flag=None):
+            if item in ikey:  # a hidden item's event flag, set once it's picked up (the app's item finder)
+                pins.append(["item", *at(x, y), ikey[item]["k"], [], how, note] + ([flag] if flag is not None else []))
         for x, y, dest, n in warps[c]:
             if dest not in ids:
                 continue
@@ -870,7 +871,7 @@ def atlas(maps, landmark, lm_index, sub_of, rows, statics, ikey, name, species, 
             if a and len(a) == 4 and a[2] == "BGEVENT_ITEM" and a[3] in body:
                 h = next((args(x, "hiddenitem") for x in body[a[3]] if args(x, "hiddenitem")), None)
                 if h:
-                    item_pin(a[0], a[1], h[0], "h")
+                    item_pin(a[0], a[1], h[0], "h", flag=events.get(h[1]) if len(h) > 1 else None)
             a = args(l, "object_event")
             if not a or len(a) != 13 or a[11] not in body:
                 continue

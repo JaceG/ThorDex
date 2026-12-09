@@ -972,7 +972,7 @@ def build(r, hack):
         nm = mapsec_name(maps[c]["mapsec"])
         for kind, x, y, data in facts[c]:
             if kind == "item" and data[0] in ikey:
-                item, qty, how = data
+                item, qty, how = data[:3]
                 spot = [nm, area_index.get(nm, -1), how, f"×{qty}" if qty > 1 else ""]
                 if spot not in ikey[item]["loc"]:
                     ikey[item]["loc"].append(spot)

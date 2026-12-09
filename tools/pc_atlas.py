@@ -6,7 +6,7 @@ maps [{id, key, name, w, h, crop, links, part, wl, ws, pins, im, world, region, 
 Maps are drawn at 1x (8-px tiles, 32-px blocks), as the game draws them by day: a map that is always dark (a cave)
 keeps its own time of day. Event coordinates are 16-px steps; a pin sits at the middle of its step.
 """
-import base64, os, re, subprocess, tempfile
+import base64, os, re, subprocess, sys, tempfile
 
 BLOCK, STEP = 32, 16
 DIRS = {"north": "North", "south": "South", "west": "West", "east": "East"}
@@ -22,6 +22,7 @@ def build(P, ctx):
     (ctx -> {(class, id): party}), region_of (a landmark's index -> its region)."""
     lines, args, code = P.lines, P.args, P.code
     maps, landmark = ctx["maps"], ctx["landmark"]
+    event_flag = sys.modules["import_romdocs"].event_flags(P.SRC)  # the item finder: hidden items' event flags
 
     # ---------- the game's map table, with what drawing needs ----------
     consts = [args(l, "map_const")[0] for l in lines("constants/map_constants.asm") if args(l, "map_const") and len(args(l, "map_const")) == 3]
@@ -317,10 +318,10 @@ def build(P, ctx):
         def at(x, y):
             return int(x) * STEP + STEP // 2, int(y) * STEP + STEP // 2
 
-        def item_pin(x, y, item, how, note=""):
+        def item_pin(x, y, item, how, note="", flag=None):
             it = ctx["item_of"](item)
-            if it:
-                pins.append(["item", *at(x, y), it["k"], [], how, note])
+            if it:  # a hidden item's event flag, set once it's picked up (the app's item finder)
+                pins.append(["item", *at(x, y), it["k"], [], how, note] + ([flag] if flag is not None else []))
         for x, y, dest, n in warps[c]:
             if dest not in ids:
                 continue
@@ -341,7 +342,7 @@ def build(P, ctx):
             if a and len(a) > 2:
                 m = re.match(r"BGEVENT_ITEM\s*\+\s*(\w+)", a[2])
                 if m:
-                    item_pin(a[0], a[1], m.group(1), "h")
+                    item_pin(a[0], a[1], m.group(1), "h", flag=event_flag.get(a[3]) if len(a) > 3 else None)
             a = args(l, "fruittree_event")
             if a:
                 item_pin(a[0], a[1], a[3], "b")

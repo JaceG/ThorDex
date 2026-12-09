@@ -766,7 +766,32 @@ def build(r, atlas=True, sprites=True):
     if atlas:
         out["ATLASDATA"], out["ATLASIMGS"] = build_atlas(r, maps, reach, rows, area_of, sub_of, hidden, gifts, statics, ikey,
                                                          display, cgb, pal_c, map_c, first_indoor, num_city)
+        out["ATLASDATA"]["flagsAt"] = hidden_flags(r, out["ATLASDATA"])
     return out
+
+
+def hidden_flags(r, ad):
+    """The item finder's flags: a hidden item is picked up once bit i of wObtainedHiddenItemsFlags is set, i its place in
+    HiddenItemCoords (map, y, x). pret's HiddenItems loads both in a row: ld hl, HiddenItemCoords / call
+    FindHiddenItemOrCoinsIndex / ld [wHiddenItemOrCoinsIndex], a / ld hl, wObtainedHiddenItemsFlags / ld a,
+    [wHiddenItemOrCoinsIndex] (Yellow: 0x75F74; Yellow Rediscovered: its flags at D703, 0x14 past Yellow's, as its map
+    is). Puts each hidden-item pin's flag on it; gives the flags' address, None if the routine isn't found."""
+    d = r.d
+    m = re.search(rb"\x21(..)\xcd..\xea(..)\x21(..)\xfa\2", d, re.S)
+    if not m:
+        return None
+    coords = m.start() // 0x4000 * 0x4000 + int.from_bytes(m.group(1), "little") - 0x4000
+    index, i = {}, 0
+    while d[coords + 3 * i] != 0xFF:
+        index.setdefault((d[coords + 3 * i], d[coords + 3 * i + 2], d[coords + 3 * i + 1]), i)  # (map, x, y)
+        i += 1
+    for mp in ad["maps"]:
+        for pin in mp["pins"]:
+            if pin[0] == "item" and pin[5] == "h":
+                f = index.get((int(mp["rom"][0]), (pin[1] - STEP // 2) // STEP, (pin[2] - STEP // 2) // STEP))
+                if f is not None:
+                    pin.append(f)
+    return int.from_bytes(m.group(3), "little")
 
 
 # ---------- the Atlas ----------

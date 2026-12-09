@@ -43,7 +43,10 @@ final class AtlasScreen {
     static final Map<String, String> REGION_NAMES = new LinkedHashMap<>();
     static { REGION_NAMES.put("Kanto", "Kanto"); REGION_NAMES.put("Sevii", "Sevii Islands"); REGION_NAMES.put("Hoenn", "Hoenn"); }
 
-    static final class Pin { String k, t, d; int x, y, trainer = -1; int[] to; String[][] contents; }
+    static final class Pin {
+        String k, t, d; int x, y, trainer = -1; int[] to; String[][] contents;
+        boolean hidden; int flag = -1; // the item finder: a hidden item, and its flag in the game (set once picked up)
+    }
 
     static final class AMap {
         int id, w, h, im, part;
@@ -91,6 +94,11 @@ final class AtlasScreen {
     Button follow; // null when the guide's maps have no numbers (PokeMMO's, a guide built before Follow)
     TextView followNote;
     Follow reader;
+    Button finderButton; // the item finder, beside Follow
+    ItemFinder finder;
+    int flagsAt; // where the game keeps its flags (atlas.json "flagsAt"): hidden items picked up; 0 if unknown
+    byte[] flags; // as last read
+    AMap youOn; int youX, youY; // where Follow last saw you
 
     AtlasScreen(Base a, Dex dex) {
         this.a = a;
@@ -128,6 +136,9 @@ final class AtlasScreen {
             follow = a.button("Follow");
             follow.setOnClickListener(v -> setFollow(!Base.prefs.getBoolean("follow", false)));
             places.addView(follow);
+            finderButton = a.button("Item finder");
+            finderButton.setOnClickListener(v -> setFinder(finder == null));
+            places.addView(finderButton);
         }
         back = a.button("‹ Back");
         back.setOnClickListener(v -> goBack());
@@ -182,10 +193,17 @@ final class AtlasScreen {
         drawChips();
         showRegion();
         map.shown = on -> {
-            if (on == null) stopReader(); // gone for good: its screen was closed
-            else if (reader != null) reader.visible = on;
+            if (on == null) { stopReader(); stopFinder(); } // gone for good: its screen was closed
+            else {
+                if (reader != null) reader.visible = on;
+                if (finder != null && !on) finder.steps = -1; // the sticks go back to their own colour while hidden
+            }
         };
-        if (follow != null) setFollow(Base.prefs.getBoolean("follow", false));
+        if (follow != null) {
+            setFollow(Base.prefs.getBoolean("follow", false));
+            if (Base.prefs.getBoolean("finder", false)) setFinder(true);
+            else a.toggle(finderButton, false);
+        }
     }
 
     // ---------- data ----------
@@ -202,6 +220,7 @@ final class AtlasScreen {
             trainers = j.optJSONArray("trainers") != null ? j.getJSONArray("trainers") : new JSONArray();
             JSONArray o = j.optJSONArray("other");
             for (int i = 0; o != null && i < o.length(); i++) other.add(new int[]{o.getInt(i)});
+            flagsAt = j.optInt("flagsAt", 0);
             JSONArray rs = j.optJSONArray("regions");
             for (int i = 0; rs != null && i < rs.length(); i++) regions.add(rs.getString(i));
         } catch (Exception e) {
@@ -246,10 +265,15 @@ final class AtlasScreen {
             pin.k = p.getString("k"); pin.x = p.getInt("x"); pin.y = p.getInt("y"); pin.t = p.optString("t"); pin.d = p.optString("d");
             pin.to = ints(p.optJSONArray("to"));
             pin.trainer = p.optInt("tr", -1);
+            pin.flag = p.optInt("f", -1);
+            pin.hidden = pin.d.startsWith("Hidden item");
             JSONArray c = p.optJSONArray("c");
             if (c != null && c.length() > 0) {
                 pin.contents = new String[c.length()][];
-                for (int k = 0; k < c.length(); k++) pin.contents[k] = new String[]{c.getJSONArray(k).getString(0), c.getJSONArray(k).getString(1)};
+                for (int k = 0; k < c.length(); k++) {
+                    pin.contents[k] = new String[]{c.getJSONArray(k).getString(0), c.getJSONArray(k).getString(1)};
+                    pin.hidden |= pin.contents[k][0].startsWith("Hidden item");
+                }
             }
             m.pins.add(pin);
         }
@@ -312,6 +336,8 @@ final class AtlasScreen {
         a.toggle(follow, on);
         stopReader();
         map.setYou(null, 0, 0);
+        youOn = null;
+        if (!on && finder != null) setFinder(false); // the finder needs to know where you are
         followNote.setVisibility(on ? View.VISIBLE : View.GONE);
         if (!on) return;
         followNote.setText("Looking for RetroArch…");
@@ -324,10 +350,12 @@ final class AtlasScreen {
             }
             sizes.put(e.getKey(), new int[]{w, h});
         }
-        reader = new Follow(sizes, Base.game.followAt, new Follow.Listener() {
+        reader = new Follow(sizes, Base.game.followAt, flagsAt, new Follow.Listener() {
             public void at(String rom, int x, int y) { followed(rom, x, y); }
             public void state(int state) { followState(state); }
+            public void flags(byte[] f) { flags = f; finderNote(); }
         });
+        reader.wantFlags = finder != null;
         Thread t = new Thread(reader, "Follow");
         t.setDaemon(true);
         t.start();
@@ -336,6 +364,46 @@ final class AtlasScreen {
     void stopReader() {
         if (reader != null) reader.stop();
         reader = null;
+    }
+
+    /** The item finder: the stick lights lead you to the hidden items on your map (needs Follow). */
+    void setFinder(boolean on) {
+        Base.prefs.edit().putBoolean("finder", on).apply();
+        a.toggle(finderButton, on);
+        stopFinder();
+        if (!on) { if (reader != null) reader.wantFlags = false; followNote.setVisibility(View.GONE); return; }
+        finder = new ItemFinder(a);
+        if (reader == null) setFollow(true);
+        reader.wantFlags = true;
+        finderNote();
+    }
+
+    void stopFinder() {
+        if (finder != null) finder.stop();
+        finder = null;
+    }
+
+    /** The finder's line: how far the nearest hidden item is, and its name only once you're next to it. */
+    void finderNote() {
+        if (finder == null || youOn == null) return;
+        Pin p = finder.update(youOn, youX, youY, flags);
+        String note;
+        if (p == null) note = flagsAt == 0 ? "No hidden items on this map." : "No hidden items left on this map.";
+        else {
+            int s = finder.steps;
+            note = s <= 1 ? (p.contents != null && p.contents.length == 1 ? p.contents[0][1] : p.t) + " here: face it and press A."
+                    : "Hidden item: " + s + " steps " + direction(p.x - youX, p.y - youY) + ".";
+        }
+        if (p != null && flagsAt == 0) note += " (This guide can't tell which ones you've picked up.)";
+        followNote.setText(note);
+        followNote.setVisibility(View.VISIBLE);
+    }
+
+    static String direction(int dx, int dy) {
+        String ns = dy < -8 ? "north" : dy > 8 ? "south" : "", ew = dx < -8 ? "west" : dx > 8 ? "east" : "";
+        if (Math.abs(dx) > 3 * Math.abs(dy)) ns = "";
+        if (Math.abs(dy) > 3 * Math.abs(dx)) ew = "";
+        return ns.isEmpty() || ew.isEmpty() ? ns + ew : ns + "-" + ew;
     }
 
     void followed(String rom, int x, int y) {
@@ -349,6 +417,10 @@ final class AtlasScreen {
         if (m != selected) openMap(m, spot);
         map.setYou(m, spot[0], spot[1]);
         followNote.setVisibility(View.GONE);
+        youOn = m;
+        youX = spot[0];
+        youY = spot[1];
+        finderNote();
     }
 
     void followState(int state) {
@@ -356,7 +428,11 @@ final class AtlasScreen {
                 : state == Follow.NO_GAME ? "RetroArch is open: start your game in it."
                 : state == Follow.LOOKING ? "Finding you in the game…"
                 : state == Follow.WALK ? "Walk a few steps so ThorDex can find you." : null;
-        if (state != Follow.FOLLOWING) map.setYou(null, 0, 0);
+        if (state != Follow.FOLLOWING) {
+            map.setYou(null, 0, 0);
+            youOn = null;
+            if (finder != null) finder.steps = -1; // the sticks go back to their own colour until it finds you again
+        }
         followNote.setText(note == null ? "" : note);
         followNote.setVisibility(note == null ? View.GONE : View.VISIBLE);
     }

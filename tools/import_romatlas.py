@@ -532,6 +532,7 @@ def merge(parts):
     """One Atlas from several (a game in several ROMs): each one's maps, pictures, trainers and portraits after the
     ones before, and every index into them moved along."""
     out, imgs = {"maps": [], "trainers": [], "portraits": [], "other": []}, []
+    out["flagsAt"] = parts[0][0].get("flagsAt")
     for part, (ad, im) in enumerate(parts):
         mo, to, po, io = len(out["maps"]), len(out["trainers"]), len(out["portraits"]), len(imgs)
         for e in ad["maps"]:

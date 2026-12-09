@@ -886,7 +886,7 @@ def build(r, atlas=True, sprites=True):
                 found(d[s_], c, "g", f"×{d[s_ + 1]}" if d[s_ + 1] > 1 else "")
         for x, y, kind, s_ in maps[c]["bgs"]:
             if kind == 7:  # BGEVENT_ITEM: hiddenitem's flag, then the item
-                hidden.setdefault(c, []).append((x, y, d[s_ + 2]))
+                hidden.setdefault(c, []).append((x, y, d[s_ + 2], d[s_] | d[s_ + 1] << 8))  # the item, the event flag
                 found(d[s_ + 2], c, "h")
     fruit_item = lambda t: d[w["FruitTreeItems"] + t - 1]
     for c, x, y, t in fruit:
@@ -1043,9 +1043,9 @@ def build_atlas(r, maps, draw, rows, landmark, kanto_from, labels, hidden, gifts
     for c in keep:
         m, pins = maps[c], []
 
-        def item(x, y, i, how, note=""):
-            if i in ikey:
-                pins.append(["item", *at(x, y), ikey[i]["k"], [], how, note])
+        def item(x, y, i, how, note="", flag=None):
+            if i in ikey:  # a hidden item's event flag, set once it's picked up (the app's item finder)
+                pins.append(["item", *at(x, y), ikey[i]["k"], [], how, note] + ([flag] if flag is not None else []))
         for x, y, n, dest in m["warps"]:
             if dest not in ids:
                 continue
@@ -1061,8 +1061,8 @@ def build_atlas(r, maps, draw, rows, landmark, kanto_from, labels, hidden, gifts
                 t = trainer(d[s_ + 2], d[s_ + 3])
                 if t:
                     pins.append(["trainer", *at(x, y), t[0], [], "Trainer battle", t[1]])
-        for x, y, i in hidden.get(c, []):
-            item(x, y, i, "h")
+        for x, y, i, flag in hidden.get(c, []):
+            item(x, y, i, "h", flag=flag)
         for mc, x, y, t in fruit:
             if mc == c and x is not None:
                 item(x, y, fruit_item(t), "b")
@@ -1231,7 +1231,7 @@ def check_crystalclear(r, c):
     assert ["Route 30", r30, "g", ""] in items["antidote"]["loc"] and ["Route 30", r30, "h", ""] in items["potion"]["loc"]
     atlas = check_common(c)
     pins = atlas[("Route 30", None)]["pins"]
-    assert ["item", 8 * 16 + 8, 35 * 16 + 8, "antidote", [], "g", ""] in pins and ["item", 8 * 16 + 8, 6 * 16 + 8, "potion", [], "h", ""] in pins
+    assert ["item", 8 * 16 + 8, 35 * 16 + 8, "antidote", [], "g", ""] in pins and ["item", 8 * 16 + 8, 6 * 16 + 8, "potion", [], "h", ""] in [p[:7] for p in pins]  # its flag after
     # Route 30's trainer at x 2, y 28: trainer header a9 05 15 01: class $15 (Youngster), party 1: TrainerGroups 0e:4416
     # entry $14 -> 13:63b2: "JOEY@" 02 | 00 03 13 fe | 00 07 13 fe ...: a team per badge count, Rattata L3 with none
     t = next(p for p in pins if p[0] == "trainer" and p[1:3] == [2 * 16 + 8, 28 * 16 + 8])

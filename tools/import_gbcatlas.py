@@ -434,7 +434,8 @@ def crystal(r, ctx):
                 return teams, p + 1
             p += 1
     info = {"outdoor": (1, 2), "trainer_types": (2,), "gifts": True, "party": party,
-            "hidden": lambda kind, s: r.d[s + 2] if kind == 7 else None}  # BGEVENT_ITEM: hiddenitem's flag, then the item
+            "hidden": lambda kind, s: r.d[s + 2] if kind == 7 else None,  # BGEVENT_ITEM: hiddenitem's flag, then the item
+            "flag": lambda kind, s: r.u16(s) if kind == 7 else None}
     return maps, draw, info
 
 
@@ -905,13 +906,13 @@ def read(slug, game):
             tw = maps[dest]["warps"]
             pins.append(["warp", px, py, title(dest), [ids[dest]] + (at(*tw[n - 1][:2]) if 0 < n <= len(tw) else []), "Entrance"])
 
-        def item(x, y, i, how, qty=1):
+        def item(x, y, i, how, qty=1, flag=None):
             it = ikey(i)
-            if it:
-                pins.append(["item", *at(x, y), it["k"], [], how, f"×{qty}" if qty > 1 else ""])
+            if it:  # a hidden item's event flag, set once it's picked up (the app's item finder)
+                pins.append(["item", *at(x, y), it["k"], [], how, f"×{qty}" if qty > 1 else ""] + ([flag] if flag is not None else []))
         for x, y, kind, s in m["bgs"]:
             if info["hidden"](kind, s) is not None:
-                item(x, y, info["hidden"](kind, s), "h")
+                item(x, y, info["hidden"](kind, s), "h", flag=info.get("flag", lambda k, s: None)(kind, s))
         for x, y, kind, s in m["objects"]:
             if kind == 1:  # OBJECTTYPE_ITEMBALL: itemball's item and quantity
                 item(x, y, r.d[s], "g", r.d[s + 1])

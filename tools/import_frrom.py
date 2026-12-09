@@ -801,9 +801,39 @@ def map_facts(r, maps, reach):
                 f.append(("trainer", x, y, min(trainers) if getattr(r, "lowest_trainer", False) else trainers[0]))
         for b in m["bgs"]:
             if b["kind"] == 7:  # BG_EVENT_HIDDEN_ITEM: item, flag, quantity in one word
-                f.append(("item", b["x"], b["y"], (b["arg"] & 0xFFFF, max(b["arg"] >> 24 & 0x7F, 1), "h")))
+                f.append(("item", b["x"], b["y"], (b["arg"] & 0xFFFF, max(b["arg"] >> 24 & 0x7F, 1), "h", hidden_flag(r, b["arg"]))))
         facts[c] = f
     return facts
+
+
+# ---------- hidden items' flags (the app's item finder) ----------
+
+# FLAG_HIDDEN_ITEMS_START, and where SaveBlock1 keeps its flags (pret's pokefirered, pokeemerald, pokeruby: flags.h,
+# global.h). A hidden item's event holds its flag less FLAG_HIDDEN_ITEMS_START: FireRed in one byte (bits 16-23, the
+# quantity above it), Emerald and Ruby in the high half.
+HIDDEN_START = {"fr": 0x3E8, "e": 0x1F4, "r": 0x258}
+FLAGS_AT = {"fr": 0xEE0, "e": 0x1270, "r": 0x1220}
+
+
+def hidden_flag(r, arg):
+    return HIDDEN_START[r.game] + ((arg >> 16 & 0xFF) if r.game == "fr" else arg >> 16 & 0xFFFF)
+
+
+def flags_at(r):
+    """Where SaveBlock1 keeps the flags. An Emerald built anew can move them: its GetFlagPointer keeps 0x3FFF (the last
+    saved flag), gSaveBlock1Ptr and the flags' offset side by side (pret's Emerald: 0x3FFF, 0x03005D8C, 0x1270; Run and
+    Bun: 0x1614). FireRed's GetFlagAddr reads them differently, so a FireRed hack keeps FireRed's."""
+    if getattr(r, "game", None) not in FLAGS_AT:
+        return None  # a Game Boy reader using this Atlas builder (tools/import_gbcatlas.py) says its own
+    if r.game == "e":
+        i = r.d.find(struct.pack("<I", 0x3FFF))
+        while i != -1:
+            if i % 4 == 0 and i + 12 <= len(r.d):
+                p, off = struct.unpack_from("<II", r.d, i + 4)
+                if 0x03000000 <= p < 0x03008000 and 0x800 <= off <= 0x3800:
+                    return off
+            i = r.d.find(struct.pack("<I", 0x3FFF), i + 1)
+    return FLAGS_AT[r.game]
 
 
 # ---------- the guide ----------
@@ -1259,7 +1289,7 @@ def world(r, place, name_of, ikey, atlas=True, connected_first=False, ferry=Fals
         nm = place[maps[c]["mapsec"]]
         for kind, x, y, data in facts[c]:
             if kind == "item":
-                item, qty, how = data
+                item, qty, how = data[:3]
                 spot = [nm, area_index.get(nm, -1), how, f"×{qty}" if qty > 1 else ""]
                 if item not in ikey:
                     if 0 < item < 0x4000:  # 0x4000 and up: setorcopyvar copied a variable, not an item
@@ -1390,8 +1420,9 @@ def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey,
             if x is None:
                 continue
             if kind == "item" and data[0] in ikey:
-                item, qty, how = data
-                pins.append(["item", *at(x, y), ikey[item]["k"], [], how, f"×{qty}" if qty > 1 else ""])
+                item, qty, how = data[:3]
+                # a hidden item's flag (set once it's picked up), for the app's item finder
+                pins.append(["item", *at(x, y), ikey[item]["k"], [], how, f"×{qty}" if qty > 1 else ""] + list(data[3:]))
             elif kind == "mon" and data[0] in name_of:
                 sp, lo, hi, note = data
                 pins.append(["pokemon", *at(x, y), name_of[sp], [], f"{note} · Lv. {lo}" + (f"–{hi}" if hi != lo else "")])
@@ -1472,7 +1503,7 @@ def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey,
     print(f"  atlas: {len(out_maps)} maps ({sum(1 for e in out_maps if 'world' in e)} on overviews: "
           f"{', '.join(sorted({e['region'] for e in out_maps if 'region' in e}))}), pins {pin_count}, {len(trainers)} trainers, "
           f"{len(portraits)} portraits, {sum(len(i) * 3 // 4 for i in imgs) / 1e6:.1f} MB of pictures")
-    return {"maps": out_maps, "trainers": trainers, "portraits": portraits, "other": other}, imgs
+    return {"maps": out_maps, "trainers": trainers, "portraits": portraits, "other": other, "flagsAt": flags_at(r)}, imgs
 
 
 def main(args):

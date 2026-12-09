@@ -653,6 +653,7 @@ def atlas(rows, statics, ikey, name, species, fruit, fruit_c, script_gifts):
     """(ATLASDATA, ATLASIMGS) as PR.atlas makes them: every map drawn from its blocks, metatiles and tiles in the
     palettes LoadMapPals picks, the towns and routes placed on one overview per region by their connections, pins for
     warps, items, trainers and gifts."""
+    events = import_romdocs.event_flags(SRC)  # the item finder: hidden items' event flags
     maps, ts = MAPS, tilesets()
     landmark, region_of, sub_of = LANDMARKS["name"], LANDMARKS["region"], LANDMARKS["sub_of"]
     keep = [c for c, mp in sorted(maps.items(), key=lambda x: x[1]["order"]) if mp["camel"] in ts["blk"]]
@@ -832,9 +833,9 @@ def atlas(rows, statics, ikey, name, species, fruit, fruit_c, script_gifts):
     for c in keep:
         src, body, pins = lines(maps[c]["file"]), map_labels(c), []
 
-        def item_pin(x, y, item, how, note=""):
-            if item in ikey:
-                pins.append(["item", *at(x, y), ikey[item]["k"], [], how, note])
+        def item_pin(x, y, item, how, note="", flag=None):
+            if item in ikey:  # a hidden item's event flag, set once it's picked up (the app's item finder)
+                pins.append(["item", *at(x, y), ikey[item]["k"], [], how, note] + ([flag] if flag is not None else []))
         for x, y, dest, n in warps[c]:
             if dest not in ids:
                 continue
@@ -848,7 +849,7 @@ def atlas(rows, statics, ikey, name, species, fruit, fruit_c, script_gifts):
             if a and len(a) == 4 and a[2] == "SIGNPOST_ITEM":
                 h = body_arg(body, a[3], "dwb", 1)
                 if h:
-                    item_pin(a[1], a[0], h, "h")
+                    item_pin(a[1], a[0], h, "h", flag=events.get(body_arg(body, a[3], "dwb", 0)))
             o = PR.person(l)
             if not o:
                 continue

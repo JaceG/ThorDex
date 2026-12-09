@@ -45,12 +45,13 @@ GAPS = {
                             "dx": ["hi"]},
     "crestfall": {"parts": [{"rom": "crestfall.gba", "label": "ROM", "reader": "ex"}], "dx": ["hi"]},
     # its towers and dungeons have no drawn insides, only a pin on their town's map: theirs drawn from the ROM
-    "mystic-crystal": {"atlas": {"rom": "mysticcrystal.gbc", "engine": "crystal",
+    "mystic-crystal": {"flags": {"rom": "mysticcrystal.gbc", "engine": "crystal"},
+                       "atlas": {"rom": "mysticcrystal.gbc", "engine": "crystal",
                                  "add": ["Tin Tower", "Sprout Tower", "Burned Tower", "Reforged Tower", "Palace Ruins",
                                            "Soul Basement", "Pokémon Mansion", "Power Plant"]}},
     # their houses, marts, Pokémon Centers and gates are only pins on their town's map: drawn from the ROM
-    "aesthetic-red": {"atlas": {"rom": "aestheticred.gba"}},
-    "lazarus": {"atlas": {"rom": "lazarus.gba"}},
+    "aesthetic-red": {"atlas": {"rom": "aestheticred.gba"}, "flags": {"rom": "aestheticred.gba"}},
+    "lazarus": {"atlas": {"rom": "lazarus.gba"}, "flags": {"rom": "lazarus.gba"}},
 }
 
 
@@ -219,6 +220,8 @@ def read(slug, game):
     out = {"DX": dx, "MV": mv}
     if game.get("atlas"):
         out["ATLASADD"] = (atlas_maps if "engine" in game["atlas"] else atlas_rooms)(slug, game["atlas"], const, html, review)
+    if game.get("flags"):
+        out["HIDDENFLAGS"], out["FLAGSAT"] = hidden_flags(slug, game, const, html)
     if add:
         out["DXADD"] = add
     if items:
@@ -306,6 +309,27 @@ def polished_items(path, src):
         hi = [[items[two], 100, ""]] if one == 0xFF else [[items[x], pct, note] for x, pct in ((one, 50), (two, 5)) if x]
         DX.append({"n": f.replace("_", " "), "s": [r[0], r[1], r[2], r[4], r[5], r[3]], "t": ["?"], "hi": hi})
     return {"DX": DX, "MV": {}, "ITEMS": []}
+
+
+def hidden_flags(slug, game, const, html):
+    """For the app's item finder, where the page's Atlas has no flags: {map key "g.n": [[x, y, flag]]} of the ROM's
+    hidden items, and where its game keeps the flags (import_romdocs.page_flags puts each on the page's pin there)."""
+    out = {}
+    if game["flags"].get("engine") == "crystal":
+        import import_gbcatlas as G
+        ad, _ = G.read(slug, game["atlas"])
+        for m in ad["maps"]:
+            for p in m["pins"]:
+                if p[0] == "item" and p[5] == "h" and len(p) > 7:
+                    out.setdefault(m["key"], []).append([(p[1] - 8) // 16, (p[2] - 8) // 16, p[7]])
+        return out, R.FLAGS_AT.get(slug)
+    rom = A.Rom(os.path.join(A.ROMS, game["flags"]["rom"]))
+    rom.at["map_groups"] = A.find_map_groups(rom)
+    for (g, n), m in F.read_maps(rom).items():
+        for b in m["bgs"]:
+            if b["kind"] == 7:  # BG_EVENT_HIDDEN_ITEM
+                out.setdefault(f"{g}.{n}", []).append([b["x"], b["y"], F.hidden_flag(rom, b["arg"])])
+    return out, F.flags_at(rom)
 
 
 def atlas_maps(slug, game, const, html, review):

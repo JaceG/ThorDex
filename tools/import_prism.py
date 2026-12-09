@@ -721,6 +721,12 @@ def person(l):
     return {"y": a[1], "x": a[2], "type": a[9], "args": a} if a and len(a) >= 13 else None
 
 
+def hidden_item_flag(body, label):
+    """A SIGNPOST_ITEM's event flag: `Label: dw EVENT_X / db ITEM`."""
+    src = body.get(label) or (labelled(script_files()[label])[label] if label in script_files() else [])
+    return next((args(x, "dw")[0] for x in src if args(x, "dw")), None)
+
+
 def hidden_item(body, label):
     """A SIGNPOST_ITEM's item: `Label: dw EVENT_X / db ITEM`."""
     src = body.get(label) or (labelled(script_files()[label])[label] if label in script_files() else [])
@@ -767,6 +773,7 @@ def atlas(rows, statics, ikey, name, species, fruit, fruit_c, script_gifts):
     """(ATLASDATA, ATLASIMGS) as pc_atlas.build makes them: every map drawn from its blocks, metatiles, attributes and
     tiles in the palettes LoadMapPals picks, the towns and routes placed on one overview per region by their
     connections, pins for warps, items, trainers and gifts."""
+    events = import_romdocs.event_flags(SRC)  # the item finder: hidden items' event flags
     maps, ts = MAPS, tilesets()
     landmark, region_of, sub_of = LANDMARKS["name"], LANDMARKS["region"], LANDMARKS["sub_of"]
     keep = [c for c, mp in sorted(maps.items(), key=lambda x: x[1]["order"]) if mp["camel"] in ts["blk"]]
@@ -937,9 +944,9 @@ def atlas(rows, statics, ikey, name, species, fruit, fruit_c, script_gifts):
     for c in keep:
         src, body, pins = lines(maps[c]["file"]), map_labels(c), []
 
-        def item_pin(x, y, item, how, note=""):
-            if item in ikey:
-                pins.append(["item", *at(x, y), ikey[item]["k"], [], how, note])
+        def item_pin(x, y, item, how, note="", flag=None):
+            if item in ikey:  # a hidden item's event flag, set once it's picked up (the app's item finder)
+                pins.append(["item", *at(x, y), ikey[item]["k"], [], how, note] + ([flag] if flag is not None else []))
         for x, y, dest, n in warps[c]:
             if dest not in ids:
                 continue
@@ -953,7 +960,7 @@ def atlas(rows, statics, ikey, name, species, fruit, fruit_c, script_gifts):
             if a and len(a) == 4 and a[2] == "SIGNPOST_ITEM":
                 h = hidden_item(body, a[3])
                 if h:
-                    item_pin(a[1], a[0], h, "h")
+                    item_pin(a[1], a[0], h, "h", flag=events.get(hidden_item_flag(body, a[3])))
             o = person(l)
             if not o:
                 continue
@@ -1123,7 +1130,7 @@ def check(c):
     assert caper["region"] == r70["region"] == "Naljo" and (caper["w"], caper["h"]) == (20 * 32, 9 * 32)  # mapgroup CAPER_RIDGE, 9, 20
     # connection north, ROUTE_70, Route70, 5, 0, 10, CAPER_RIDGE: Route 70 sits on top, 5 blocks right
     assert r70["world"][0] == caper["world"][0] + 5 * 32 and r70["world"][1] + r70["h"] == caper["world"][1]
-    assert ["item", 7 * 16 + 8, 29 * 16 + 8, "gold-token", [], "h", ""] in r70["pins"]  # signpost 29, 7, SIGNPOST_ITEM
+    assert ["item", 7 * 16 + 8, 29 * 16 + 8, "gold-token", [], "h", ""] in [p[:7] for p in r70["pins"]]  # then its flag  # signpost 29, 7, SIGNPOST_ITEM
     start = atlas[("Acqua Mines", "Acqua Start")]  # person_event SPRITE_POKE_BALL, 8, 16, ... ITEMBALL, 1, MAX_REVIVE
     assert ["item", 16 * 16 + 8, 8 * 16 + 8, "max-revive", [], "g", ""] in start["pins"]
     assert ["pokemon", 32 * 16 + 8, 17 * 16 + 8, "Larvitar", [], "Gift · Lv. 5"] in start["pins"]

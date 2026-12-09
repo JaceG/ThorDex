@@ -629,6 +629,18 @@ def build():
 
     ATLASDATA, ATLASIMGS = atlas(maps, map_c, dims, first_indoor, num_city, gbc, area_of, sub_of, rows, hidden, gifts,
                                  statics, ikey, display, spec, text_spot)
+    # the item finder: a hidden item is picked up once bit i of wObtainedHiddenItemsFlags is set, i its place in
+    # HiddenItemCoords (hidden_item map, x, y); the flags' address is import_romdocs.FLAGS_AT's, from the .sym
+    order = [a for a in (args(l, "hidden_item") for l in lines("data/events/hidden_item_coords.asm")) if a and len(a) == 3]
+    index = {}
+    for i, (mc, x, y) in enumerate(order):
+        index.setdefault((map_c[mc], int(x), int(y)), i)
+    for mp in ATLASDATA["maps"]:
+        for pin in mp["pins"]:
+            if pin[0] == "item" and pin[5] == "h":
+                f = index.get((mp["rom"][0], (pin[1] - STEP // 2) // STEP, (pin[2] - STEP // 2) // STEP))
+                if f is not None:
+                    pin.append(f)
     return {"DX": DX, "DATA": DATA, "ATLASDATA": ATLASDATA, "ATLASIMGS": ATLASIMGS, "MV": MV, "EDGES": EDGES, "SPR": SPR,
             "IM": IM, "PL": [], "NAMEKEY": {e["n"]: e["k"] for e in DX}, "DEX": {e["n"]: {"t": e["t"], "e": []} for e in DX},
             "ITEMS": ITEMS, "ITCATS": ITCATS, "ITIMG": [], "DAYPARTS": [], "HACKNAME": HACKS[HACK]["name"], "REGION": "",
@@ -880,7 +892,7 @@ def check(c):
     assert (pallet["w"], pallet["h"]) == (10 * 32, 9 * 32) and r1m["world"][1] + r1m["h"] == pallet["world"][1]  # Route 1 north, offset 0
     assert r1m["world"][0] == pallet["world"][0]
     vf = atlas[("Viridian Forest", None)]
-    assert ["item", 1 * 16 + 8, 18 * 16 + 8, "potion", [], "h", ""] in vf["pins"]  # hidden_object 1, 18, POTION
+    assert ["item", 1 * 16 + 8, 18 * 16 + 8, "potion", [], "h", ""] in [p[:7] for p in vf["pins"]]  # hidden_object 1, 18, POTION; then its flag
     assert any(p[0] == "trainer" and p[3] == "Bug Catcher" for p in vf["pins"])
     keys = {i["k"] for i in c["ITEMS"]}
     assert all(p[3] in keys for m in atlas.values() for p in m["pins"] if p[0] == "item")
@@ -918,7 +930,7 @@ def check_staticyellow(c):
     pallet, r1m = atlas[("Pallet Town", None)], atlas[("Route 1", None)]
     assert r1m["world"][1] + r1m["h"] == pallet["world"][1] and r1m["world"][0] == pallet["world"][0]  # Route 1 north, offset 0
     vf = atlas[("Viridian Forest", None)]
-    assert ["item", 1 * 16 + 8, 18 * 16 + 8, "potion", [], "h", ""] in vf["pins"]  # hidden_object 1, 18, POTION
+    assert ["item", 1 * 16 + 8, 18 * 16 + 8, "potion", [], "h", ""] in [p[:7] for p in vf["pins"]]  # hidden_object 1, 18, POTION; then its flag
     assert ["item", 25 * 16 + 8, 11 * 16 + 8, "potion", [], "g", ""] in vf["pins"]  # object_event 25, 11, ... POTION
     assert any(p[0] == "trainer" and p[3] == "Bug Catcher" for p in vf["pins"])
     keys = {i["k"] for i in c["ITEMS"]}

@@ -32,6 +32,8 @@ public final class Follow implements Runnable {
     public interface Listener {
         /** You are on this map ("group.number", or "number" on Game Boy) at this spot, in 16-px steps. */
         void at(String map, int x, int y);
+        /** The game's flags (the item finder: hidden items picked up), read now and then while following. */
+        void flags(byte[] flags);
         void state(int state);
     }
 
@@ -59,10 +61,14 @@ public final class Follow implements Runnable {
     String last;
 
     final int at; // the guide's own address for a Game Boy game (Game.followAt), 0 if it has none
+    final int flagsAt; // the item finder: SaveBlock1's flags' offset (GBA), or the flags' address (GB); 0 for none
+    volatile boolean wantFlags; // read them only while the item finder is on
+    int polls;
 
-    public Follow(Map<String, int[]> maps, int at, Listener out) {
+    public Follow(Map<String, int[]> maps, int at, int flagsAt, Listener out) {
         this.maps = maps;
         this.at = at;
+        this.flagsAt = flagsAt;
         this.out = out;
         boolean one = true;
         for (String k : maps.keySet()) if (k.contains(".")) one = false;
@@ -116,6 +122,7 @@ public final class Follow implements Runnable {
         int sb = pointer != 0 ? u32(read(pointer, 4), 0) : block;
         byte[] b = ewram(sb) ? read(sb, 6) : null;
         if (b == null || !fits(key(b[4], b[5]), s16(b, 0), s16(b, 2))) return missed();
+        readFlags(sb + flagsAt);
         return found(key(b[4], b[5]), s16(b, 0), s16(b, 2));
     }
 
@@ -180,6 +187,7 @@ public final class Follow implements Runnable {
         if (watch != null) return walk();
         byte[] b = read(gb, 5);
         if (b == null || !fitsGb(b, 0)) return missed();
+        readFlags(flagsAt);
         return found(gbKey(b, 0), gbX(b, 0), gbY(b, 0));
     }
 
@@ -236,6 +244,13 @@ public final class Follow implements Runnable {
     int gbX(byte[] b, int o) { return b[o + (oneNumber ? 4 : 3)] & 255; }
 
     // ---------- shared ----------
+
+    /** Every fifth poll (about a second), while the item finder is on: the flags, enough for every hidden item's. */
+    void readFlags(int address) {
+        if (!wantFlags || flagsAt == 0 || polls++ % 5 != 0) return;
+        byte[] f = read(address, 0x200);
+        if (f != null) main.post(() -> { if (running) out.flags(f); });
+    }
 
     static String key(byte group, byte number) { return (group & 255) + "." + (number & 255); }
 

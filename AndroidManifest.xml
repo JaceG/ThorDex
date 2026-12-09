@@ -10,6 +10,8 @@
     <!-- Swap screens: which screen of an emulator holds the game. The person grants it in Android's Usage access
          settings, or ThorDex asks the emulator instead (GameScreen) -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <!-- the item finder's buzz beside a hidden item -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- lets the Swap screens button find PokeMMO's launcher entry -->
     <queries>
