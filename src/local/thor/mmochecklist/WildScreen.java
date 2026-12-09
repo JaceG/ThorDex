@@ -122,7 +122,7 @@ public final class WildScreen {
                 area = r.region + "|" + r.area;
                 group = null;
                 areas.add(lines.size());
-                lines.add(new Object[]{AREA, r.area, r.kind != null ? r.kind : r.region}); // PokeMMO's: its region
+                lines.add(new Object[]{AREA, r.area, r.kind != null ? r.kind : r.region, new java.util.HashSet<Integer>()}); // PokeMMO's: its region
                 shownAreas++;
             }
             // the sub-area: "B3F", "Gym" (PokeMMO writes "Mt. Moon (B1F)")
@@ -135,6 +135,7 @@ public final class WildScreen {
                 lines.add(new Object[]{GROUP, spot, method, r.needs});
             }
             lines.add(new Object[]{ROW, r});
+            ((java.util.Set<Integer>) lines.get(areas.get(areas.size() - 1))[3]).add(r.mon); // the area's Pokémon, for its caught count
         }
         count.setText(shownAreas + (shownAreas == 1 ? " area" : " areas"));
         ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
@@ -201,7 +202,10 @@ public final class WildScreen {
             if (type == AREA) {
                 LinearLayout box = reuse != null ? (LinearLayout) reuse : areaView();
                 ((TextView) box.getChildAt(0)).setText((String) line[1]);
-                ((TextView) box.getChildAt(1)).setText(line[2] == null ? "" : (String) line[2]);
+                @SuppressWarnings("unchecked") java.util.Set<Integer> mons = (java.util.Set<Integer>) line[3];
+                int got = 0;
+                for (int mon : mons) if (Base.caught(mon)) got++;
+                ((TextView) box.getChildAt(1)).setText((line[2] == null ? "" : line[2] + " · ") + got + " of " + mons.size() + " caught");
                 return box;
             }
             if (type == GROUP) {
@@ -219,6 +223,7 @@ public final class WildScreen {
             Dex.Mon m = dex.mon(r.mon);
             LinearLayout box = reuse != null ? (LinearLayout) reuse : rowView();
             ((ImageView) box.getChildAt(0)).setImageBitmap(dex.sprite(m));
+            a.markCaught((ImageView) box.getChildAt(0), m, true);
             LinearLayout text = (LinearLayout) box.getChildAt(1);
             ((TextView) text.getChildAt(0)).setText(m.name);
             String ev = GuideEntry.evText(m.ev);

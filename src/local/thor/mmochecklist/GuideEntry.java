@@ -71,6 +71,9 @@ final class GuideEntry {
         left.setGravity(Gravity.CENTER_HORIZONTAL);
         left.addView(sprites);
         if (hasShiny) left.addView(star);
+        LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        under.topMargin = a.dp(6);
+        left.addView(a.caughtChip(m), under);
         head.addView(left);
 
         LinearLayout titles = a.vbox();

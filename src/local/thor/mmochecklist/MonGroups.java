@@ -105,6 +105,7 @@ public final class MonGroups extends BaseAdapter {
         Object[] t = (Object[]) box.getTag();
         Dex.Mon m = dex.mon(g.get(0).mon);
         ((ImageView) t[0]).setImageBitmap(dex.sprite(m));
+        a.markCaught((ImageView) t[0], m, true);
         ((TextView) t[1]).setText(m.name);
         ((TextView) t[2]).setText(ways(g, a.filters));
         String[] at = new String[times.length];

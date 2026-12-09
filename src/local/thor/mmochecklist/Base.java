@@ -59,6 +59,7 @@ abstract class Base extends Activity {
         save = getApplicationContext().openOrCreateDatabase("progress.db", MODE_PRIVATE, null);
         save.execSQL("CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL)");
         save.execSQL("CREATE TABLE IF NOT EXISTS done(user INTEGER, region TEXT, step INTEGER, PRIMARY KEY(user, region, step))");
+        save.execSQL("CREATE TABLE IF NOT EXISTS caught(save TEXT, mon INTEGER, PRIMARY KEY(save, mon))");
         game = Game.find(Game.installed(getFilesDir()), prefs.getString("game", Game.BUILT_IN));
         loadFilters();
         Stats.watchCrashes(getFilesDir());
@@ -231,6 +232,107 @@ abstract class Base extends Activity {
     void filtersChanged() {
         prefs.edit().putString(filtersKey(), filters.encode()).apply();
         tellBoth(false);
+    }
+
+    // ---------- caught ticks: one set per game, shared by every list, the Pokédex and its entries ----------
+
+    private static java.util.Set<Integer> caught;
+    private static String caughtOf;
+
+    /** Whose ticks are open: PokeMMO's follow the checklist's player; a guide's are its own, and each game version's
+     *  apart (not each encounter mode's), like separate saves. */
+    static String caughtSave() {
+        if (game.builtIn()) return "pokemmo:" + prefs.getLong("user", -1);
+        String v = version();
+        return v.isEmpty() || game.versionsTitle.toLowerCase(java.util.Locale.US).contains("mode") ? game.id : game.id + ":" + v;
+    }
+
+    static boolean caught(int mon) {
+        String of = caughtSave();
+        if (!of.equals(caughtOf)) {
+            caught = new java.util.HashSet<>();
+            try (android.database.Cursor c = save.rawQuery("SELECT mon FROM caught WHERE save = ?", new String[]{of})) {
+                while (c.moveToNext()) caught.add(c.getInt(0));
+            }
+            caughtOf = of;
+        }
+        return caught.contains(mon);
+    }
+
+    void toggleCaught(Dex.Mon m) {
+        boolean now = !caught(m.id);
+        if (now) save.execSQL("INSERT OR IGNORE INTO caught VALUES (?, ?)", new Object[]{caughtOf, m.id});
+        else save.execSQL("DELETE FROM caught WHERE save = ? AND mon = ?", new Object[]{caughtOf, m.id});
+        if (now) caught.add(m.id); else caught.remove(m.id);
+        for (Base w : new Base[]{main, top}) if (w != null) redrawCaught(w.getWindow().getDecorView());
+    }
+
+    /** Every list redraws its rows where they are (no refilter, so nothing scrolls), and every Caught chip restyles. */
+    private void redrawCaught(android.view.View v) {
+        if (v instanceof android.widget.AdapterView) {
+            android.widget.Adapter ad = ((android.widget.AdapterView<?>) v).getAdapter();
+            if (ad instanceof android.widget.HeaderViewListAdapter) ad = ((android.widget.HeaderViewListAdapter) ad).getWrappedAdapter();
+            if (ad instanceof android.widget.BaseAdapter) ((android.widget.BaseAdapter) ad).notifyDataSetChanged();
+        } else if (v.getTag() instanceof android.widget.BaseAdapter) { // the Atlas lays its rows out without a list
+            ((android.widget.BaseAdapter) v.getTag()).notifyDataSetChanged();
+            return;
+        } else if (v.getTag() instanceof Dex.Mon) {
+            styleChip((TextView) v, caught(((Dex.Mon) v.getTag()).id) ? Filters.ONLY : Filters.OFF);
+        }
+        if (v instanceof android.view.ViewGroup)
+            for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) redrawCaught(((android.view.ViewGroup) v).getChildAt(i));
+    }
+
+    /** An entry's Caught chip, lit when the Pokémon is ticked. */
+    TextView caughtChip(Dex.Mon m) {
+        TextView t = chip("Caught", caught(m.id) ? Filters.ONLY : Filters.OFF);
+        t.setTag(m);
+        t.setOnClickListener(v -> toggleCaught(m));
+        return t;
+    }
+
+    /**
+     * A sprite in a list of the Pokémon somewhere: a tick in its corner when caught, a faint ring when not, and
+     * tapping it (tappable) ticks or unticks. The rest of the row still opens the entry.
+     */
+    void markCaught(android.widget.ImageView img, Dex.Mon m, boolean tappable) {
+        boolean on = caught(m.id);
+        img.setForeground(on || tappable ? new Tick(on, dp(1)) : null);
+        if (!tappable) return;
+        img.setContentDescription(m.name + (on ? ", caught. Tap to untick" : ". Tap to tick as caught"));
+        img.setOnClickListener(v -> toggleCaught(m));
+    }
+
+    /** The tick in a sprite's top right corner. */
+    static final class Tick extends android.graphics.drawable.Drawable {
+        final boolean on;
+        final float px;
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        Tick(boolean on, float px) { this.on = on; this.px = px; }
+
+        @Override public void draw(android.graphics.Canvas c) {
+            android.graphics.Rect b = getBounds();
+            float r = b.width() * 0.17f, x = b.right - r - px, y = b.top + r + px;
+            p.setStyle(on ? Paint.Style.FILL : Paint.Style.STROKE);
+            p.setStrokeWidth(1.5f * px);
+            p.setColor(on ? MainActivity.TEAL : 0x99E6E6E6);
+            c.drawCircle(x, y, r, p);
+            if (!on) return;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(2 * px, r * 0.28f));
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setColor(MainActivity.BAR);
+            android.graphics.Path tick = new android.graphics.Path();
+            tick.moveTo(x - r * 0.5f, y);
+            tick.lineTo(x - r * 0.12f, y + r * 0.4f);
+            tick.lineTo(x + r * 0.5f, y - r * 0.35f);
+            c.drawPath(tick, p);
+        }
+
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(android.graphics.ColorFilter f) { }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     /** A step was ticked or unticked. */
