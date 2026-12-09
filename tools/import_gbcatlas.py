@@ -34,13 +34,18 @@ GAMES = {
     # Dark Cave's Violet entrance (doors to Routes 31 and 46), the Mansion's three floors that share the 1F-3F table
     # (26.103 by Cinnabar's door; 26.106 is B1F, with Ditto and Magmar), Mt. Mortar's 20x18 outside cave (no Slugma)
     # and the contest's copy of the National Park (pokecrystal's NATIONAL_PARK_BUG_CONTEST, no wild table of its own)
-    "silver-mirror": {"rom": "silvermirror.gbc", "engine": "crystal",
+    # portraits: its trainer classes' pictures (picture n is class n's: 1 Falkner, 20 the Leader Giovanni, checked by eye)
+    "silver-mirror": {"rom": "silvermirror.gbc", "engine": "crystal", "portraits": True,
                       "areas": {"Dark Cave (Route 31+46)": ["26.60"], "Mount Mortar Outside": ["26.46"], "Bug Catching Contest": ["26.8"],
                                 "Pokémon Mansion": {"26.103": "", "26.104": "1F, 2F, 3F", "26.105": "1F, 2F, 3F"}}},
     # src: the hack's own source, for its charmap and script commands (git clone --depth 1 --filter=blob:none --sparse
     # https://github.com/dwg-and-dogs/PLC_Polished data-src/crystal-inheritance, then sparse-checkout set --no-cone
     # '/constants/*' '/macros/*' '/charmap.asm'): it's on an older Polished Crystal than data-src/polishedcrystal
-    "crystal-inheritance": {"rom": "ci.gbc", "engine": "polished", "src": "crystal-inheritance"},
+    # portraits: TrainerPicPointers (3 bytes a class from 1, LZ pictures in their own banks) and TrainerPalettes (4 bytes
+    # a class from 0), found by the hack's source (sparse-checkout add '/data/trainers/*.asm' '/gfx/trainers/*.pal'):
+    # all 152 palettes there are the ROM's bytes, and its 151 pictures the table's
+    "crystal-inheritance": {"rom": "ci.gbc", "engine": "polished", "src": "crystal-inheritance",
+                            "portraits": {"pics": 0xBB2F, "pals": 0xA1FC}},
 }
 DIRS = [(8, "North"), (4, "South"), (2, "West"), (1, "East")]  # connection flags, in the order the connections follow
 
@@ -840,7 +845,29 @@ def read(slug, game):
         if mt:
             by.setdefault(F.key_of(mt.group(1)), x)
     ikey = lambda i: by.get(F.key_of(F.tidy(item_name(i)))) if item_name(i) else None
-    trainers, trainer_of = [], {}
+    trainers, trainer_of, portraits, portrait_of = [], {}, [], {}
+    pics = None
+    if game.get("portraits"):  # each class's picture and colours: Crystal's tables as import_gb2rom finds them, or given
+        import import_gb2rom as B
+        if game["portraits"] is True:
+            br = B.Rom(os.path.join(ROMS, game["rom"]))
+            br.locate(show=False)
+            pics = (br, br.where["TrainerPicPointers"], br.where["TrainerPalettes"])
+        else:
+            pics = (r, game["portraits"]["pics"], game["portraits"]["pals"])
+
+    def portrait(cls):
+        if pics is None:
+            return None
+        if cls not in portrait_of:
+            br, tp, tpal = pics
+            o = tp + 3 * (cls - 1)
+            # a hack that dropped FixPicBank (Silver Mirror) holds the picture's own bank
+            bank = br.pic_bank(br.d[o]) if getattr(br, "pic_fix", None) else br.d[o]
+            light, dark = B.colours(br, tpal + 4 * cls, 2)
+            portraits.append(B.png64(B.pic(br, B.off(bank, br.u16(o + 1)), 7), light, dark))
+            portrait_of[cls] = len(portraits) - 1
+        return portrait_of[cls]
 
     def trainer(cls, tid):
         if not groups or cls < 1 or (cls, tid) in trainer_of:
@@ -859,9 +886,9 @@ def read(slug, game):
         team = lambda ms: [[name_of.get(sp, "?"), lv] for lv, sp in ms] if all(lv != 0 for lv, _ in ms) else []
         got = party(e + 1)[0]
         if got and isinstance(got[0][1], list):  # a team for each mode
-            trainers.append({"mons": [], "teams": [[label, team(ms)] for label, ms in got], "pic": None})
+            trainers.append({"mons": [], "teams": [[label, team(ms)] for label, ms in got], "pic": portrait(cls)})
         else:
-            trainers.append({"mons": team(got), "pic": None})
+            trainers.append({"mons": team(got), "pic": portrait(cls)})
         trainer_of[(cls, tid)] = ((F.tidy(class_name(cls)) if class_name else "") + " " + own).strip(), len(trainers) - 1  # class names not found: the name
         return trainer_of[(cls, tid)]
 
@@ -973,7 +1000,7 @@ def read(slug, game):
           f"{sum(len(i) * 3 // 4 for i in imgs) / 1e6:.1f} MB of pictures; areas with maps: {len(have & set(areas))} of {len(areas)}, "
           f"missing {sorted(set(areas) - have)}")
     R.alias_areas(out_maps, game.get("areas"))
-    return {"maps": out_maps, "trainers": trainers, "portraits": [], "other": [e["id"] for e in out_maps if e["id"] not in reached]}, imgs
+    return {"maps": out_maps, "trainers": trainers, "portraits": portraits, "other": [e["id"] for e in out_maps if e["id"] not in reached]}, imgs
 
 
 def self_check():

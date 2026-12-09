@@ -763,6 +763,9 @@ def build(r, hack):
         elif common or rare:
             e["hi"] = [[item_name[x], pct, ""] for x, pct in ((common, 50), (rare, 5)) if x in item_name]
         DX.append(e)
+        if r.ptr(o + OFF["pal"]) is None or r.ptr(o + OFF["shiny"]) is None:  # (Brisk Emerald 1.17.0: one without)
+            print(f"  {n}: no palette, no sprites")
+            continue
         pal, shiny = r.pal(r.ptr(o + OFF["pal"])), r.pal(r.ptr(o + OFF["shiny"]))
         SPR[k] = [len(IM), len(IM) + 1, len(PL)]
         for off in (OFF["front"], OFF["back"]):

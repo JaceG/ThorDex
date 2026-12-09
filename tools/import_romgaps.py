@@ -21,7 +21,7 @@ missing Pokémon) and what to leave out: (ROM, item, place) spots that can't be 
 Boy Color guide's areas whose maps the page's Atlas lacks, drawn by tools/import_gbcatlas.py and added after its own
 (import_romdocs.add_maps).
 """
-import base64, json, os, re, sys
+import base64, json, os, re, struct, sys
 
 import import_exrom as X
 import import_frrom as F
@@ -37,6 +37,13 @@ GAPS = {
                           {"rom": "elysiumB.gba", "label": "Part B", "region": "Part B", "prefer": "Part B"}],
                 "drop": [("elysiumB.gba", "master-ball", "S.S. Challenger")], "dx": ["tu", "hi"], "mv": ["x", "d"]},
     "ceruleum": {"parts": [{"rom": "ceruleum.gba", "label": "Ceruleum", "reader": "ex"}], "dx": ["hi"], "mv": ["d"], "add": True},
+    # wild held items only (their pages have none, or few: Crestfall's 96 of 1249)
+    "bills-secret-garden-dx": {"parts": [{"rom": "bills.gba", "label": "ROM"}], "dx": ["hi"]},
+    "classic": {"parts": [{"rom": "classic.gba", "label": "ROM", "reader": "stats"}], "dx": ["hi"]},
+    "brisk-emerald": {"parts": [{"rom": "brisk.gba", "label": "ROM", "reader": "ex"}], "dx": ["hi"]},
+    "crystal-inheritance": {"parts": [{"rom": "ci.gbc", "label": "ROM", "reader": "polished", "src": "crystal-inheritance"}],
+                            "dx": ["hi"]},
+    "crestfall": {"parts": [{"rom": "crestfall.gba", "label": "ROM", "reader": "ex"}], "dx": ["hi"]},
     # its towers and dungeons have no drawn insides, only a pin on their town's map: theirs drawn from the ROM
     "mystic-crystal": {"atlas": {"rom": "mysticcrystal.gbc", "engine": "crystal",
                                  "add": ["Tin Tower", "Sprout Tower", "Burned Tower", "Reforged Tower", "Palace Ruins",
@@ -51,9 +58,14 @@ def read(slug, game):
     areas = [a["name"] for a in DATA]
     mkey = lambda n: re.sub(r"[^a-z0-9]", "", n.lower())  # the ROM's "SolarBeam", "Softboiled" are the guide's "Solar Beam", "Soft-Boiled"
     mv_of = {mkey(m["n"]): k for k, m in MV.items()}  # a move's name -> the guide's key
+    item_of = {mkey(it["n"]): it["n"] for it in const("ITEMS") or []}
     review, parts = [], []
     for part in game.get("parts", []):
-        if part.get("reader") == "ex":
+        if part.get("reader") == "polished":
+            c = polished_items(os.path.join(A.ROMS, part["rom"]), os.path.join(F.ROOT, "data-src", part["src"]))
+        elif part.get("reader") == "stats":
+            c = base_stats(os.path.join(A.ROMS, part["rom"]))
+        elif part.get("reader") == "ex":
             c = X.build(X.Rom(os.path.join(A.ROMS, part["rom"])), {"name": slug, "dex_only": True})
         else:
             r = F.Rom(os.path.join(A.ROMS, part["rom"]))
@@ -66,7 +78,8 @@ def read(slug, game):
         for e in c["DX"]:
             rom.setdefault(F.key_of(e["n"]), e)
         met = [(e, rom[F.key_of(e["n"])]) for e in DX if F.key_of(e["n"]) in rom]
-        off = [(e, x) for e, x in met if e["s"] != x["s"] or sorted(e["t"]) != sorted(t.replace("???", "fairy") for t in x["t"])]
+        rt = lambda x: [t.replace("???", "fairy") for t in x["t"]]  # a type the reader can't name (Bill's Fairy) isn't compared
+        off = [(e, x) for e, x in met if e["s"] != x["s"] or all(t in R.TYPE_ORDER for t in rt(x)) and sorted(e["t"]) != sorted(rt(x))]
         assert len(met) > len(DX) / 2 and len(off) <= max(3, len(met) // 50), \
             f"{part['rom']}: {len(off)} of {len(met)} Pokémon differ from ROMDocs' (e.g. {[e['n'] for e, _ in off[:5]]}): not its version"
         review += [f"- {part['label']}: {e['n']} is {e['s']} {e['t']} in ROMDocs, {x['s']} {x['t']} in the ROM; ROMDocs' kept"
@@ -151,8 +164,8 @@ def read(slug, game):
                 hi = [[n, pct, f"{label} only"] for label, h in held for n, pct, _ in h]
                 review.append(f"- {e['n']}: wild held items differ between parts: "
                               + "; ".join(f"{label} {h or 'none'}" for label, h in held))
-            if hi:
-                fill["hi"] = hi
+            if hi:  # each item under the guide's own name for it, so it links to its Items entry ("SilverPowder": "Silver Powder")
+                fill["hi"] = [[item_of.get(mkey(n), n)] + rest for n, *rest in hi]
         if fill:
             dx[e["k"]] = fill
 
@@ -226,6 +239,72 @@ def check_elysium(g):
     assert sum("x" in x for x in g["MV"].values()) > 50
 
 
+def base_stats(path):
+    """A Gen 3 binary hack whose tables moved off where the vanilla code points (Classic): only each species' stats,
+    types and wild held items, from its base stats (found by Bulbasaur's and Ivysaur's) and the species and item
+    names (import_romatlas.name_list, found by two names in each)."""
+    r = A.Rom(path)
+    # a record is 28 bytes, or more in a hack that grew it (Classic's 32): the distance from Bulbasaur's to Ivysaur's
+    o, size = next((m.start(), z) for m in re.finditer(bytes([45, 49, 49, 45, 65, 65]), r.d) for z in range(28, 65, 4)
+                   if r.d[m.start() + z:m.start() + z + 6] == bytes([60, 62, 63, 60, 80, 80]))
+    si = o - size
+    names = A.name_list(r, "BULBASAUR", "IVYSAUR", 1)
+    # the item names: item 1 Master Ball, the next Ultra Ball; past an empty slot (Classic's 91) to 16 of them in a row
+    a = next(m.start() for v in ("MASTER BALL", "Master Ball") for m in re.finditer(re.escape(A.enc(v) + b"\xff"), r.d))
+    st = next(m.start() for v in ("ULTRA BALL", "Ultra Ball") for m in re.finditer(re.escape(A.enc(v) + b"\xff"), r.d) if m.start() > a) - a
+    items, i, gap = {}, 1, 0
+    while gap < 16:
+        o = a + st * (i - 1)
+        gap = 0 if A.is_name(r, o) and r.d[o] != 0xAC else gap + 1  # 0xAC: "????????", an unused slot
+        if not gap:
+            items[i] = F.tidy(r.text(o, 40))
+        i += 1
+    DX = []
+    for sp, n in names.items():
+        b = r.d[si + size * sp:si + size * sp + 28]
+        common, rare = struct.unpack_from("<HH", b, 12)
+        hi = [[items[common], 100, ""]] if common and common == rare else \
+            [[items[x], pct, ""] for x, pct in ((common, 50), (rare, 5)) if x in items]  # as import_frrom.build
+        DX.append({"n": F.tidy(n), "s": [b[0], b[1], b[2], b[4], b[5], b[3]], "hi": hi,
+                   "t": list(dict.fromkeys(F.TYPES[x] if x < len(F.TYPES) else "?" for x in b[6:8]))})
+    return {"DX": DX, "MV": {}, "ITEMS": []}
+
+
+def polished_items(path, src):
+    """A Polished Crystal hack's wild held items (Crystal Inheritance): BaseData in the ROM, found by its first two
+    species' stats, in the order of the hack's source (data/pokemon/base_stats.asm, sparse-checked out with
+    '/data/pokemon/base_stats/*.asm' '/data/items/names.asm'), items 1 and 2 at bytes 10 and 11 (constants/
+    pokemon_data_constants.asm), named by its item constants. Chances as its
+    engine/battle/core.asm: item 1 50%, item 2 5%, or item 2 always where item 1 is ALWAYS_ITEM_2 ($FF)."""
+    d = open(path, "rb").read()
+    order = re.findall(r'INCLUDE "data/pokemon/base_stats/(\w+)\.asm"', open(os.path.join(src, "data/pokemon/base_stats.asm")).read())
+    stats = lambda f: bytes(int(x) for x in re.search(r"db\s+(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)",
+                                                       open(os.path.join(src, "data/pokemon/base_stats", f + ".asm")).read()).groups())
+    a, b = stats(order[0]), stats(order[1])
+    o, size = next((m.start(), z) for m in re.finditer(re.escape(a), d) for z in range(20, 48) if d[m.start() + z:m.start() + z + 6] == b)
+    # item n: the n-th constant of constants/item_constants.asm (ORAN_BERRY 95), named as data/items/names.asm spells it
+    # (whose order differs): "Oran Berry"
+    consts, started = [], False
+    for l in open(os.path.join(src, "constants/item_constants.asm")):
+        if re.match(r"\s*const_def", l):
+            if started:
+                break
+            started = True
+        elif started and re.match(r"\s*const\s+(\w+)", l):
+            consts.append(re.match(r"\s*const\s+(\w+)", l).group(1))
+    alnum = lambda n: re.sub(r"[^a-z0-9]", "", n.lower().replace("é", "e"))
+    spelled = {alnum(n): n for n in re.findall(r'^\s*li "([^"]*)"', open(os.path.join(src, "data/items/names.asm"), encoding="utf-8").read(), re.M)}
+    items = [spelled.get(alnum(c), c.replace("_", " ").title()) for c in consts]
+    note = "60% / 20% with Compound Eyes, Super Luck or an Amulet Coin"  # (as tools/import_pc.py)
+    DX = []
+    for i, f in enumerate(order):
+        r = d[o + size * i:o + size * i + size]
+        one, two = r[10], r[11]
+        hi = [[items[two], 100, ""]] if one == 0xFF else [[items[x], pct, note] for x, pct in ((one, 50), (two, 5)) if x]
+        DX.append({"n": f.replace("_", " "), "s": [r[0], r[1], r[2], r[4], r[5], r[3]], "t": ["?"], "hi": hi})
+    return {"DX": DX, "MV": {}, "ITEMS": []}
+
+
 def atlas_maps(slug, game, const, html, review):
     """The ROM's maps of the areas the page's Atlas has no map for (game["add"]), for import_romdocs.add_maps: their
     own ids from 0, a door out to one of the page's maps as [its key, x, y], items by the guide's keys, and the
@@ -294,6 +373,31 @@ def check_mystic_crystal(g):
     assert [m.get("roomLabel") for m in tin] == ["1F", "2F", "3F", "4F", "5F", "6F", "7F", "8F", "9F", "Roof"], [m.get("roomLabel") for m in tin]
     assert any(p[0] == "warp" and p[4] and p[4][0] == "4-9" for m in tin for p in m["pins"]), "Tin Tower's door to Ecruteak City"
     assert len(a["imgs"]) == len(a["maps"]) and all(isinstance(p[6], int) for m in a["maps"] for p in m["pins"] if p[0] == "trainer")
+
+
+def held(g, k):
+    return [h[:2] for h in g["DX"][k]["hi"]]
+
+
+def check_bills_secret_garden_dx(g):
+    assert held(g, "butterfree") == [["Silver Powder", 5]] and len(g["DX"]) > 200, held(g, "butterfree")
+
+
+def check_classic(g):
+    assert held(g, "bulbasaur") == [["Pecha Berry", 50], ["Miracle Seed", 5]] and len(g["DX"]) > 150, held(g, "bulbasaur")
+
+
+def check_brisk_emerald(g):
+    assert held(g, "pikachu") == [["Light Ball", 5]] and len(g["DX"]) > 300, held(g, "pikachu")
+
+
+def check_crestfall(g):  # its page's own 96 agree with the ROM's (checked by hand): these are the rest
+    assert len(g["DX"]) > 200 and all(x.keys() == {"hi"} for x in g["DX"].values())
+
+
+def check_crystal_inheritance(g):  # as the hack's source has them (data/pokemon/base_stats/*.asm)
+    assert held(g, "pikachu") == [["Oran Berry", 50], ["Light Ball", 5]] and held(g, "geodude") == [["Everstone", 5]], held(g, "pikachu")
+    assert len(g["DX"]) > 100
 
 
 def check_ceruleum(g):
