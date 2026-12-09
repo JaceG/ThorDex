@@ -69,7 +69,13 @@ abstract class Base extends Activity {
     /** Keep the controller on the game: Option "Keep controls on the game", on unless turned off. */
     static boolean keepPad() { return prefs.getBoolean("keepPad", true); }
 
-    @Override protected void onResume() { super.onResume(); setTakesPad(!keepPad()); }
+    @Override protected void onResume() { super.onResume(); setTakesPad(!keepPad()); Saves.watch(); }
+
+    @Override
+    protected void onActivityResult(int request, int result, android.content.Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == Saves.PICK && result == RESULT_OK && data != null && data.getData() != null) Saves.picked(this, data.getData());
+    }
 
     /**
      * A tap on a window that can't take key focus leaves Android's focused screen (and so the Thor's controller) on
@@ -305,6 +311,13 @@ abstract class Base extends Activity {
         if (now) save.execSQL("INSERT OR IGNORE INTO caught VALUES (?, ?)", new Object[]{caughtOf, m.id});
         else save.execSQL("DELETE FROM caught WHERE save = ? AND mon = ?", new Object[]{caughtOf, m.id});
         if (now) caught.add(m.id); else caught.remove(m.id);
+        for (Base w : new Base[]{main, top}) if (w != null) redrawCaught(w.getWindow().getDecorView());
+    }
+
+    /** Ticks these Pokémon, as a save file has them caught. Never unticks. */
+    void addCaught(java.util.Collection<Integer> ids) {
+        caught(0); // loads the open guide's ticks
+        for (int id : ids) if (caught.add(id)) save.execSQL("INSERT OR IGNORE INTO caught VALUES (?, ?)", new Object[]{caughtOf, id});
         for (Base w : new Base[]{main, top}) if (w != null) redrawCaught(w.getWindow().getDecorView());
     }
 

@@ -6,6 +6,7 @@ import local.thor.mmochecklist.ItemFinder;
 import local.thor.mmochecklist.MainActivity;
 import local.thor.mmochecklist.MonGroups;
 import local.thor.mmochecklist.Packs;
+import local.thor.mmochecklist.SaveFile;
 import local.thor.mmochecklist.Stats;
 import local.thor.mmochecklist.Updater;
 import local.thor.mmochecklist.WhatsNew;
@@ -201,6 +202,27 @@ public class SelfCheck {
         byte[] fl = new byte[0x200];
         fl[0x3EA / 8] = (byte) (1 << (0x3EA % 8));
         check(ItemFinder.picked(fl, 0x3EA) && !ItemFinder.picked(fl, 0x3E9) && !ItemFinder.picked(null, 0x3EA), "flag bits");
+
+        // save files: Red/Blue/Yellow and Crystal Pokédexes at their places, a GBA one in the newer of two slots
+        byte[] gb = new byte[0x8000];
+        java.util.Arrays.fill(gb, (byte) 0xFF);
+        check(SaveFile.caught(gb, 151) == null && SaveFile.caught(gb, 251) == null, "blank SRAM has no Pokédex");
+        java.util.Arrays.fill(gb, 0x25A3, 0x25A3 + 38, (byte) 0);
+        gb[0x25A3 + 3] = 1; gb[0x25A3 + 19 + 3] = 1; gb[0x25A3 + 19] = 1; // caught #25, seen #1 and #25
+        check(Arrays.equals(SaveFile.caught(gb, 151), new int[]{25}), "gen 1 Pokédex");
+        gb[0x25A3 + 19 + 3] = 0;
+        check(SaveFile.caught(gb, 151) == null, "caught but not seen is no Pokédex");
+        byte[] gs = new byte[0x8000];
+        gs[0x2A27 + 18] = (byte) 0x80; gs[0x2A27 + 32 + 18] = (byte) 0x80;
+        check(Arrays.equals(SaveFile.caught(gs, 251), new int[]{152}), "Crystal Pokédex");
+        byte[] gba = new byte[0x20000];
+        for (int slot = 0; slot < 2; slot++) {
+            int o = slot * 14 * 0x1000;
+            gba[o + 0xFF8] = 0x25; gba[o + 0xFF9] = 0x20; gba[o + 0xFFA] = 0x01; gba[o + 0xFFB] = 0x08; gba[o + 0xFFC] = (byte) (slot + 1);
+            gba[o + 0x28 + slot] = 1; gba[o + 0x5C + slot] = 1; // slot 0 caught #1, slot 1 (newer) caught #9
+        }
+        check(Arrays.equals(SaveFile.caught(gba, 386), new int[]{9}), "GBA Pokédex from the newer slot");
+        check(SaveFile.caught(gba, 1025) == null, "a grown Pokédex isn't read");
         gen3.put("0.0", new int[]{30, 30});
         check(f3.saveBlock(new byte[44], 0) == 0, "SaveBlock1: all zeros is cleared memory");
     }

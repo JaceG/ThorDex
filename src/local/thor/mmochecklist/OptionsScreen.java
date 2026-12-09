@@ -79,6 +79,22 @@ final class OptionsScreen {
             refresh();
         }));
 
+        if (!Base.game.builtIn()) {
+            body.addView(title("SAVE FILE"));
+            String cant = Saves.cant(a.dex()), file = Saves.linkedName();
+            if (cant != null) body.addView(row("Read your save file", cant, null, false, () -> {}));
+            else {
+                body.addView(row("Save file", file == null ? "Ticks what your save has caught. Pick the .sav or .srm file your emulator "
+                        + "keeps for " + Base.game.name + "." : "Reads " + file + " whenever your emulator saves it, and ticks what it has caught.",
+                        file == null ? "Choose" : "Change", false, () -> Saves.pick(a)));
+                if (file != null) {
+                    String read = Saves.lastRead();
+                    body.addView(row("Read it now", read == null ? "Not read yet" : read, null, false, () -> Saves.quietly(a, true)));
+                    body.addView(row("Stop reading it", "Keeps the ticks you have", null, false, () -> { Saves.unlink(a); refresh(); }));
+                }
+            }
+        }
+
         if (Base.hasChecklist()) {
             body.addView(title("CHECKLIST"));
             body.addView(row("Character and region", "Pick or add a character and the region you're playing", null, false, () -> {

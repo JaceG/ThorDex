@@ -9,3 +9,4 @@ Keep controls on the game: tap ThorDex while you play and the Thor's controller 
 Follow: play in RetroArch Nightly and the Atlas opens the map you're on, with a dot where you stand (tap Follow in the Atlas)
 The Atlas's place buttons (Back, Overview, the regions) scroll sideways, so every one fits
 Item finder: with Follow on, the Thor's stick lights pulse faster and redder as you near a hidden item you haven't picked up, then glow red with a buzz when you're next to it
+Save file: link your emulator's save in Options and ThorDex ticks the Pokémon you've caught, each time you save in the game (games that keep the original Pokédex in their save)

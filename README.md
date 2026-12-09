@@ -79,7 +79,8 @@ own code does.
 ## How it's different
 
 ThorDex is a guide, not a tracker: it tells you what's ahead. It never reads your screen. It reads your game only if you
-turn on Follow in the Atlas and play in RetroArch, and then only the map you're on and your spot on it.
+turn on Follow in the Atlas and play in RetroArch, and then only the map you're on and your spot on it, or if you link
+your save file in Options, and then only the Pokémon it has caught.
 
 - **[PokeDaisy](https://pokedaisy.com)** is an emulator with a live companion: you play inside it, and it shows your
   party, bag and battles as they happen. ThorDex runs beside the emulator you already use and shows every route, item,
