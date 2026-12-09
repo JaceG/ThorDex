@@ -17,7 +17,9 @@ as doubtful, it goes to data-src/romdocs-gap-review.md for Jace, under the guide
 
 GAPS: per guide, its ROMs (a game in parts: one guide, items' places named as each part's Atlas names its maps, see
 import_romatlas.area_name), the reader ("fr" or "ex"), the fields filled (dx: a Pokémon's, mv: a move's; add: the
-missing Pokémon) and what to leave out: (ROM, item, place) spots that can't be confirmed from the ROM.
+missing Pokémon) and what to leave out: (ROM, item, place) spots that can't be confirmed from the ROM. atlas: a Game
+Boy Color guide's areas whose maps the page's Atlas lacks, drawn by tools/import_gbcatlas.py and added after its own
+(import_romdocs.add_maps).
 """
 import base64, json, os, re, sys
 
@@ -35,6 +37,10 @@ GAPS = {
                           {"rom": "elysiumB.gba", "label": "Part B", "region": "Part B", "prefer": "Part B"}],
                 "drop": [("elysiumB.gba", "master-ball", "S.S. Challenger")], "dx": ["tu", "hi"], "mv": ["x", "d"]},
     "ceruleum": {"parts": [{"rom": "ceruleum.gba", "label": "Ceruleum", "reader": "ex"}], "dx": ["hi"], "mv": ["d"], "add": True},
+    # its towers and dungeons have no drawn insides, only a pin on their town's map: theirs drawn from the ROM
+    "mystic-crystal": {"atlas": {"rom": "mysticcrystal.gbc", "engine": "crystal",
+                                 "add": ["Tin Tower", "Sprout Tower", "Burned Tower", "Reforged Tower", "Palace Ruins",
+                                           "Soul Basement", "Pokémon Mansion", "Power Plant"]}},
 }
 
 
@@ -46,7 +52,7 @@ def read(slug, game):
     mkey = lambda n: re.sub(r"[^a-z0-9]", "", n.lower())  # the ROM's "SolarBeam", "Softboiled" are the guide's "Solar Beam", "Soft-Boiled"
     mv_of = {mkey(m["n"]): k for k, m in MV.items()}  # a move's name -> the guide's key
     review, parts = [], []
-    for part in game["parts"]:
+    for part in game.get("parts", []):
         if part.get("reader") == "ex":
             c = X.build(X.Rom(os.path.join(A.ROMS, part["rom"])), {"name": slug, "dex_only": True})
         else:
@@ -128,7 +134,7 @@ def read(slug, game):
         mine = [(c, d[k]) for c, d in zip(parts, rom_dx) if k in d]
         if not mine:
             continue
-        if "tu" in game["dx"] and not e.get("tu"):
+        if "tu" in game.get("dx", []) and not e.get("tu"):
             tu = []
             for c, x in mine:
                 for m in x["tu"]:
@@ -137,7 +143,7 @@ def read(slug, game):
                         tu.append(g)
             if tu:
                 fill["tu"] = tu
-        if "hi" in game["dx"] and not e.get("hi"):
+        if "hi" in game.get("dx", []) and not e.get("hi"):
             held = [(c["part"]["label"], x.get("hi") or []) for c, x in mine]
             if all(h == held[0][1] for _, h in held):
                 hi = held[0][1]
@@ -184,7 +190,7 @@ def read(slug, game):
     for k, m in MV.items():
         mine = [x[mkey(m["n"])] for x in rom_mv if mkey(m["n"]) in x]
         fill = {}
-        for f in game["mv"]:
+        for f in game.get("mv", []):
             vals = list(dict.fromkeys(x[f] for x in mine if x.get(f)))
             if not m.get(f) and vals:
                 fill[f] = vals[0]
@@ -195,6 +201,8 @@ def read(slug, game):
             mv[k] = fill
 
     out = {"DX": dx, "MV": mv}
+    if game.get("atlas"):
+        out["ATLASADD"] = atlas_maps(slug, game["atlas"], const, html, review)
     if add:
         out["DXADD"] = add
     if items:
@@ -216,6 +224,76 @@ def check_elysium(g):
     assert len(g["ITEMS"]) >= 300 and len(g["ITIMG"]) > 200, (len(g["ITEMS"]), len(g["ITIMG"]))
     assert sum("tu" in x for x in g["DX"].values()) > 300 and sum("hi" in x for x in g["DX"].values()) > 50
     assert sum("x" in x for x in g["MV"].values()) > 50
+
+
+def atlas_maps(slug, game, const, html, review):
+    """The ROM's maps of the areas the page's Atlas has no map for (game["add"]), for import_romdocs.add_maps: their
+    own ids from 0, a door out to one of the page's maps as [its key, x, y], items by the guide's keys, and the
+    trainers they show. Drawn by tools/import_gbcatlas.py; a map whose key the page's Atlas has is the page's (its
+    "Old Sanctuary" is the ROM reader's "Palace Ruins" 30.3)."""
+    import import_gbcatlas as G
+    page = const("ATLASDATA") or R.script_json(html, "atlasdata")
+    rom, imgs = G.read(slug, game)
+    pk = {m["key"].replace("-", "."): m for m in page["maps"]}  # the page writes "4-9", the reader "4.9"
+    same = sum(1 for k, m in pk.items() if any(x["key"] == k and x["name"] == m["name"] and (x["w"], x["h"]) == (m["w"], m["h"])
+                                               for x in rom["maps"]))
+    assert same >= 0.9 * len(pk), f"only {same} of the page's {len(pk)} maps are the ROM's: not its version"
+    pick = [m for m in rom["maps"] if m["name"] in game["add"] and m["key"] not in pk]
+    local = {m["id"]: i for i, m in enumerate(pick)}
+    alnum = lambda n: re.sub(r"[^a-z0-9]", "", n.lower())
+    items = {}
+    for it in const("ITEMS") or []:
+        items[alnum(it["k"])] = items[alnum(it["n"])] = it["k"]
+    mons = {alnum(e["n"]): e["n"] for e in const("DX")}
+    # a map at the number pokecrystal gives a map of the same place takes its floor from pokecrystal's name: the reader
+    # numbers floors that share a table ("2F, 3F, 4F, 5F, 6F, 7F, 8F, 9F 2"); Mystic Crystal kept Crystal's numbers
+    pc, g, n = {}, 0, 0
+    for l in open(os.path.join(F.ROOT, "data-src", "pokecrystal", "constants", "map_constants.asm")):
+        if re.match(r"\s*newgroup\b", l):
+            g, n = g + 1, 0
+        mc = re.match(r"\s*map_const\s+(\w+)", l)
+        if mc:
+            n += 1
+            pc[f"{g}.{n}"] = mc.group(1)
+    maps, out_imgs, trainers = [], [], []
+    for i, m in enumerate(pick):
+        e = {k: m[k] for k in ("name", "w", "h", "crop", "part", "wl", "ws", "roomLabel", "scene", "floorPos") if k in m}
+        e.update({"id": i, "key": m["key"].replace(".", "-"), "im": len(out_imgs), "links": [], "pins": []})
+        own = F.key_of(m["name"]).upper().replace("-", "_") + "_"
+        if pc.get(m["key"], "").startswith(own):  # TIN_TOWER_3F: "3F", TIN_TOWER_ROOF: "Roof"
+            e["roomLabel"] = " ".join(w if re.fullmatch(r"B?\d+F", w) else w.capitalize() for w in pc[m["key"]][len(own):].split("_"))
+        out_imgs.append(imgs[m["im"]])
+        for p in m["pins"]:
+            p = list(p)
+            if p[0] == "warp":
+                t = p[4]
+                if t and t[0] in local:
+                    p[4] = [local[t[0]], t[1], t[2]]
+                elif t and rom["maps"][t[0]]["key"] in pk:
+                    p[4] = [pk[rom["maps"][t[0]]["key"]]["key"], t[1], t[2]]
+                else:
+                    p[4] = []
+            elif p[0] == "item":
+                p[3] = items.get(alnum(p[3]), p[3])
+            elif p[0] == "trainer":
+                t = rom["trainers"][p[6]]
+                trainers.append(dict(t, mons=[[mons.get(alnum(n), n)] + rest for n, *rest in t["mons"]], pic=None))
+                p[6] = len(trainers) - 1
+            e["pins"].append(p)
+        maps.append(e)
+    review.append(f"- Atlas: {len(maps)} maps drawn from the ROM for areas its Atlas has none of: "
+                  + ", ".join(f"{n} ({sum(m['name'] == n for m in maps)})" for n in dict.fromkeys(m["name"] for m in maps)))
+    return {"maps": maps, "imgs": out_imgs, "trainers": trainers}
+
+
+def check_mystic_crystal(g):
+    a = g["ATLASADD"]
+    names = {m["name"] for m in a["maps"]}
+    assert {"Tin Tower", "Sprout Tower", "Burned Tower", "Reforged Tower", "Soul Basement", "Pokémon Mansion"} <= names, names
+    tin = [m for m in a["maps"] if m["name"] == "Tin Tower"]
+    assert [m.get("roomLabel") for m in tin] == ["1F", "2F", "3F", "4F", "5F", "6F", "7F", "8F", "9F", "Roof"], [m.get("roomLabel") for m in tin]
+    assert any(p[0] == "warp" and p[4] and p[4][0] == "4-9" for m in tin for p in m["pins"]), "Tin Tower's door to Ecruteak City"
+    assert len(a["imgs"]) == len(a["maps"]) and all(isinstance(p[6], int) for m in a["maps"] for p in m["pins"] if p[0] == "trainer")
 
 
 def check_ceruleum(g):

@@ -55,7 +55,8 @@ GUIDE = {
     # the contest is held in the National Park, which has no map of its own for it here: the park shows both
     # Mystic Crystal's towers and dungeons have no drawn insides, only a pin on their town's map (Jace, 2026-12-02: put
     # their tables there); each town lists its own area too, to keep its tables
-    "mystic-crystal": {"rev": 1, "areas": {
+    # rev 2: its towers' and dungeons' own maps, drawn from the ROM (tools/import_romgaps.py: add_maps)
+    "mystic-crystal": {"rev": 2, "areas": {
         "National Park": ["3-15"], "Bug Catching Contest": ["3-15"],
         "Ecruteak City": ["4-9"], "Tin Tower": ["4-9"], "Burned Tower": ["4-9"],
         "Violet City": ["10-5"], "Sprout Tower": ["10-5"],
@@ -186,6 +187,34 @@ def alias_areas(maps, table):
             hit[0].setdefault("areas", []).append([name, where[k] if isinstance(where, dict) else ""])
 
 
+def add_maps(ad, imgs, slug):
+    """The page's Atlas with the maps it lacks, drawn from the ROM (tools/import_romgaps.py: ATLASADD), after its own:
+    their doors to its maps found by key, and an indoor pin of its own at such a door, with nowhere to go, now going in
+    (Mystic Crystal's "Tin Tower 1F" on Ecruteak City)."""
+    path = os.path.join(ROMGAPS, slug + ".json")
+    add = json.load(open(path, encoding="utf-8")).get("ATLASADD") if os.path.isfile(path) else None
+    if not add:
+        return ad, imgs
+    mo, io, to = len(ad["maps"]), len(imgs), len(ad.get("trainers") or [])
+    by_key = {m.get("key"): m for m in ad["maps"]}
+    for m in add["maps"]:
+        m = dict(m, id=m["id"] + mo, im=m["im"] + io, pins=[list(p) for p in m["pins"]])
+        for p in m["pins"]:
+            if p[0] == "warp" and p[4] and isinstance(p[4][0], str):  # a door out to one of the page's maps
+                home = by_key.get(p[4][0])
+                p[4] = [home["id"], p[4][1], p[4][2]] if home else []
+                for q in home["pins"] if home else []:
+                    if q[0] in ("indoor", "building", "warp") and (q[1], q[2]) == (p[4][1], p[4][2]) and not q[4]:
+                        q[4] = [m["id"], p[1], p[2]]
+            elif p[0] == "warp" and p[4]:
+                p[4] = [p[4][0] + mo, p[4][1], p[4][2]]
+            elif p[0] == "trainer":
+                p[6] += to
+        ad["maps"].append(m)
+    ad["trainers"] = (ad.get("trainers") or []) + add["trainers"]
+    return ad, imgs + add["imgs"]
+
+
 def import_atlas(html, dest, DATA, ITEMS, const=None):
     """The guide's Atlas: its maps and pins as the page shows them, with each map's wild tables and items worked out
     here the way the page works them out (wildFor, itemPins, renderItems in its script), so the app only draws."""
@@ -195,6 +224,7 @@ def import_atlas(html, dest, DATA, ITEMS, const=None):
         ad, imgs = (lambda j: (j["ATLASDATA"], j["ATLASIMGS"]))(json.load(open(drawn)))
     if not ad or not imgs:
         return False
+    ad, imgs = add_maps(ad, imgs, os.path.basename(dest))
     os.makedirs(os.path.join(dest, "atlas"))
     for i, b64 in enumerate(imgs):
         open(os.path.join(dest, "atlas", f"{i}.webp"), "wb").write(base64.b64decode(b64))
