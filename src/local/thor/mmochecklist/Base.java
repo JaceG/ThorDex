@@ -66,6 +66,47 @@ abstract class Base extends Activity {
         Stats.opened(game.id);
     }
 
+    /** Keep the controller on the game: Option "Keep controls on the game", on unless turned off. */
+    static boolean keepPad() { return prefs.getBoolean("keepPad", true); }
+
+    @Override protected void onResume() { super.onResume(); setTakesPad(!keepPad()); }
+
+    /**
+     * A tap on a window that can't take key focus leaves Android's focused screen (and so the Thor's controller) on
+     * the game (measured on the Thor, 2026-12-09). Only a search box needs the keyboard, so a tap on one hands focus
+     * to ThorDex until the next tap elsewhere. Android then keeps ThorDex's screen in front with nothing to send keys
+     * to, so the controller comes back after one tap on the game; an app can't give it back itself.
+     */
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && keepPad()) {
+            boolean text = textAt(getWindow().getDecorView(), (int) e.getRawX(), (int) e.getRawY());
+            if (!text) ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                    .hideSoftInputFromWindow(getWindow().getDecorView().getWindowToken(), 0);
+            setTakesPad(text);
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
+    void setTakesPad(boolean takes) {
+        int f = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        getWindow().setFlags(takes ? 0 : f, f);
+    }
+
+    /** Is there a shown text box under this point of the screen? */
+    static boolean textAt(android.view.View v, int x, int y) {
+        if (v.getVisibility() != android.view.View.VISIBLE) return false;
+        int[] at = new int[2];
+        v.getLocationOnScreen(at);
+        if (x < at[0] || y < at[1] || x >= at[0] + v.getWidth() || y >= at[1] + v.getHeight()) return false;
+        if (v instanceof android.widget.EditText) return true;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) if (textAt(g.getChildAt(i), x, y)) return true;
+        }
+        return false;
+    }
+
     void loadFilters() {
         filters = game.filters == null ? new Filters() : new Filters(game.filters, game.methods, game.types, game.times);
         if (prefs.contains(filtersKey())) filters.decode(prefs.getString(filtersKey(), null));

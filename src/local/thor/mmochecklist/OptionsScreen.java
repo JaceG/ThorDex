@@ -71,6 +71,14 @@ final class OptionsScreen {
         body.addView(row(pkg == null ? "Not picked yet" : appName(pkg), "Swap screens trades places with this app while " + Base.game.name
                 + " is open. Pick the emulator, not a launcher: the game runs inside the emulator.", "Change", false, this::pickApp));
 
+        body.addView(title("CONTROLLER"));
+        body.addView(row("Keep controls on the game", "Tapping ThorDex leaves the controller on your game. A search box still takes it "
+                + "while you type: tap the game once to get it back.", Base.keepPad() ? "On" : "Off", false, () -> {
+            Base.prefs.edit().putBoolean("keepPad", !Base.keepPad()).apply();
+            for (Base w : new Base[]{Base.main, Base.top}) if (w != null) w.setTakesPad(!Base.keepPad());
+            refresh();
+        }));
+
         if (Base.hasChecklist()) {
             body.addView(title("CHECKLIST"));
             body.addView(row("Character and region", "Pick or add a character and the region you're playing", null, false, () -> {
