@@ -17,7 +17,7 @@ REPO=JaceG/ThorDex REMOTE=origin BRANCH=main GITHUB=${GITHUB:-1}
 BUCKET=getthordex-downloads DIST=E2YAOA9S1K8OYY DL=https://dl.getthordex.com
 export AWS_PROFILE=${AWS_PROFILE:-thordex}
 VERSION_NAME=${1:?usage: tools/release.sh 1.1.0 "notes, one change per line"}
-NOTES=${2:-$(<NEXT_NOTES)}
+NOTES=${2:-"$(<NEXT_NOTES)"}  # quoted: zsh would join the lines with spaces
 [[ -n $NOTES ]] || { echo "no notes: pass them or fill NEXT_NOTES"; exit 1; }
 [[ $VERSION_NAME =~ '^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$' ]] || { echo "version must look like 1.1.0"; exit 1; }
 [[ $(git branch --show-current) == $BRANCH ]] || { echo "release from $BRANCH"; exit 1; }
