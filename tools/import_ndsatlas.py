@@ -16,6 +16,8 @@ left out: an item ball's item sits in its script, which isn't read yet.
 """
 import base64, collections, hashlib, json, os, re, shutil, struct, subprocess, tempfile
 
+from import_frrom import key_of  # an item's key, as the FireRed and Emerald maps' item pins name theirs
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROM = os.path.join(ROOT, "data-src", "roms", "platinum.nds")
 SHA1 = "c5072bf51a5ecc51ade99d3506c023f5bac3eeb3"  # PokeMMO's own Pokemon Platinum.nds (2026-12-09)
@@ -119,11 +121,46 @@ def matrix(b):
     return w, h, hdr, list(struct.unpack_from(f"<{w * h}H", b, p))
 
 
-def warps(b):
-    """[(x, y, header, warp index there)], x and y in tiles of the map's matrix."""
-    p = 4 + 20 * struct.unpack_from("<I", b, 0)[0]  # signs and hidden things
-    p += 4 + 32 * struct.unpack_from("<I", b, p)[0]  # people and item balls
-    return [struct.unpack_from("<HHHH", b, p + 4 + 12 * i) for i in range(struct.unpack_from("<I", b, p)[0])]
+def events(b):
+    """(warps [(x, y, header, warp index there)], scripts [(x, y, script, sprite or None)]); x and y in tiles of the
+    map's matrix. Scripts: signs and hidden things (sprite None), then people and item balls."""
+    n = struct.unpack_from("<I", b, 0)[0]
+    scripts = [(x, y, s, None) for s, _, x, y, _, _ in (struct.unpack_from("<HHiiHH", b, 4 + 20 * i) for i in range(n))]
+    p = 4 + 20 * n
+    n = struct.unpack_from("<I", b, p)[0]
+    scripts += [(o[12], o[13], o[5], o[1]) for o in (struct.unpack_from("<16H", b, p + 4 + 32 * i) for i in range(n))]
+    p += 4 + 32 * n
+    return [struct.unpack_from("<HHHH", b, p + 4 + 12 * i) for i in range(struct.unpack_from("<I", b, p)[0])], scripts
+
+
+ITEM_BALL, ITEM_SCRIPTS, HIDDEN_AT = 87, 404, 0xEA378  # item balls' sprite and script file; the hidden items' table
+
+
+def item_table(r):
+    """Item names (TMs with their moves, "TM01 Focus Punch"), what each item ball (script 7000+n) and hidden item
+    (8000+n) gives: ({script: (item, count)}, names)."""
+    msg = r.narc("msgdata/pl_msg.narc")
+    names, moves = text_bank(msg[392]), text_bank(msg[647])
+    tms = struct.unpack_from("<100H", r.arm9, 0xF0BFC)  # TM01-TM92, HM01-HM08: items 328-427
+    assert names[328] == "TM01" and moves[tms[0]] == "Focus Punch" and moves[tms[99]] == "Rock Climb"
+    for i, m in enumerate(tms):
+        names[328 + i] += " " + moves[m]
+    give = {}
+    s = r.narc("fielddata/script/scr_seq.narc")[ITEM_SCRIPTS]
+    p, n = 0, 0
+    while struct.unpack_from("<H", s, p)[0] != 0xFD13:
+        o = p + 4 + struct.unpack_from("<i", s, p)[0]
+        if s[o:o + 4] == b"\x28\x00\x08\x80" and s[o + 6:o + 10] == b"\x28\x00\x09\x80":  # SetVar 0x8008, 0x8009
+            give[7000 + n] = struct.unpack_from("<H", s, o + 4)[0], struct.unpack_from("<H", s, o + 10)[0]
+        p, n = p + 4, n + 1
+    last = -1
+    for i in range(400):  # records of item, count, range, ?, number, the numbers rising (a few are skipped)
+        item, count, _, _, idx = struct.unpack_from("<HBBHH", r.arm9, HIDDEN_AT + 8 * i)
+        if not (0 < item < len(names) and count and idx > last):
+            break
+        give[8000 + idx], last = (item, count), idx
+    assert give[7000] == (17, 1) and names[17] == "Potion" and len(give) > 500, len(give)
+    return give, names
 
 
 def room(code):
@@ -159,7 +196,8 @@ def zones(r, H, codes, names):
         w, hh, hdr, land = M[h["matrix"]]
         cells = [(c % w, c // w, land[c]) for c in range(w * hh) if land[c] != 0xFFFF and (hdr is None or hdr[c] == i)]
         if cells and codes[i] not in ("EVERYWHERE", "NOTHING", "UNION"):  # the overworld's filler, and the link room
-            Z[i] = {"cells": cells, "outdoor": h["matrix"] == 0, "warps": warps(E[h["events"]]),
+            wp, scripts = events(E[h["events"]])
+            Z[i] = {"cells": cells, "outdoor": h["matrix"] == 0, "warps": wp, "scripts": scripts,
                     "name": names[h["name"]], "code": codes[i], "area": h["area"]}
     reach, todo = set(), [i for i, z in Z.items() if z["outdoor"]]
     while todo:
@@ -167,13 +205,23 @@ def zones(r, H, codes, names):
         if i not in reach:
             reach.add(i)
             todo += [w[2] for w in Z[i]["warps"] if w[2] in Z]
-    return {i: Z[i] for i in sorted(reach)}
+    Z = {i: Z[i] for i in sorted(reach)}
+    # what lies south of each outdoor map's cells, whoever owns it (the filler too, drawn with the map's own area):
+    # its high ground leans north over the map's south edge (tools/nds_draw.py), which would otherwise show the void
+    w, hh, hdr, land = M[0]
+    for z in Z.values():
+        if z["outdoor"]:
+            mine = {(c[0], c[1]) for c in z["cells"]}
+            z["below"] = sorted({(x, y + 1, land[(y + 1) * w + x], z["area"] if codes[hdr[(y + 1) * w + x]] in ("EVERYWHERE", "NOTHING")
+                                  else H[hdr[(y + 1) * w + x]]["area"])
+                                 for x, y in mine if y + 1 < hh and (x, y + 1) not in mine and land[(y + 1) * w + x] != 0xFFFF})
+    return Z
 
 
 # ---------- drawing ----------
 def draw_pieces(r, Z):
     """Draws every (map piece, area) the maps use from above, 512x512 PNG, into CACHE. Returns {(land, area): path}."""
-    want = sorted({(c[2], z["area"]) for z in Z.values() for c in z["cells"]})
+    want = sorted({(c[2], z["area"]) for z in Z.values() for c in z["cells"]} | {(b[2], b[3]) for z in Z.values() for b in z.get("below", [])})
     path = lambda land, area: os.path.join(CACHE, f"{land}_{area}.png")
     todo = [(l, a) for l, a in want if not os.path.exists(path(l, a))]
     if not todo:
@@ -237,7 +285,7 @@ def rects(cells):
     return out
 
 
-def build(Z, pieces):
+def build(Z, pieces, give, names):
     # units: one Atlas map each, a room or a rectangle of an outdoor map
     units = []
     for i, z in Z.items():
@@ -247,9 +295,9 @@ def build(Z, pieces):
         if len(parts) == 2:  # two parts: named by where they lie, as the GBA Atlas names Route 21's
             (ax, ay), (bx, by) = [(sum(c[0] for c in u["cells"]) / len(u["cells"]), sum(c[1] for c in u["cells"]) / len(u["cells"]))
                                   for u in units[-2:]]
-            names = ("North", "South") if abs(by - ay) >= abs(bx - ax) else ("West", "East")
-            swap = ay > by if names[0] == "North" else ax > bx
-            for u, label in zip(units[-2:], names[::-1] if swap else names):
+            sides = ("North", "South") if abs(by - ay) >= abs(bx - ax) else ("West", "East")
+            swap = ay > by if sides[0] == "North" else ax > bx
+            for u, label in zip(units[-2:], sides[::-1] if swap else sides):
                 u["label"], u["part"] = label, 0
     # labels: a room is titled "<place> · <label>", with floors shown only where a building has more than one
     towns = {z["name"] for z in Z.values() if z["outdoor"]}
@@ -287,8 +335,12 @@ def build(Z, pieces):
             # each piece's picture is TOP px taller than the piece (what leans north past it): laid north to south, so a
             # piece's leaning trees cover the one behind it, on a canvas TOP px taller than the map
             args = ["-size", f"{w}x{h + TOP}", "xc:none"]
-            for cx, cy, land in sorted(u["cells"], key=lambda c: (c[1], c[0])):
-                args += [pieces[(land, z["area"])], "-geometry", f"+{(cx - x0) * CHUNK * TILE}+{(cy - y0) * CHUNK * TILE}", "-composite"]
+            mine = {(c[0], c[1]) for c in u["cells"]}
+            south = {(c[0], c[1]): (c[2], z["area"]) for c in z["cells"]} | {(b[0], b[1]): (b[2], b[3]) for b in z.get("below", [])}
+            lay = [(cx, cy, land, z["area"]) for cx, cy, land in u["cells"]]
+            lay += [(x, y + 1, *south[(x, y + 1)]) for x, y in mine if z["outdoor"] and (x, y + 1) not in mine and (x, y + 1) in south]
+            for cx, cy, land, area in sorted(lay, key=lambda c: (c[1], c[0])):  # the pieces south of it: only their lean shows
+                args += [pieces[(land, area)], "-geometry", f"+{(cx - x0) * CHUNK * TILE}+{(cy - y0) * CHUNK * TILE}", "-composite"]
             png = os.path.join(tmp, f"{n}.png")
             magick(*args, png)
             cx, cy = 0, TOP
@@ -327,6 +379,16 @@ def build(Z, pieces):
             if anchor < len(dw):
                 to += at(to[0], *dw[anchor][:2])
             pins.append(["warp", px, py, title(to[0]), to, "Entrance"])
+    used = {}  # the items the pins name: key -> name
+    for i, z in Z.items():
+        for x, y, script, sprite in z["scripts"]:
+            ball, hidden = 7000 <= script < 8000 and sprite == ITEM_BALL, 8000 <= script < 9000 and sprite is None
+            if (ball or hidden) and script in give:
+                item, count = give[script]
+                key = key_of(names[item].split()[0] if names[item].startswith(("TM", "HM")) else names[item])
+                used[key] = names[item]
+                n = unit(i, x, y)
+                maps[n]["pins"].append(["item", *at(n, x, y), key, [], "g" if ball else "h", f"×{count}" if count > 1 else ""])
     # links: outdoor maps (and parts of one) whose cells touch
     cell = {(c[0], c[1]): n for n, u in enumerate(units) if Z[u["zone"]]["outdoor"] for c in u["cells"]}
     for (x, y), a in cell.items():
@@ -334,19 +396,21 @@ def build(Z, pieces):
             b = cell.get((x + dx, y + dy))
             if b is not None and b != a and not any(l[2] == [b] for l in maps[a]["links"]):
                 maps[a]["links"].append([d, title(b), [b]])
-    reached = {p[4][0] for e in maps for p in e["pins"]} | {e["id"] for e in maps if "world" in e}
-    return {"maps": maps, "trainers": [], "portraits": [], "other": [e["id"] for e in maps if e["id"] not in reached]}, imgs
+    reached = {p[4][0] for e in maps for p in e["pins"] if p[0] == "warp"} | {e["id"] for e in maps if "world" in e}
+    return {"maps": maps, "trainers": [], "portraits": [], "other": [e["id"] for e in maps if e["id"] not in reached]}, imgs, used
 
 
 def main():
     r, H, codes, names = read(ROM)
     Z = zones(r, H, codes, names)
     print(f"Platinum: {len(Z)} maps reachable, {sum(z['outdoor'] for z in Z.values())} outdoors", flush=True)
-    ad, imgs = build(Z, draw_pieces(r, Z))
+    ad, imgs, used = build(Z, draw_pieces(r, Z), *item_table(r))
     os.makedirs(OUT, exist_ok=True)
-    json.dump({"ATLASDATA": ad, "ATLASIMGS": imgs}, open(os.path.join(OUT, "platinum.json"), "w"))
+    json.dump({"ATLASDATA": ad, "ATLASIMGS": imgs, "ITEMS": [{"k": k, "n": n} for k, n in sorted(used.items())]}, open(os.path.join(OUT, "platinum.json"), "w"))
     tw = next(m for m in ad["maps"] if m["key"] == "T01")
-    assert tw["name"] == "Twinleaf Town" and tw["w"] == tw["h"] == 512 and len(tw["pins"]) == 4, tw
+    assert tw["name"] == "Twinleaf Town" and tw["w"] == tw["h"] == 512 and sum(p[0] == "warp" for p in tw["pins"]) == 4, tw
+    # Bulbapedia: Twinleaf's Odd Keystone is hidden in a tree on the pond's left side (tile 11, 29)
+    assert ["item", 11 * TILE + 8, 29 * TILE + 8, "odd-keystone", [], "h", ""] in tw["pins"], tw["pins"]
     assert any(l[1] == "Route 201" and l[0] == "North" for l in tw["links"]), tw["links"]
     print(f"{len(ad['maps'])} maps, {sum(len(i) * 3 // 4 for i in imgs) / 1e6:.1f} MB of pictures -> {OUT}/platinum.json")
 

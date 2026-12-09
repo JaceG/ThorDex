@@ -6,7 +6,7 @@ Platinum (USA), the ROMs PokeMMO runs on (their SHA-1s match the copies in PokeM
   python3 tools/import_ndsatlas.py      # first, once: draws Sinnoh -> data-src/ndsatlas/platinum.json
   python3 tools/import_mmoatlas.py      # data-src/roms/firered.gba, emerald.gba + platinum.json -> assets/atlas/
 
-Sinnoh's maps are drawn by tools/import_ndsatlas.py (DS maps are 3D models); they have doors only, no item pins yet.
+Sinnoh's maps are drawn by tools/import_ndsatlas.py (DS maps are 3D models), with doors, item balls and hidden items.
 
 The maps, doors and item places are read by tools/import_frrom.py, as for the FireRed and Emerald hacks. The wild
 Pokémon are not: PokeMMO has its own, so each map keeps none and the app lists PokeMMO Hub's rows for the place the
@@ -47,12 +47,20 @@ def part(name):
 def main():
     (fr, fr_items), (em, em_items) = part("firered.gba"), part("emerald.gba")
     pt = json.load(open(os.path.join(ROOT, "data-src", "ndsatlas", "platinum.json")))
+    keys = {i["k"] for i in fr_items}
+    items = fr_items + [i for i in em_items if i["k"] not in keys]  # an item pin names its item by key
+    # Platinum's items: a key Gen 3 gives another item (HM05 is Flash there, Defog here) becomes the Sinnoh one's own
+    gen3 = {i["k"]: i["n"].lower() for i in items}
+    own = {i["k"]: "sinnoh-" + i["k"] if i["k"] in gen3 and gen3[i["k"]] != i["n"].lower() else i["k"] for i in pt["ITEMS"]}
+    for m in pt["ATLASDATA"]["maps"]:
+        for p in m["pins"]:
+            if p[0] == "item":
+                p[3] = own[p[3]]
+    items += [dict(i, k=own[i["k"]], loc=[]) for i in pt["ITEMS"] if own[i["k"]] not in gen3]
     pt = (pt["ATLASDATA"], pt["ATLASIMGS"])
     first = {"Hoenn": len(fr[0]["maps"]), "Sinnoh": len(fr[0]["maps"]) + len(em[0]["maps"])}  # each ROM's maps, in order
     ad, imgs = A.merge([fr, em, pt])
     shutil.rmtree(os.path.join(DEST, "atlas"), ignore_errors=True)
-    keys = {i["k"] for i in fr_items}
-    items = fr_items + [i for i in em_items if i["k"] not in keys]  # an item pin names its item by key
     for i in items:
         i["loc"] = []  # the games' item lists aren't PokeMMO's: only the pins on the maps are kept
     assert R.import_atlas(None, DEST, [], items, const={"ATLASDATA": ad, "ATLASIMGS": imgs}.get)
