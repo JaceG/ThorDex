@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Builds the Pokémon Orange guide pack from the game's own source code (github.com/PiaCarrot/pokeorange).
 
-  git clone -q https://github.com/PiaCarrot/pokeorange.git data-src/pokeorange   # once: tag beta-nightly, abb2882
-  make -C data-src/pokeorange      # RGBDS 0.5.2, no pss / debug: the beta-nightly ROM, byte for byte
+  git clone -q https://github.com/PiaCarrot/pokeorange.git data-src/pokeorange   # once
+  git -C data-src/pokeorange checkout 2026-patch   # d569b5b; its map ShamoutiPokeCenter1F.blk came a commit later:
+  git -C data-src/pokeorange show 9ced617d:maps/ShamoutiPokeCenter1F.blk > data-src/pokeorange/maps/ShamoutiPokeCenter1F.blk
+  make -C data-src/pokeorange      # RGBDS 0.5.2, no pss / debug: the 2026 Patch's no-PSS ROM but for the
+                                   # three shiny palettes in RELEASE_SHINY (and the header checksum)
   python3 tools/import_orange.py   # writes data-src/packs/orange/
   python3 -I tools/make_pack.py data-src/packs/orange data-src/packs-out
 
@@ -25,9 +28,14 @@ SRC = os.path.join(PR.ROOT, "data-src", "pokeorange")
 C.SRC = PR.SRC = SRC  # before any of their (cached) readers runs
 SLUG = "orange"
 CREDIT = ("Pokédex, encounters, items, maps and sprites read from Pokémon Orange's source code "
-          "(github.com/PiaCarrot/pokeorange, beta-nightly), the game by Pia Carrot and contributors.")
-PACKDATE = "2024-05-19"  # beta-nightly's commit date: the game names no date of its own ("(c) 2016-2018")
+          "(github.com/PiaCarrot/pokeorange, 2026 Patch), the game by Pia Carrot and contributors.")
+PACKDATE = "2026-01-17"  # the 2026 Patch's date (its .bps files: _170126): the game names no date of its own
 PACKREV = 0  # +1 whenever this script's output changes, so installed copies update
+# the 2026 Patch's own shiny palettes, which its source never got (pokeorange-no-PSS_170126.bps on Crystal 1.1, read
+# at these labels in the .sym): the rest of that ROM is this source's build
+RELEASE_SHINY = {"MagnetonShinyPalette": ["RGB 19, 20, 19", "RGB 20, 07, 07"],
+                 "AmpharosShinyPalette": ["RGB 31, 13, 29", "RGB 14, 13, 24"],
+                 "BellossomShinyPalette": ["RGB 11, 14, 25", "RGB 28, 11, 06"]}
 METHODS = ["Walk", "Surf", "Fish", "Headbutt", "Rock Smash", "Static"]
 REGIONS = ["Orange Islands", "Kanto"]  # IsInJohto: a landmark from KANTO_LANDMARK on is Kanto
 # the old egg group constants by the names the games give them
@@ -103,7 +111,8 @@ def read_landmarks():
     """Names (Landmarks by landmark), the landmark order, the region and a map's sub-name (PR.read_landmarks)."""
     lm_c = PR.consts("constants/landmark_constants.asm")
     text = {m.group(1): m.group(2) for m in (re.match(r'^(\w+):\s*db "([^"@]*)', l) for l in lines("engine/landmarks.asm")) if m}
-    table = [C.place(text[a[2]]) for a in (args(l, "landmark") for l in lines("engine/landmarks.asm")) if a and len(a) == 3]
+    # landmark x, y, fish group, name (the 2026 Patch added the fish group)
+    table = [C.place(text[a[-1]]) for a in (args(l, "landmark") for l in lines("engine/landmarks.asm")) if a and len(a) == 4]
     order = [code(l).split()[1] for l in lines("constants/landmark_constants.asm") if code(l).startswith("const ")]
     assert len(table) == len(order), len(table)
     # three landmarks are each "UNNAMED ISLAND" (and three "KANTO SEA"): their constant's number tells them apart
@@ -348,8 +357,8 @@ def build():
             fw = int(dn[0][0])
             pic = re.sub(r"^([A-Z][a-z]+)(\w+)$", r"\2\1", label) if suffix else pics[i - 1]
             front, back = pic_file[pic + "Frontpic"], pic_file[pic + "Backpic"]
-            pals = (pal_of[pic + "Palette"], pal_of[pic + "ShinyPalette"]) if suffix else (pal_list[2 * i - 2][1], pal_list[2 * i - 1][1])
-            (light, dark), (slight, sdark) = (rgb(x) for x in pals)
+            pals = (pic + "Palette", pic + "ShinyPalette") if suffix else (pal_list[2 * i - 2][0], pal_list[2 * i - 1][0])
+            (light, dark), (slight, sdark) = (C.colours(RELEASE_SHINY[x]) if x in RELEASE_SHINY else rgb(pal_of[x]) for x in pals)
             SPR[k] = [len(IM), len(IM) + 1, len(PL)]
             IM += [PR.pic(tiles(front, fw)[:fw * 8], light, dark), PR.pic(tiles(back, 6), light, dark)]
             PL.append((b"\xff\xff\xff" + light + dark + b"\0\0\0").hex() + "|" + (b"\xff\xff\xff" + slight + sdark + b"\0\0\0").hex())
@@ -947,7 +956,7 @@ def atlas(rows, statics, ikey, name, species, fruit, fruit_c, script_gifts):
 
 
 def check_orange(c):
-    """Self-check against facts read by hand from the beta-nightly source."""
+    """Self-check against facts read by hand from the 2026 Patch's source (beta-nightly's, where they're the same)."""
     dx = {e["k"]: e for e in c["DX"]}
     assert len(c["DX"]) == 253 + 22 and len(c["PL"]) == len(c["DX"])  # the species, then base_stats.asm's 22 forms
     # base_stats/bulbasaur.asm: 45 49 49 45 65 65 (hp atk def spd sat sdf), Grass / Poison, catch 45, FEMALE_12_5,
@@ -963,6 +972,7 @@ def check_orange(c):
     assert edge[("pikachu", "raichu_kanto")] == "Use Kanto Stone" and edge[("mantyke", "mantine")] == "Level up with Remoraid in the party"
     mv = {m["n"]: m for m in c["MV"].values()}
     assert [44, next(k for k, m in c["MV"].items() if m["n"] == "Swords Dance")] in dx["psyduck"]["lv"]  # "db 44, PSYCHIC"
+    assert C.colour([19, 20, 19]).hex() in c["PL"][c["SPR"]["magneton"][2]].split("|")[1]  # RELEASE_SHINY
     assert mv["Shadow Claw"]["k"] == "s" and mv["Dark Pulse"]["k"] == "p" and mv["Ember"]["p"] == "40"  # by type: no PSS
     # add_tm POWERUPPUNCH is TM01; item_attribute 10000; TrovitopolisTMMart sells it
     tm01 = next(i for i in c["ITEMS"] if i["k"] == "tm01")
@@ -995,7 +1005,7 @@ def check_orange(c):
     assert c["ATLASDATA"]["regions"] == ["Orange Islands", "Kanto"] and val["region"] == "Orange Islands" and c["DATA"][0]["name"] == "Valencia Island"
     assert ["item", 41 * 16 + 8, 7 * 16 + 8, "magnet", [], "g", ""] in val["pins"]
     assert r49["world"][0] + r49["w"] == val["world"][0] and r49["world"][1] == val["world"][1] - 2 * 32
-    assert atlas[("Cinnabar Island", None)]["key"] == "CINNABAR_ISLAND" and len(c["ATLASIMGS"]) == len(c["ATLASDATA"]["maps"]) == 265
+    assert atlas[("Cinnabar Island", None)]["key"] == "CINNABAR_ISLAND" and len(c["ATLASIMGS"]) == len(c["ATLASDATA"]["maps"]) == 266  # 2026: Trovitopolis's Groomer
     keys = {i["k"] for i in c["ITEMS"]}
     assert all(p[3] in keys for m in atlas.values() for p in m["pins"] if p[0] == "item")
     print("  checks passed")

@@ -44,7 +44,7 @@ args, code = P.args, P.code
 def lines(rel):
     """A file's lines as the build sees them: `if DEF(X)` / `if !DEF(X)` blocks kept or dropped by BUILD."""
     out, stack = [], []
-    for line in open(os.path.join(SRC, rel), encoding="utf-8"):
+    for line in open(os.path.join(SRC, rel), encoding="utf-8", errors="replace"):  # Orange 2026: Latin-1 in comments
         c = code(line).upper()
         m = re.fullmatch(r"IF\s+(!?)DEF\((\w+)\)", c)
         if m:
