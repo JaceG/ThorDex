@@ -19,7 +19,7 @@ GAPS: per guide, its ROMs (a game in parts: one guide, items' places named as ea
 import_romatlas.area_name), the reader ("fr" or "ex"), the fields filled (dx: a Pokémon's, mv: a move's; add: the
 missing Pokémon) and what to leave out: (ROM, item, place) spots that can't be confirmed from the ROM. atlas: a Game
 Boy Color guide's areas whose maps the page's Atlas lacks, drawn by tools/import_gbcatlas.py and added after its own
-(import_romdocs.add_maps).
+(import_romdocs.add_maps); a Game Boy Advance guide's rooms, drawn by tools/import_romatlas.py (atlas_rooms).
 """
 import base64, json, os, re, struct, sys
 
@@ -48,6 +48,9 @@ GAPS = {
     "mystic-crystal": {"atlas": {"rom": "mysticcrystal.gbc", "engine": "crystal",
                                  "add": ["Tin Tower", "Sprout Tower", "Burned Tower", "Reforged Tower", "Palace Ruins",
                                            "Soul Basement", "Pokémon Mansion", "Power Plant"]}},
+    # their houses, marts, Pokémon Centers and gates are only pins on their town's map: drawn from the ROM
+    "aesthetic-red": {"atlas": {"rom": "aestheticred.gba"}},
+    "lazarus": {"atlas": {"rom": "lazarus.gba"}},
 }
 
 
@@ -215,7 +218,7 @@ def read(slug, game):
 
     out = {"DX": dx, "MV": mv}
     if game.get("atlas"):
-        out["ATLASADD"] = atlas_maps(slug, game["atlas"], const, html, review)
+        out["ATLASADD"] = (atlas_maps if "engine" in game["atlas"] else atlas_rooms)(slug, game["atlas"], const, html, review)
     if add:
         out["DXADD"] = add
     if items:
@@ -365,6 +368,132 @@ def atlas_maps(slug, game, const, html, review):
     return {"maps": maps, "imgs": out_imgs, "trainers": trainers}
 
 
+def atlas_rooms(slug, game, const, html, review):
+    """A Game Boy Advance guide's rooms (houses, marts, gates...) its Atlas shows only as a pin on their town's map, for
+    import_romdocs.add_maps: the ROM's maps (tools/import_romatlas.py) the page's maps' doors lead into, and theirs on
+    (a Pokémon Center's 2F), named for the page's map they're reached from. Its doors become "doors": [the page map's
+    key, x, y, label, the room's id, x, y], for the page's pin there or a new one. A map with no door of its own (a link
+    room, an elevator) is left out, and so are wild tables: every map with one is the page's (checked by hand)."""
+    page = const("ATLASDATA") or R.script_json(html, "atlasdata")
+    pk = {m["key"].replace("-", "."): m for m in page["maps"]}
+    # the page's map sections named as the page names their maps (Lazarus's own names for its sections aren't found)
+    rom = A.Rom(os.path.join(A.ROMS, game["rom"]))
+    rom.at["map_groups"] = A.find_map_groups(rom)
+    raw = F.read_maps(rom)
+    sections = {raw[tuple(map(int, k.split(".")))]["mapsec"]: m["name"] for k, m in pk.items()}
+    ad, imgs = A.read(slug, {"rom": game["rom"], "sections": sections})
+    by_id, rk = {m["id"]: m for m in ad["maps"]}, {m["key"]: m for m in ad["maps"]}
+    same = sum(1 for k, m in pk.items() if k in rk and (rk[k]["w"], rk[k]["h"]) == (m["w"], m["h"]))
+    assert same >= 0.9 * len(pk) and all(k in rk for k in pk), f"only {same} of the page's {len(pk)} maps are the ROM's: not its version"
+    warps = lambda m: [p for p in m["pins"] if p[0] == "warp" and p[4]]
+    home, parent, order = {}, {}, []  # room key -> the page map's key its first door is on, and the map that door is on
+    todo = list(pk)
+    while todo:
+        k = todo.pop(0)
+        for p in warps(rk[k]):
+            t = by_id[p[4][0]]
+            if t["key"] not in pk and t["key"] not in home and warps(t):
+                home[t["key"]], parent[t["key"]] = home.get(k, k), k
+                order.append(t)
+                todo.append(t["key"])
+    local = {m["id"]: i for i, m in enumerate(order)}
+    alnum = lambda n: re.sub(r"[^a-z0-9]", "", n.lower())
+    items = {}
+    for it in const("ITEMS") or []:
+        items[alnum(it["k"])] = items[alnum(it["n"])] = it["k"]
+    # a trainer's picture: the page's number for the ROM's, by the trainers both show on the page's maps
+    pic = {}
+    for k, m in pk.items():
+        for a, b in zip([p for p in m["pins"] if p[0] == "trainer"], [p for p in rk[k]["pins"] if p[0] == "trainer"]):
+            ta, tb = page["trainers"][a[6]], ad["trainers"][b[6]]
+            if ta["mons"] == tb["mons"] and tb["pic"] is not None:
+                pic.setdefault(tb["pic"], ta["pic"])
+    # a room the reader calls only "Inside 3": the page's name for its door's pin, if it has one there
+    door_name = {}
+    for k, m in pk.items():
+        named = {(q[1], q[2]): q[3].split(" · ")[-1] for q in m["pins"] if q[0] in ("indoor", "building", "warp")}
+        for p in warps(rk[k]):
+            if p[4][0] in local and (p[1], p[2]) in named:
+                door_name.setdefault(p[4][0], named[(p[1], p[2])])
+    # labels: the reader's (pret's name), else FireRed's name for a map whose town the hack renamed, else the page's
+    # name for its door; else, past another room, that room's with "(2)", as the page names a second room
+    # ("Kipos Town Zoo (2)"); else "Building 1", "Building 2"... in its town
+    generic = lambda l: not l or re.fullmatch(r"(Inside|Part)( \d+)?|Building", l)
+    labels, count, taken = {}, {}, {(x["name"], x.get("roomLabel")) for x in pk.values()}
+    for m in order:
+        label = m.get("roomLabel")
+        for alt in (lambda: pret_name(rom, raw, m["key"]), lambda: door_name.get(m["id"])):
+            label = alt() if generic(label) else label
+        n = pk[home[m["key"]]]["name"]
+        up = labels.get(parent[m["key"]], (n, None))[1] or pk.get(parent[m["key"]], {}).get("roomLabel")  # past a room of the page's too
+        if generic(label) and up:
+            label = re.sub(r" \(\d+\)$", "", up)
+        if generic(label):
+            count[n] = count.get(n, 0) + 1
+            label = f"Building {count[n]}"
+        k = 2  # a name the page's maps or another room here have: numbered on
+        while (n, label) in taken | set(labels.values()):
+            label, k = re.sub(r" \(\d+\)$", "", label) + f" ({k})", k + 1
+        labels[m["key"]] = (n, label)
+    title = lambda m: m["name"] + (" · " + m["roomLabel"] if m.get("roomLabel") else "")
+    maps, out_imgs, trainers, doors = [], [], [], []
+    for i, m in enumerate(order):
+        h = pk[home[m["key"]]]
+        label = labels[m["key"]][1]
+        e = {k: m[k] for k in ("w", "h", "crop", "part", "scene", "floorPos") if k in m}
+        e.update({"id": i, "key": m["key"].replace(".", "-"), "name": h["name"], "region": h.get("region"), "roomLabel": label,
+                  "wl": 0, "im": len(out_imgs), "links": [], "pins": []})
+        out_imgs.append(imgs[m["im"]])
+        for p in m["pins"]:
+            p = list(p)
+            if p[0] == "warp":
+                t = by_id[p[4][0]] if p[4] else None
+                if t and t["key"] in pk:
+                    p[3], p[4] = title(pk[t["key"]]), [pk[t["key"]]["key"], p[4][1], p[4][2]]
+                elif t and t["id"] in local:
+                    p[4] = [local[t["id"]], p[4][1], p[4][2]]
+                else:
+                    continue  # to a map not drawn (a link room, an elevator)
+            elif p[0] == "item":
+                p[3] = items.get(alnum(p[3]), p[3])
+            elif p[0] == "trainer":
+                t = ad["trainers"][p[6]]
+                trainers.append(dict(t, pic=pic.get(t["pic"])))
+                p[6] = len(trainers) - 1
+            e["pins"].append(p)
+        maps.append(e)
+    for e in maps:  # warp labels name the rooms as named here
+        for p in e["pins"]:
+            if p[0] == "warp" and p[4] and isinstance(p[4][0], int):
+                p[3] = title(maps[p[4][0]])
+    for k in pk:
+        for p in warps(rk[k]):
+            if p[4][0] in local:
+                t = maps[local[p[4][0]]]
+                doors.append([pk[k]["key"], p[1], p[2], title(t), t["id"], p[4][1], p[4][2]])
+    review.append(f"- Atlas: {len(maps)} rooms drawn from the ROM (only pins on their town's map before), "
+                  f"{len(doors)} doors into them; trainers' pictures matched for {len(pic)} of the ROM's pictures")
+    return {"maps": maps, "imgs": out_imgs, "trainers": trainers, "doors": doors}
+
+
+def pret_name(rom, raw, key):
+    """FireRed's name for a map a hack kept (its slot, layout and size) in a town it renamed, without the town:
+    Aesthetic Red's Quest Island room 31.0, pret's "OneIsland_PokemonCenter_1F", is "Pokémon Center 1F"."""
+    if rom.game != "fr":
+        return None
+    groups = json.load(open(os.path.join(F.PRET, "data", "maps", "map_groups.json")))
+    layouts = [l.get("id") for l in json.load(open(os.path.join(F.PRET, "data", "layouts", "layouts.json")))["layouts"]]
+    g, n = map(int, key.split("."))
+    names = groups[groups["group_order"][g]] if g < len(groups["group_order"]) else []
+    if n >= len(names):
+        return None
+    j = json.load(open(os.path.join(F.PRET, "data", "maps", names[n], "map.json")))
+    if j["layout"] not in layouts or layouts.index(j["layout"]) + 1 != raw[(g, n)]["layout_id"]:
+        return None
+    words = re.sub(r"(?<=[a-z])(?=[A-Z0-9])|(?<=[0-9])(?=[A-Z][a-z])", " ", names[n].split("_", 1)[-1].replace("_", " "))
+    return words.replace("Pokemon", "Pokémon").replace("Poke Mart", "Poké Mart")
+
+
 def check_mystic_crystal(g):
     a = g["ATLASADD"]
     names = {m["name"] for m in a["maps"]}
@@ -398,6 +527,21 @@ def check_crestfall(g):  # its page's own 96 agree with the ROM's (checked by ha
 def check_crystal_inheritance(g):  # as the hack's source has them (data/pokemon/base_stats/*.asm)
     assert held(g, "pikachu") == [["Oran Berry", 50], ["Light Ball", 5]] and held(g, "geodude") == [["Everstone", 5]], held(g, "pikachu")
     assert len(g["DX"]) > 100
+
+
+def check_aesthetic_red(g):
+    a = g["ATLASADD"]
+    lab = {(m["name"], m["roomLabel"]) for m in a["maps"]}
+    assert {("Pallet Town", "Players House 1F"), ("Viridian City", "Mart"), ("Celadon City", "Department Store 1F")} <= lab, lab
+    assert not any(m["name"] == "Saffron City" and m["roomLabel"] == "Connection" for m in a["maps"])
+    assert any(d[0] == "3-0" and d[3] == "Pallet Town · Players House 1F" for d in a["doors"]), "Pallet Town's door home"
+    assert len(a["imgs"]) == len(a["maps"]) and all(not m["wl"] for m in a["maps"])
+
+
+def check_lazarus(g):
+    a = g["ATLASADD"]
+    assert len(a["maps"]) >= 80 and len(a["imgs"]) == len(a["maps"]), len(a["maps"])
+    assert {m["region"] for m in a["maps"]} <= {"Ilios", None}, {m["region"] for m in a["maps"]}  # as its map's (the page's rooms have none)
 
 
 def check_ceruleum(g):

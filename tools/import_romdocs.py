@@ -47,15 +47,17 @@ GUIDE = {
         ["g", "Alternate Gen 2", "Wild encounters as Alternate Gen 2 mode has them"]]}},
     # the page flags its gyms and Oak's lab for their town's Surf and fishing tables: no Gen 3 gym has a wild header
     # (pret's FireRed has none) and the guide lists none (a hack that adds one names it, Phoenix Red's Cerulean City Gym)
-    "aesthetic-red": {"rev": 1, "no_wild": ["10-16", "7-5", "12-0", "11-3", "9-6", "5-1", "4-3"]},
+    # rev 2: its rooms' own maps, drawn from the ROM (tools/import_romgaps.py: add_maps)
+    "aesthetic-red": {"rev": 2, "no_wild": ["10-16", "7-5", "12-0", "11-3", "9-6", "5-1", "4-3"]},
     # their Atlases redrawn with each primary tileset's own split (import_frrom.prim_split): Kanto's FireRed tilesets
     # among Emerald's came out in stripes and magenta
     "brisk-emerald": {"rev": 2}, "heart-and-soul": {"rev": 1},  # Brisk rev 2: wild held items from its ROM (with_gaps)
     # rev 1: wild held items from their ROMs (with_gaps)
     "bills-secret-garden-dx": {"rev": 1}, "classic": {"rev": 1}, "crestfall": {"rev": 1},
     "crystal-inheritance": {"rev": 1},  # rev 1: trainer portraits in its Atlas, wild held items (with_gaps)
-    "elysium": {"rev": 1},
-    "ceruleum": {"rev": 1},  # rev 1: its 29 Pokémon missing from ROMDocs' Pokédex, move descriptions, held items (with_gaps)  # rev 1: items, tutor moves, held items and move effects from its ROMs (with_gaps)
+    "elysium": {"rev": 1},  # rev 1: items, tutor moves, held items and move effects from its ROMs (with_gaps)
+    "ceruleum": {"rev": 1},  # rev 1: its 29 Pokémon missing from ROMDocs' Pokédex, move descriptions, held items (with_gaps)
+    "lazarus": {"rev": 1},  # rev 1: its rooms' own maps, drawn from the ROM (tools/import_romgaps.py: add_maps)
     # the contest is held in the National Park, which has no map of its own for it here: the park shows both
     # Mystic Crystal's towers and dungeons have no drawn insides, only a pin on their town's map (Jace, 2026-12-02: put
     # their tables there); each town lists its own area too, to keep its tables
@@ -194,7 +196,7 @@ def alias_areas(maps, table):
 def add_maps(ad, imgs, slug):
     """The page's Atlas with the maps it lacks, drawn from the ROM (tools/import_romgaps.py: ATLASADD), after its own:
     their doors to its maps found by key, and an indoor pin of its own at such a door, with nowhere to go, now going in
-    (Mystic Crystal's "Tin Tower 1F" on Ecruteak City)."""
+    (Mystic Crystal's "Tin Tower 1F" on Ecruteak City); "doors" on its maps into them get a pin where it has none."""
     path = os.path.join(ROMGAPS, slug + ".json")
     add = json.load(open(path, encoding="utf-8")).get("ATLASADD") if os.path.isfile(path) else None
     if not add:
@@ -215,6 +217,13 @@ def add_maps(ad, imgs, slug):
             elif p[0] == "trainer":
                 p[6] += to
         ad["maps"].append(m)
+    for k, x, y, label, rid, tx, ty in add.get("doors") or []:  # the page's maps' doors into them (Aesthetic Red's rooms)
+        home = by_key[k]
+        q = next((q for q in home["pins"] if q[0] in ("indoor", "building", "warp") and (q[1], q[2]) == (x, y)), None)
+        if q is None:
+            home["pins"].append(["warp", x, y, label, [rid + mo, tx, ty], "Entrance"])
+        elif not q[4]:
+            q[4] = [rid + mo, tx, ty]
     ad["trainers"] = (ad.get("trainers") or []) + add["trainers"]
     return ad, imgs + add["imgs"]
 
