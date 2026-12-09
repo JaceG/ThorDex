@@ -71,9 +71,6 @@ final class GuideEntry {
         left.setGravity(Gravity.CENTER_HORIZONTAL);
         left.addView(sprites);
         if (hasShiny) left.addView(star);
-        LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        under.topMargin = a.dp(6);
-        left.addView(a.caughtChip(m), under);
         head.addView(left);
 
         LinearLayout titles = a.vbox();
@@ -91,6 +88,9 @@ final class GuideEntry {
         types.setPadding(0, a.dp(4), 0, a.dp(4));
         screen.fillTypes(types, m);
         titles.addView(types);
+        LinearLayout.LayoutParams chip = new LinearLayout.LayoutParams(WRAP, WRAP);
+        chip.bottomMargin = a.dp(4);
+        titles.addView(a.caughtChip(m), chip);
         String tx = in.optString("tx");
         if (!tx.isEmpty()) titles.addView(a.label(tx, 14, false, 0));
         head.addView(titles, new LinearLayout.LayoutParams(0, WRAP, 1));
