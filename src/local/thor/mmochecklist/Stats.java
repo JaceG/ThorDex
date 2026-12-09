@@ -75,6 +75,11 @@ public final class Stats {
     }
 
     /** The report's link. Every value is encoded, so nothing in it can break the query. */
+    /** "AYN Thor": the maker only when the model doesn't already start with it (the Thor's MODEL is "AYN Thor"). */
+    public static String model(String maker, String model) {
+        return model.toLowerCase(java.util.Locale.ROOT).startsWith(maker.toLowerCase(java.util.Locale.ROOT)) ? model : maker + " " + model;
+    }
+
     public static String link(String id, String version, String model, int sdk, String guides, String crash) {
         String q = PING + "?id=" + enc(id) + "&v=" + enc(version) + "&m=" + enc(model) + "&a=" + sdk + "&g=" + enc(guides == null ? "" : guides);
         return crash == null || crash.isEmpty() ? q : q + "&c=" + enc(crash);
@@ -90,7 +95,7 @@ public final class Stats {
         String guides = Base.prefs.getString("statsGuides", "");
         String crash = null;
         try (FileInputStream in = new FileInputStream(crashFile)) { crash = Updater.read(in); } catch (Exception ignored) { }
-        String url = link(Base.prefs.getString("statsId", ""), Updater.installedName(a), Build.MANUFACTURER + " " + Build.MODEL, Build.VERSION.SDK_INT, guides, crash);
+        String url = link(Base.prefs.getString("statsId", ""), Updater.installedName(a), model(Build.MANUFACTURER, Build.MODEL), Build.VERSION.SDK_INT, guides, crash);
         new Thread(() -> {
             try {
                 HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();

@@ -141,6 +141,7 @@ public class SelfCheck {
         check(Updater.code("v1.10.0") > Updater.code("v1.9.9") && Updater.code("v2.0.0") > Updater.code("v1.99.99"), "newer tags are bigger");
         check(Stats.count("", "unbound").equals("unbound:1") && Stats.count("unbound:1,prism:2", "prism").equals("unbound:1,prism:3")
                 && Stats.count("unbound:1", "pokemmo").equals("unbound:1,pokemmo:1"), "guide open counts");
+        check(Stats.model("AYN", "AYN Thor").equals("AYN Thor") && Stats.model("Google", "Pixel 8").equals("Google Pixel 8"), "stats model name");
         String ping = Stats.link("abc", "1.2.2", "AYN Thor", 33, "unbound:2", "java.lang.X: a&b=c\n\tat Y");
         check(ping.startsWith(Stats.PING + "?id=abc&v=1.2.2&m=AYN+Thor&a=33&g=unbound%3A2&c=java.lang.X%3A+a%26b%3Dc"), "stats link is encoded");
         check(!Stats.link("abc", "1", "m", 33, "", null).contains("&c="), "no crash, no c");
