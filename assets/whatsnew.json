@@ -1,6 +1,13 @@
 {
  "releases": [
   {
+   "version": "1.2.2",
+   "date": "2026-12-08",
+   "notes": [
+    "ThorDex now installs its own updates without a tap (Android 12 and newer) PokeMMO: a new Items tab with all 728 items PokeMMO: an Atlas of Kanto, the Sevii Islands and Hoenn PokeMMO: a new Wild Encounters tab, places listed A to Z Atlas maps and place lists show one tile per Pokémon, its ways to find it folded inside Compare: tap a place to open its map Back returns each screen to where you were before a link took it away The tab rail and strip scroll when full, instead of squeezing Tick the Pokémon you've caught: tap its picture in any list of an area's Pokémon, or Caught in its entry"
+   ]
+  },
+  {
    "version": "1.2.1",
    "date": "2026-12-08",
    "notes": [
