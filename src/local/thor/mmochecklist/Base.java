@@ -81,7 +81,7 @@ abstract class Base extends Activity {
     @Override protected void onResume() {
         super.onResume();
         setTakesPad(true);
-        if (keepPad()) getWindow().getDecorView().postDelayed(() -> { if (!topResumed && keepPad()) setTakesPad(false); }, 1000);
+        if (keepPad()) getWindow().getDecorView().postDelayed(() -> { if (!topResumed && keepPad() && !isDestroyed()) setTakesPad(false); }, 1000);
         Saves.watch();
     }
 
@@ -158,7 +158,8 @@ abstract class Base extends Activity {
         int f = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         getWindow().setFlags(takes ? 0 : f, f);
         takesPad = takes;
-        for (android.app.Dialog d : dialogs) if (d.isShowing()) padFlags(d);
+        // a window rebuilt (a guide switched) leaves its dialogs "showing" but gone: changing one then crashes (seen on the Thor)
+        for (android.app.Dialog d : dialogs) if (d.isShowing() && d.getWindow().getDecorView().isAttachedToWindow()) padFlags(d);
     }
 
     boolean takesPad = true, swallowing;
