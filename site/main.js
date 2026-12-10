@@ -133,7 +133,7 @@ const scenes = [
   ['dex-carousel', 'Swipe', 'Carousel', 'Big cards, one swipe at a time', 'The Pokédex carousel with large Pokémon cards.'],
   ['entry-locations', 'Find', 'Locations', 'Levels, seasons, odds by time of day', 'A Pokémon entry listing where it is found.'],
   ['entry-catch', 'Catch', 'Catch odds', 'Odds for every ball', 'A catch odds table for every ball.'],
-  ['show-on-map', 'Explore', 'Region map', 'Tap a route for what lives there', "The Kanto map with Route 2's Pokémon listed beside it."],
+  ['show-on-map', 'Explore', 'Region map', 'Tap a route for what lives there', "The Johto map with Route 30's Pokémon listed beside it."],
   ['atlas', 'Atlas', 'Atlas', 'Every town and route, joined into a region', "The PokeMMO guide's Atlas of Johto, its towns joined into one map."],
   ['atlas-map', 'Walk', 'A route in the Atlas', 'Doors, items and what lives there', "Route 34 in the Atlas, its wild Pokémon listed beside the map."],
   ['atlas-search', 'Search', 'Atlas search', 'One search across every region', 'Atlas search results for Victory Road, each with its region under it.'],
