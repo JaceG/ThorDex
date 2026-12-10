@@ -83,6 +83,7 @@ public final class AtlasScreen {
     TextView crumb;
     Button overview, back;
     boolean ready; // atlas.json read and the screen built
+    boolean dropped; // taken out of its window before it was ready
     final List<Runnable> waiting = new ArrayList<>(); // asked for before it was ready: run once it is
     Button clear; // not final: the search's watcher can fire before the constructor sets it
     final List<AMap> maps = new ArrayList<>();
@@ -123,10 +124,15 @@ public final class AtlasScreen {
         TextView loading = GuideEntry.dimmed(a.label("Loading the Atlas…", 15, false, 0));
         loading.setPadding(a.dp(16), a.dp(16), a.dp(16), a.dp(16));
         root.addView(loading);
+        // a screen dropped while loading (the top screen switched layout) is never built: built unseen, Follow would run on
+        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            public void onViewAttachedToWindow(View v) { dropped = false; }
+            public void onViewDetachedFromWindow(View v) { dropped = true; }
+        });
         new Thread(() -> {
             String failed = load();
             a.runOnUiThread(() -> {
-                if (a.isDestroyed()) return; // its window was closed or rebuilt meanwhile
+                if (a.isDestroyed() || dropped) return; // its window was closed or rebuilt meanwhile, or it left it
                 if (failed != null) a.toast("Couldn't read this guide's atlas: " + failed);
                 root.removeView(loading);
                 ready = true; // before build(): it draws the panel through the same methods the waiting callers use
