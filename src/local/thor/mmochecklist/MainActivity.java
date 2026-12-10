@@ -50,6 +50,9 @@ import java.util.Set;
  * MightyBoxer's storyline guide); characters and ticked steps live in this app's own progress.db.
  */
 public class MainActivity extends Base {
+    /** PokeMMO's catch ticks made with no character (kept as "pokemmo:-1") move to the first one added; ? is its key. */
+    public static final String[] ADOPT_TICKS = {"UPDATE OR IGNORE caught SET save = ? WHERE save = 'pokemmo:-1'",
+            "DELETE FROM caught WHERE save = 'pokemmo:-1'"};
     static final String[] REGIONS = {"Kanto", "Johto", "Hoenn", "Sinnoh", "Unova"};
     static final int ACCENT = 0xFFB39DDB, BAR = 0xFF1E1E2A, PANE = 0xFF26262E, TEAL = 0xFF80CBC4,
             PICKED = 0xFF4A4560; // fill of the picked one in a list: the open layout, the tile whose entry is showing
@@ -347,6 +350,8 @@ public class MainActivity extends Base {
             cv.put("name", n);
             long id = save.insertWithOnConflict("users", null, cv, SQLiteDatabase.CONFLICT_IGNORE);
             if (id == -1) { toast("There's already a character called " + n); return; }
+            if (prefs.getLong("user", -1) == -1) // ticks made before there was a character become this one's
+                for (String q : ADOPT_TICKS) save.execSQL(q, q.contains("?") ? new Object[]{"pokemmo:" + id} : new Object[0]);
             prefs.edit().putLong("user", id).apply();
             showStart();
         });

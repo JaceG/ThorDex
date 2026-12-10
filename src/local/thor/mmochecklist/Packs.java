@@ -72,12 +72,18 @@ public final class Packs {
 
     interface Progress { void at(long done, long total); }
 
-    /** Downloads, checks and unpacks one pack, then puts it in place of any older copy. */
-    static void install(File filesDir, File cacheDir, Pack p, Progress progress) throws Exception {
+    private static final java.util.Set<String> placed = new java.util.HashSet<>(); // id and sha256 of each pack put in place this run
+
+    /**
+     * Downloads, checks and unpacks one pack, then puts it in place of any older copy. One at a time: two windows can ask
+     * for the same guide at once, and they would share its files. The second then finds it in place and returns.
+     */
+    static synchronized void install(File filesDir, File cacheDir, Pack p, Progress progress) throws Exception {
         File zip = new File(cacheDir, "pack-" + p.id + ".zip");
+        File packs = new File(filesDir, p.region ? "regions" : "packs"), tmp = new File(packs, ".new-" + p.id), dest = new File(packs, p.id);
+        if (placed.contains(p.id + " " + p.sha256) && new File(dest, "pack.json").isFile()) return;
         try {
             download(p, zip, progress);
-            File packs = new File(filesDir, p.region ? "regions" : "packs"), tmp = new File(packs, ".new-" + p.id), dest = new File(packs, p.id);
             delete(tmp);
             unzip(zip, tmp);
             String meta = Updater.read(new java.io.FileInputStream(new File(tmp, "pack.json")));
@@ -90,9 +96,18 @@ public final class Packs {
             }
             delete(dest); // an open game keeps reading its old files until it is reopened
             if (!tmp.renameTo(dest)) throw new IOException("couldn't put the guide in place");
+            placed.add(p.id + " " + p.sha256);
         } finally {
             zip.delete();
+            delete(tmp); // a failed install's half (storage full, a damaged file): nothing after a good rename
         }
+    }
+
+    /** What went wrong, for the person reading it: "no connection" offline, else the error's own words, else its kind. */
+    static String why(Exception e) {
+        if (e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException
+                || e instanceof java.net.NoRouteToHostException || e instanceof java.net.SocketTimeoutException) return "no connection";
+        return e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
     }
 
     static void download(Pack p, File to, Progress progress) throws Exception {

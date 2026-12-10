@@ -232,6 +232,19 @@ public class SelfCheck {
         check(!atlas.contains("\"rom\":") && !atlas.contains("\"crop\":") && !atlas.contains("\"flagsAt\":") && !atlas.matches("(?s).*\"f\": ?-?\\d.*"),
                 "the built-in Atlas has no Follow fields");
 
+        // ticks made before any character: the app's own statements on a real SQLite file (the Mac's sqlite3), as progress.db has them
+        java.io.File db = java.io.File.createTempFile("ticks", ".db");
+        db.delete();
+        String script = "CREATE TABLE caught(save TEXT, mon INTEGER, PRIMARY KEY(save, mon));"
+                + "INSERT INTO caught VALUES ('pokemmo:-1', 1), ('pokemmo:-1', 2), ('pokemmo:7', 2);";
+        for (String q : MainActivity.ADOPT_TICKS) script += q.replace("?", "'pokemmo:7'") + ";";
+        script += "SELECT group_concat(mon) || '/' || (SELECT count(*) FROM caught WHERE save = 'pokemmo:-1') FROM caught WHERE save = 'pokemmo:7';";
+        Process sq = new ProcessBuilder("sqlite3", db.getPath(), script).redirectErrorStream(true).start();
+        String got = new String(sq.getInputStream().readAllBytes(), "UTF-8").trim();
+        sq.waitFor();
+        db.delete();
+        check(got.equals("1,2/0"), "ticks made before a character move to the first one added (got " + got + ")");
+
         // the maps offer after an update, launch by launch (MainActivity: updated = an earlier version ran here)
         check(Regions.afterUpdate(false, false, true, true, false) == Regions.SPENT, "a new install's first launch spends the offer");
         check(Regions.afterUpdate(true, true, true, true, false) == Regions.NOT_NOW, "so its second launch, which looks updated, isn't offered");

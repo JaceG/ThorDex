@@ -99,8 +99,9 @@ final class MapScreen {
         // shortcut: decoded on the main thread (about a quarter of a second for the largest map); move it to a
         // background thread if switching maps ever feels sticky
         shapes = dex.shapes(m.id);
-        map.setMap(dex.mapImage(m), m.width, m.height, shapes, dex.markers(m.id)); // no image until its region is downloaded
-        offer.show(Regions.of(a, m.region));
+        android.graphics.Bitmap image = dex.mapImage(m); // none until its region is downloaded, or if the copy doesn't match
+        map.setMap(image, m.width, m.height, shapes, dex.markers(m.id));
+        offer.show(Regions.of(a, m.region), image == null);
         refresh();
     }
 

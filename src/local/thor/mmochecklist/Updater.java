@@ -186,10 +186,11 @@ public final class Updater {
                 if (p == null || !a.getPackageName().equals(p.packageName)) throw new IOException("the download isn't this app");
                 commit(apk);
             } catch (Exception e) {
-                error = e.getMessage();
+                error = Packs.why(e);
             }
             String err = error;
             a.runOnUiThread(() -> {
+                if (a.isDestroyed()) return; // closed meanwhile: its progress box went with it
                 progress.dismiss();
                 if (err != null) a.toast("Update failed: " + err);
             });

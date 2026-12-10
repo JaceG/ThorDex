@@ -33,11 +33,12 @@
 
         <!-- The app ID is local.thor.dex but the Java code keeps its local.thor.mmochecklist package, so merges from
              main stay small; that's why the activity names are written out in full. -->
-        <!-- configChanges: moving between the Thor's two screens shouldn't restart the screen -->
+        <!-- configChanges: moving between the Thor's two screens, a keyboard or a dark-theme switch shouldn't restart the
+             screen (the colours are the app's own, so nothing needs the rebuild) -->
         <activity
             android:name="local.thor.mmochecklist.MainActivity"
             android:exported="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden">
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden|keyboard|navigation|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -52,6 +53,6 @@
             android:label="ThorDex layouts"
             android:taskAffinity="local.thor.dex.top"
             android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden|keyboard|navigation" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden|keyboard|navigation|uiMode" />
     </application>
 </manifest>

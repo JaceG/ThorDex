@@ -128,12 +128,17 @@ public final class Regions {
         }
 
         /** Shows itself if r's pictures aren't downloaded; hides for null (another game) or a downloaded region. */
-        void show(Region r) {
-            region = r == null || has(a, r) ? null : r;
+        void show(Region r) { show(r, false); }
+
+        /** missing: the map's picture isn't there, though r counts as downloaded (a copy that doesn't match this app). */
+        void show(Region r, boolean missing) {
+            boolean got = r != null && has(a, r);
+            region = r == null || got && !missing ? null : r;
             root.setVisibility(region == null ? View.GONE : View.VISIBLE);
             if (region == null) return;
-            get.setText("Download " + label(region));
-            note.setText("PokeMMO's maps download a region at a time, so ThorDex stays small. Once downloaded they "
+            get.setText("Download " + label(region) + (got ? " again" : ""));
+            note.setText(got ? "These maps don't match this version of ThorDex. Download them again, or check for an update in Options."
+                    : "PokeMMO's maps download a region at a time, so ThorDex stays small. Once downloaded they "
                     + "work offline. You can remove them in Options.");
         }
     }

@@ -68,6 +68,7 @@ public final class ItemFinder implements Runnable {
 
     @Override public void run() {
         long t0 = System.currentTimeMillis();
+        String[] last = new String[2]; // a colour already on a stick isn't written again (hidden, or nothing near)
         while (running) {
             int s = steps;
             float[] rgb;
@@ -89,7 +90,7 @@ public final class ItemFinder implements Runnable {
                     v = colour(Math.round(level * ((1 - near) * base[0] + near * full)),
                             Math.round(level * (1 - near) * base[1]), Math.round(level * (1 - near) * base[2]));
                 }
-                lights = write(STICKS[i] + "brightness", v);
+                if (!v.equals(last[i])) { lights = write(STICKS[i] + "brightness", v); last[i] = v; }
             }
             try { Thread.sleep(40); } catch (InterruptedException e) { break; }
         }

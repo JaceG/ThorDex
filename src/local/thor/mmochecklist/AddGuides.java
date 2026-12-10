@@ -135,11 +135,11 @@ final class AddGuides {
         new Thread(() -> {
             List<Packs.Pack> found = null;
             String error = null;
-            try { found = Packs.list(feed); } catch (Exception e) { error = e.getMessage(); }
+            try { found = Packs.list(feed); } catch (Exception e) { error = Packs.why(e); }
             List<Packs.Pack> f = found;
             String err = error;
             a.runOnUiThread(() -> {
-                if (!dialog.isShowing()) return;
+                if (a.isDestroyed() || !dialog.isShowing()) return; // its window was closed or rebuilt meanwhile
                 if (err != null) { status.setText("Couldn't load the list of guides: " + err + "\nTry again later from Options → Add a guide."); return; }
                 show(f);
             });
@@ -162,7 +162,7 @@ final class AddGuides {
             CheckBox box = new CheckBox(a);
             box.setText(p.name);
             box.setTextSize(16);
-            box.setEnabled(!got || have < p.version || p.id.equals(testInstall));
+            box.setEnabled(!got || have < p.version || p.id.equals(testInstall) || updateNow.contains(p.id)); // a map's panel: again
             if (p.id.equals(testInstall) || (updateNow.contains(p.id) && box.isEnabled())) box.setChecked(true);
             box.setOnCheckedChangeListener((b, on) -> canInstall(anyTicked()));
             LinearLayout row = a.hbox();
@@ -210,7 +210,7 @@ final class AddGuides {
                 try {
                     Packs.install(a.getFilesDir(), a.getCacheDir(), p, (done, total) -> a.runOnUiThread(() -> bar.setProgress((int) (done * 1000 / Math.max(1, total)))));
                 } catch (Exception e) {
-                    failed.add(p.name + ": " + e.getMessage());
+                    failed.add(p.name + ": " + Packs.why(e));
                     failedIds.add(p.id);
                 }
             }
@@ -219,14 +219,15 @@ final class AddGuides {
     }
 
     void finished(List<Packs.Pack> todo, List<String> failed, List<String> failedIds) {
+        boolean maps = false, games = false; // a region's pictures arrived: the open maps show them
+        for (Packs.Pack p : todo) if (!failedIds.contains(p.id)) { maps |= p.region; games |= !p.region; }
+        if (maps) Regions.changed(); // the windows alive now, whichever started the download
+        if (a.isDestroyed()) return; // this sheet's window was closed or rebuilt while it downloaded: nothing left to update
         bar.setVisibility(View.GONE);
         close.setEnabled(true);
         close.setText("Done");
         dialog.setCancelable(true);
         int ok = todo.size() - failed.size();
-        boolean maps = false, games = false; // a region's pictures arrived: the open maps show them
-        for (Packs.Pack p : todo) if (!failedIds.contains(p.id)) { maps |= p.region; games |= !p.region; }
-        if (maps) Regions.changed();
         if (maps && !games && failed.isEmpty()) { dialog.dismiss(); testInstall = null; a.toast("Maps downloaded"); return; } // straight back to them
         status.setText((ok > 0 ? ok + (ok == 1 ? " guide" : " guides") + " installed." + (games ? " Switch games in Options → Game." : "") : "")
                 + (failed.isEmpty() ? "" : (ok > 0 ? "\n" : "") + "Couldn't install " + String.join("; ", failed)));
