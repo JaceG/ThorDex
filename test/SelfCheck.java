@@ -295,6 +295,12 @@ public class SelfCheck {
         String pokeTxt = AtlasScreen.norm("Pokémon League · Part 2");
         check(AtlasScreen.hasAll(pokeTxt, AtlasScreen.norm("pokemon  part").split("\\s+")) && !AtlasScreen.hasAll(pokeTxt, new String[]{"league", "3"}), "search words, accents ignored");
         check(AtlasScreen.shownOf(1783).equals("50 of 1,783 shown. Type more to narrow it down."), "a capped search says how many it found");
+        // the Atlas's open map, saved per guide: found by its number, else by title and region after an update; else none
+        List<String> mapKeys = Arrays.asList("Eterna City · South\tSinnoh", "Eterna City · Gym\tSinnoh", "Route 1\tKanto");
+        check(AtlasScreen.savedIndex(mapKeys, "1\tEterna City · Gym\tSinnoh") == 1, "the saved map by its number");
+        check(AtlasScreen.savedIndex(mapKeys, "2\tEterna City · Gym\tSinnoh") == 1, "renumbered by an update: found by title and region");
+        check(AtlasScreen.savedIndex(mapKeys, "1\tEterna City · Gym 2F\tSinnoh") == -1, "removed by an update: back to the region");
+        check(AtlasScreen.savedIndex(mapKeys, "") == -1 && AtlasScreen.savedIndex(mapKeys, null) == -1, "nothing saved: the region");
 
         // the maps offer after an update, launch by launch (MainActivity: updated = an earlier version ran here)
         check(Regions.afterUpdate(false, false, true, true, false) == Regions.SPENT, "a new install's first launch spends the offer");
