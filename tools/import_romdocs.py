@@ -84,8 +84,8 @@ GUIDE = {
     "elysium": {"rev": 1},  # rev 1: items, tutor moves, held items and move effects from its ROMs (with_gaps)
     "ceruleum": {"rev": 2},  # rev 1: its 29 Pokémon missing from ROMDocs' Pokédex, move descriptions, held items (with_gaps)
     # rev 2: pokeemerald-expansion's item balls on the Atlas
-    "emerald-adventure": {"rev": 1},  # rev 1: its item balls on the Atlas
-    "rowe": {"rev": 1},  # rev 1: its item balls on the Atlas
+    "emerald-adventure": {"rev": 2},  # rev 1: its item balls on the Atlas; 2: the Atlas names forms as the Pokédex does
+    "rowe": {"rev": 2},  # rev 1: its item balls on the Atlas; 2: the Atlas names forms as the Pokédex does
     "lazarus": {"rev": 2},  # rev 1: its rooms' own maps, drawn from the ROM (tools/import_romgaps.py: add_maps); 2: their item balls
     # the contest is held in the National Park, which has no map of its own for it here: the park shows both
     # Mystic Crystal's towers and dungeons have no drawn insides, only a pin on their town's map (Jace, 2026-12-02: put
@@ -275,7 +275,7 @@ def add_maps(ad, imgs, slug):
     return ad, imgs + add["imgs"]
 
 
-def import_atlas(html, dest, DATA, ITEMS, const=None):
+def import_atlas(html, dest, DATA, ITEMS, const=None, shown=None):
     """The guide's Atlas: its maps and pins as the page shows them, with each map's wild tables and items worked out
     here the way the page works them out (wildFor, itemPins, renderItems in its script), so the app only draws."""
     ad, imgs = (const("ATLASDATA"), const("ATLASIMGS")) if const else (script_json(html, "atlasdata"), script_json(html, "atlasimgs"))
@@ -325,7 +325,7 @@ def import_atlas(html, dest, DATA, ITEMS, const=None):
             for when, d in variants:
                 if not d:
                     continue
-                rows = lambda xs: [[e[0], e[1], str(e[2]).lstrip("L").replace("-", "–")] for e in xs]
+                rows = lambda xs: [[(shown or {}).get(e[0], e[0]), e[1], str(e[2]).lstrip("L").replace("-", "–")] for e in xs]
                 if r["m"] in WALK_WORDS:
                     wild.append([tag + WALK_WORDS[r["m"]] + when, rows(d)])
                 elif r["m"] == "Fish" and isinstance(d, dict):
@@ -605,6 +605,7 @@ def import_guide(slug, names, ver="", page=None):
                        json.dumps(places, ensure_ascii=False), it.get("k"), it.get("mv")))  # mv: the move a TM teaches
 
     unknown, stubs = set(), set()
+    shown = {}  # an encounter's name -> its Pokédex entry's ("Shellos (East Sea)" -> "Shellos"): the Atlas links by name
     rows = 0
     evening = any("Evening" in labels for a in DATA for r in a["rows"] for labels, _ in r.get("g", []))
     for area in DATA:
@@ -631,6 +632,8 @@ def import_guide(slug, names, ver="", page=None):
                     if key is None:
                         unknown.add(species)
                         continue
+                    if species not in shown:
+                        shown[species] = db.execute("SELECT name FROM pokemon WHERE id=?", (ids[key],)).fetchone()[0]
                     static = isinstance(e[1], str)  # [species, "L5", note]: no chance, a note instead
                     lv = e[1] if static else e[2]
                     note = e[2] if static and len(e) > 2 else None
@@ -676,7 +679,7 @@ def import_guide(slug, names, ver="", page=None):
         info["TUT"] = [[loc, DATA[i]["name"] if 0 <= i < len(DATA) else None, ms] for loc, i, ms in info.get("TUT", [])]
     if isinstance(info, dict):
         json.dump(info, open(os.path.join(dest, "info.json"), "w"), ensure_ascii=False)
-    atlas = import_atlas(html, dest, DATA, items, raw)
+    atlas = import_atlas(html, dest, DATA, items, raw, shown)
     tabs = ["dex"] + (["wild"] if rows else []) + (["items"] if items else []) + (["info"] if isinstance(info, dict) else []) \
         + (["atlas"] if atlas else []) + ["filters"]
     present = {r["m"] for a in DATA for r in a["rows"]}
