@@ -16,7 +16,7 @@ map is named for (Dex.placeKeyFor). Trainers and the games' fixed Pokémon are l
 its own teams and has its own legendaries, so the games' would be wrong (a guess, not checked against PokeMMO). The
 item pins are the games', kept by Jace's choice (2026-12-07).
 """
-import json, os, shutil, sqlite3
+import json, os, re, shutil, sqlite3
 
 import import_frrom as F
 import import_romatlas as A
@@ -48,6 +48,16 @@ def part(name):
         # Battle Dome's leftovers): it couldn't be tapped there
         m["pins"] = [p for p in m["pins"] if 0 <= p[1] < m["w"] and 0 <= p[2] < m["h"]]
     return (ad, c["ATLASIMGS"]), c["ITEMS"]
+
+
+def possessive(name):
+    """'Loreleis Room' -> "Lorelei's Room", 'Mr Brineys House' -> "Mr. Briney's House"; plurals stay ('Low Tide Stairs Room')."""
+    name = re.sub(r"\bMr ", "Mr. ", name)
+    return re.sub(r"\b([A-Z][a-z]+)s (Room|House)\b", lambda g: g[0] if g[1] in ("Stair", "Event") else f"{g[1]}'s {g[2]}", name)
+
+
+assert possessive("Loreleis Room") == "Lorelei's Room" and possessive("Mr Brineys House") == "Mr. Briney's House"
+assert possessive("Low Tide Stairs Room") == "Low Tide Stairs Room" and possessive("Winstrate Familys House") == "Winstrate Family's House"
 
 
 def main():
@@ -95,6 +105,12 @@ def main():
             if p["k"] == "warp" and p["to"] and p["to"][0] in cable:
                 p["t"] = "Cable Club" + p["t"]
     assert len(cable) == 7, cable
+    # the ROMs' map names drop the possessive's apostrophe ("Loreleis Room", "Mr Brineys House"): put it back, after the
+    # place keys above, which match PokeMMO Hub's names
+    for m in out["maps"]:
+        for k in ("name", "roomLabel"):
+            if m.get(k):
+                m[k] = possessive(m[k])
     # Follow and the item finder read a game's memory in RetroArch, which PokeMMO doesn't run in: drop their fields
     out.pop("flagsAt", None)
     for m in out["maps"]:
