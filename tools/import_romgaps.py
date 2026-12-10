@@ -181,9 +181,11 @@ def read(slug, game):
         assert len(parts) == 1, "adding Pokémon from a game in parts isn't done"
         c = parts[0]
         have = {F.key_of(e["n"]) for e in DX}
-        met = {e[0] for a in DATA for row in a["rows"] for t in F.tables_of(row) for e in t}
+        # in the order import_romdocs first meets them, which is the order it numbered their bare entries in before
+        # they had any: a Pokémon's id is what caught ticks are kept by, so it never moves (tools/check_ids.py)
+        met = dict.fromkeys(e[0] for a in DATA for row in a["rows"] for t in R.by_part(row).values() for _, e in R.flat(t))
         rom = {F.key_of(e["n"]): e for e in c["DX"]}
-        for n in sorted(met):
+        for n in met:
             k = F.key_of(n)
             if k in have:
                 continue
@@ -548,7 +550,7 @@ def pret_name(rom, raw, key):
     if j["layout"] not in layouts or layouts.index(j["layout"]) + 1 != raw[(g, n)]["layout_id"]:
         return None
     words = re.sub(r"(?<=[a-z])(?=[A-Z0-9])|(?<=[0-9])(?=[A-Z][a-z])", " ", names[n].split("_", 1)[-1].replace("_", " "))
-    return words.replace("Pokemon", "Pokémon").replace("Poke Mart", "Poké Mart")
+    return F.possessive(words.replace("Pokemon", "Pokémon").replace("Poke Mart", "Poké Mart"))
 
 
 def check_mystic_crystal(g):
@@ -593,9 +595,9 @@ def check_crystal_inheritance(g):  # as the hack's source has them (data/pokemon
 def check_aesthetic_red(g):
     a = g["ATLASADD"]
     lab = {(m["name"], m["roomLabel"]) for m in a["maps"]}
-    assert {("Pallet Town", "Players House 1F"), ("Viridian City", "Mart"), ("Celadon City", "Department Store 1F")} <= lab, lab
+    assert {("Pallet Town", "Player's House 1F"), ("Viridian City", "Mart"), ("Celadon City", "Department Store 1F")} <= lab, lab
     assert not any(m["name"] == "Saffron City" and m["roomLabel"] == "Connection" for m in a["maps"])
-    assert any(d[0] == "3-0" and d[3] == "Pallet Town · Players House 1F" for d in a["doors"]), "Pallet Town's door home"
+    assert any(d[0] == "3-0" and d[3] == "Pallet Town · Player's House 1F" for d in a["doors"]), "Pallet Town's door home"
     assert len(a["imgs"]) == len(a["maps"]) and all(not m["wl"] for m in a["maps"])
 
 
