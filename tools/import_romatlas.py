@@ -480,6 +480,9 @@ def read(slug, game):
     scripts = lambda m: [o["script"] for o in m["objects"]] + [x["script"] for x in m["coords"]] \
         + [b["script"] for b in m["bgs"] if b["kind"] < 5] + F.map_scripts(r, m)
 
+    F.PRET = os.path.join(ROOT, "data-src", "pokefirered" if r.game == "fr" else "pokeemerald")  # (for pret_labels())
+    via = {}  # map -> the map whose door, connection or script first led to it
+
     def flood(seeds, block=()):
         reach, todo = set(seeds), list(seeds)
         while todo:
@@ -496,6 +499,7 @@ def read(slug, game):
                     continue
                 reach.add(t)
                 todo.append(t)
+                via.setdefault(t, c)
         return {c for c in reach if c[0] < 0xFF and maps[c]["mapsec"] in place}
     reach = flood(seeds)
     # the base game's towns and routes left in the ROM under the hack's names for their sections (F.leftovers()) aren't
@@ -537,10 +541,30 @@ def read(slug, game):
               f"rooms under new names, {len(own & inherited)} are reached by a door or a warp, {n} by a scripted trip, "
               f"{len(set().union(*changed) & inherited)} are kept because the hack changed them, "
               f"{len(set().union(*only) & inherited)} because they are all an area of the guide's has: {sorted(set().union(*map(named, only)))}")
+        # a room of the base game's still under the base game's place name, which isn't a place of the guide's (the
+        # Pokémon Center 2F Crestfall's Veldtmoor City reuses, in a section it left as "Sootopolis City"): it is part
+        # of the place whose door leads to it, so the base game's name doesn't show. Its label is pret's all the same.
+        # Not a cave: the game itself shows that name on entering one (Ceruleum's Terra Cave).
+        bplace, labels = F.base_game(r.game)[2], F.pret_labels(maps, place)
+        stray = lambda c: c in base and place.get(maps[c]["mapsec"]) and place[maps[c]["mapsec"]] not in areas and inside(maps[c]) \
+            and F.key_of(place_raw[maps[c]["mapsec"]]) == F.key_of(bplace.get(base[c]["mapsec"]) or "")
+        moved = {}
+        for c in sorted(reach):
+            k = c
+            while stray(k) and k in via:
+                k = via[k]
+            if stray(c) and not stray(k):
+                moved[c] = maps[k]["mapsec"]
+        if moved:
+            print(f"  {len(moved)} rooms under the base game's place names, named for the place that leads to them: "
+                  + ", ".join(sorted({f"{place[maps[c]['mapsec']]} -> {place[sec]}" for c, sec in moved.items()})))
+        for c, sec in moved.items():
+            maps[c]["mapsec"] = sec
+    else:
+        labels = F.pret_labels(maps, place)
     print(f"  {len(maps)} maps, {len(reach)} reachable from {len(seeds)} in the guide's areas")
 
-    F.PRET = os.path.join(ROOT, "data-src", "pokefirered" if r.game == "fr" else "pokeemerald")
-    room = F.room_labels(maps, reach, place, F.pret_labels(maps, place), True, floors=r.game == "fr")
+    room = F.room_labels(maps, reach, place, labels, True, floors=r.game == "fr")
     room.update({tuple(map(int, k.split("."))): v for k, v in game.get("labels", {}).items()})
 
     # tables: what it finds, it uses
