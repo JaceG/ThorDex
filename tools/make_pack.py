@@ -17,6 +17,18 @@ import sys
 import zipfile
 
 
+def write_zip(pack_dir, out):
+    """The pack's zip, to a path or a file object (tools/split_regions.py sizes a region's this way)."""
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for root, dirs, files in os.walk(pack_dir):
+            dirs.sort()
+            for f in sorted(files):
+                if f.startswith("."):
+                    continue
+                full = os.path.join(root, f)
+                z.write(full, os.path.relpath(full, pack_dir))
+
+
 def main(pack_dir, out_dir):
     meta = json.load(open(os.path.join(pack_dir, "pack.json")))
     pid, version = meta["id"], int(meta["version"])
@@ -31,14 +43,7 @@ def main(pack_dir, out_dir):
     os.makedirs(out_dir, exist_ok=True)
     name = f"{pid}-{version}.zip"
     zip_path = os.path.join(out_dir, name)
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        for root, dirs, files in os.walk(pack_dir):
-            dirs.sort()
-            for f in sorted(files):
-                if f.startswith("."):
-                    continue
-                full = os.path.join(root, f)
-                z.write(full, os.path.relpath(full, pack_dir))
+    write_zip(pack_dir, zip_path)
     data = open(zip_path, "rb").read()
 
     manifest_path = os.path.join(out_dir, "packs.json")

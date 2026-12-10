@@ -18,15 +18,22 @@ Map tab's (dex.db) stay built in, so search, Follow and the item finder work bef
 A pack's version goes up whenever its pictures change, so installed copies are offered the update.
 """
 import hashlib
+import io
 import json
 import os
 import shutil
 import sqlite3
 import subprocess
+import sys
 import tempfile
+
+from make_pack import write_zip
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS, OUT = os.path.join(ROOT, "assets"), os.path.join(ROOT, "regions")
+# each Map tab WebP's source PNG (sha1), so a re-import keeps the WebP when its PNG is unchanged: another cwebp version
+# would give other bytes and move every guide's version for no visible change. Outside the packs, so never zipped.
+SOURCES = os.path.join(OUT, "sources.json")
 # id, name, the regions it covers (the Atlas's names; the Map tab's are among them), in the order the app lists them
 REGIONS = [("mmo-kanto", "Kanto & Sevii Islands", ["Kanto", "Sevii Islands"]), ("mmo-johto", "Johto", ["Johto"]),
            ("mmo-hoenn", "Hoenn", ["Hoenn"]), ("mmo-sinnoh", "Sinnoh", ["Sinnoh"]), ("mmo-unova", "Unova", ["Unova"])]
@@ -59,8 +66,8 @@ def main():
     webps = [f for f in os.listdir(os.path.join(ASSETS, "atlas")) if f.endswith(".webp")]
     maps_dir = os.path.join(ASSETS, "maps")
     pngs = [k for i in [r[0] for r in REGIONS] for k in files_of(os.path.join(OUT, i)) if k.endswith(".png")]
-    if not webps and not os.path.isdir(maps_dir) and not pngs:
-        print("nothing to move: the pictures are already in regions/")
+    if not webps and not os.path.isdir(maps_dir) and not pngs and "--sizes" not in sys.argv:
+        print("nothing to move: the pictures are already in regions/ (--sizes rewrites assets/regions.json anyway)")
         return
     ids = [r[0] for r in REGIONS]
     new = {i: {} for i in ids}
@@ -93,9 +100,15 @@ def main():
     else:
         for i in ids:
             new[i].update({k: v for k, v in files_of(os.path.join(OUT, i)).items() if k.startswith("maps/")})
+    sources = json.load(open(SOURCES)) if os.path.exists(SOURCES) else {}
     for i in ids:  # the Map tab's PNGs become WebP
         for k in [k for k in new[i] if k.startswith("maps/") and k.endswith(".png")]:
-            new[i][k[:-4] + ".webp"] = webp(new[i].pop(k))
+            png, w = new[i].pop(k), k[:-4] + ".webp"
+            h, kept = hashlib.sha1(png).hexdigest(), os.path.join(OUT, i, w)
+            same = sources.get(f"{i}/{w}") == h and os.path.isfile(kept)
+            new[i][w] = open(kept, "rb").read() if same else webp(png)
+            sources[f"{i}/{w}"] = h
+    json.dump(sources, open(SOURCES, "w"), indent=1, sort_keys=True)
     db_path = os.path.join(ASSETS, "dex.db")
     db = sqlite3.connect(db_path)
     if db.execute("UPDATE map SET image = substr(image, 1, length(image) - 4) || '.webp' WHERE image LIKE 'maps/%.png'").rowcount:
@@ -121,7 +134,9 @@ def main():
                 open(os.path.join(d, rel), "wb").write(data)
             json.dump({"id": pid, "name": "PokeMMO maps: " + name, "platform": "", "version": version, "for": "mmo"},
                       open(meta_path, "w"), indent=1)
-        size = sum(len(b) for b in new[pid].values())
+        zipped = io.BytesIO()
+        write_zip(d, zipped)
+        size = len(zipped.getvalue())  # the download's size, as packs.json lists it, so the button and the list agree
         listed.append({"id": pid, "name": name, "regions": regions, "size": size})
         print(f"{pid} {version}: {len(new[pid])} pictures, {size / 1e6:.1f} MB")
 

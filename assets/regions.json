@@ -7,7 +7,7 @@
     "Kanto",
     "Sevii Islands"
    ],
-   "size": 3366692
+   "size": 3343021
   },
   {
    "id": "mmo-johto",
@@ -15,7 +15,7 @@
    "regions": [
     "Johto"
    ],
-   "size": 11250696
+   "size": 11183014
   },
   {
    "id": "mmo-hoenn",
@@ -23,7 +23,7 @@
    "regions": [
     "Hoenn"
    ],
-   "size": 3738740
+   "size": 3654121
   },
   {
    "id": "mmo-sinnoh",
@@ -31,7 +31,7 @@
    "regions": [
     "Sinnoh"
    ],
-   "size": 17556714
+   "size": 17241145
   },
   {
    "id": "mmo-unova",
@@ -39,7 +39,7 @@
    "regions": [
     "Unova"
    ],
-   "size": 10525672
+   "size": 10497605
   }
  ]
 }
