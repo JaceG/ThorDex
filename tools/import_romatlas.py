@@ -504,7 +504,9 @@ def read(slug, game):
     reach = flood(seeds)
     # the base game's towns and routes left in the ROM under the hack's names for their sections (F.leftovers()) aren't
     # drawn. Nor is a map of the base game's the guide's area by its name alone, new or old (ROMDocs lists every table
-    # the ROM holds: Crestfall's "Safari Zone" is Emerald's, entered from Emerald's Route 121). It is drawn where
+    # the ROM holds: RiverTeal's two "Victory Road" maps are Emerald's, with Emerald's trainers), unless under its own
+    # old name the guide lists Pokémon there the base game doesn't have: then the hack gave it encounters of its own
+    # and uses it, by a way not seen here (Crestfall's Safari Zone: Emerald's maps, Pikipek and Glimmet). It is drawn where
     # the hack's own maps lead to it, by a door (a Pokémon Center it reuses) or a script's warp; with a door on an old
     # town or route it is that one's house or cave (Ceruleum's "Bammobo" rooms off Petalburg City; Crestfall's
     # "Whitecaps", the Cave of Origin, off Sootopolis). One that stands apart is drawn if a kept map's script sends the
@@ -514,7 +516,11 @@ def read(slug, game):
     # nothing reaches, is left out (Emerald's moving truck as Ceruleum's "Xatu's Nest", the S.S. Anne's cabins in Elysium).
     left, inherited, old, base_maps = F.leftovers(r, maps, reach, place_raw)
     if left:
-        own = flood([c for c in seeds if c not in base_maps or f"{c[0]}.{c[1]}" in game.get("seeds", [])], left)
+        known = {F.key_of(n) for n in name_list(F.base_game(r.game)[0], "BULBASAUR", "IVYSAUR", 1).values()}
+        new_mons = {a["name"] for a in DATA for row in a["rows"] for t in R.by_part(row).values() for _, e in R.flat(t)
+                    if F.key_of(e[0]) not in known}  # areas whose lists hold a Pokémon the base game lacks
+        own = flood([c for c in seeds if c not in base_maps or f"{c[0]}.{c[1]}" in game.get("seeds", [])
+                     or c not in inherited and place[maps[c]["mapsec"]] in new_mons], left)
         gone = lambda c: c in left or c in old and c not in own
         was, reach, seen, apart = reach, set(own), set(), []
         for c in seeds:
