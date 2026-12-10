@@ -31,6 +31,8 @@ final class AddGuides {
     final List<CheckBox> boxes = new ArrayList<>();
     final List<Packs.Pack> offered = new ArrayList<>();
     final List<String> updateNow; // ids to tick and install as soon as the list loads (from the Guide updates offer)
+    Runnable onClose; // run when the sheet closes, however
+    boolean started; // a download began
 
     /** For testing: --es packsFeed http://127.0.0.1:PORT/packs.json (an empty value goes back to the real feed). */
     static void takeTestFeed(Intent i) {
@@ -121,6 +123,7 @@ final class AddGuides {
 
         dialog = new AlertDialog.Builder(a).setView(sheet).setCancelable(true).create();
         close.setOnClickListener(v -> dialog.dismiss());
+        dialog.setOnDismissListener(d -> { if (onClose != null) onClose.run(); });
         install.setOnClickListener(v -> installTicked());
         dialog.getWindow().setBackgroundDrawable(a.rounded(MainActivity.PANE, 8)); // as the Screens sheet
         dialog.show();
@@ -189,6 +192,7 @@ final class AddGuides {
 
     /** One pack after another; a pack that fails doesn't stop the rest. */
     void installTicked() {
+        started = true;
         List<Packs.Pack> todo = new ArrayList<>();
         for (int i = 0; i < boxes.size(); i++) if (boxes.get(i).isChecked()) todo.add(offered.get(i));
         for (CheckBox b : boxes) b.setEnabled(false);

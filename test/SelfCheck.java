@@ -6,6 +6,7 @@ import local.thor.mmochecklist.ItemFinder;
 import local.thor.mmochecklist.MainActivity;
 import local.thor.mmochecklist.MonGroups;
 import local.thor.mmochecklist.Packs;
+import local.thor.mmochecklist.Regions;
 import local.thor.mmochecklist.SaveFile;
 import local.thor.mmochecklist.Stats;
 import local.thor.mmochecklist.Updater;
@@ -230,5 +231,12 @@ public class SelfCheck {
         String atlas = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("assets/atlas/atlas.json")), "UTF-8");
         check(!atlas.contains("\"rom\":") && !atlas.contains("\"crop\":") && !atlas.contains("\"flagsAt\":") && !atlas.matches("(?s).*\"f\": ?-?\\d.*"),
                 "the built-in Atlas has no Follow fields");
+
+        // the maps offer after an update, launch by launch (MainActivity: updated = an earlier version ran here)
+        check(Regions.afterUpdate(false, false, true, true, false) == Regions.SPENT, "a new install's first launch spends the offer");
+        check(Regions.afterUpdate(true, true, true, true, false) == Regions.NOT_NOW, "so its second launch, which looks updated, isn't offered");
+        check(Regions.afterUpdate(true, false, true, true, false) == Regions.OFFER, "an upgrader without maps is offered them");
+        check(Regions.afterUpdate(true, false, true, true, true) == Regions.SPENT, "not if a region is downloaded already");
+        check(Regions.afterUpdate(true, false, false, true, false) == Regions.NOT_NOW, "a hack guide open: offered when PokeMMO is");
     }
 }

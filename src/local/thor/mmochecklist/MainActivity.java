@@ -117,7 +117,7 @@ public class MainActivity extends Base {
         boolean firstRun = !prefs.contains("whatsNewSeen");
         Runnable checks = () -> updater.check(false, () -> AddGuides.checkUpdates(this));
         boolean updated = !firstRun || prefs.getBoolean("guidesOffered", false); // an earlier version ran here
-        Runnable offers = () -> { Regions.offerAfterUpdate(this, updated); checks.run(); };
+        Runnable offers = () -> Regions.offerAfterUpdate(this, updated, checks); // the checks wait until the offer closes
         if (state == null) WhatsNew.onLaunch(this, () -> Stats.askOnce(this, firstRun, offers)); else checks.run();
         if (state == null) Stats.send(this);
         if (state == null) AddGuides.offerOnce(this);
