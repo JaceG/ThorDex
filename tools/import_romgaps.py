@@ -550,7 +550,7 @@ def pret_name(rom, raw, key):
     if j["layout"] not in layouts or layouts.index(j["layout"]) + 1 != raw[(g, n)]["layout_id"]:
         return None
     words = re.sub(r"(?<=[a-z])(?=[A-Z0-9])|(?<=[0-9])(?=[A-Z][a-z])", " ", names[n].split("_", 1)[-1].replace("_", " "))
-    return words.replace("Pokemon", "Pokémon").replace("Poke Mart", "Poké Mart")
+    return F.possessive(words.replace("Pokemon", "Pokémon").replace("Poke Mart", "Poké Mart"))
 
 
 def check_mystic_crystal(g):
@@ -595,9 +595,9 @@ def check_crystal_inheritance(g):  # as the hack's source has them (data/pokemon
 def check_aesthetic_red(g):
     a = g["ATLASADD"]
     lab = {(m["name"], m["roomLabel"]) for m in a["maps"]}
-    assert {("Pallet Town", "Players House 1F"), ("Viridian City", "Mart"), ("Celadon City", "Department Store 1F")} <= lab, lab
+    assert {("Pallet Town", "Player's House 1F"), ("Viridian City", "Mart"), ("Celadon City", "Department Store 1F")} <= lab, lab
     assert not any(m["name"] == "Saffron City" and m["roomLabel"] == "Connection" for m in a["maps"])
-    assert any(d[0] == "3-0" and d[3] == "Pallet Town · Players House 1F" for d in a["doors"]), "Pallet Town's door home"
+    assert any(d[0] == "3-0" and d[3] == "Pallet Town · Player's House 1F" for d in a["doors"]), "Pallet Town's door home"
     assert len(a["imgs"]) == len(a["maps"]) and all(not m["wl"] for m in a["maps"])
 
 

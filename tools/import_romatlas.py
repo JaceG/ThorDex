@@ -544,7 +544,9 @@ def read(slug, game):
     subs = {a["name"]: [x.get("sub", "") for x in a["rows"] if x.get("sub")] for a in DATA}
     for e in ad["maps"]:
         e.pop("ws", None)
-        mine = [s for s in dict.fromkeys(subs.get(e["name"], [])) if e.get("roomLabel") and F.key_of(s) == F.key_of(e["roomLabel"])]
+        # (a guide may write "Stevens Room" for the room labelled "Steven's Room": the apostrophe isn't compared)
+        bare = lambda s: F.key_of(s.replace("'", "").replace("’", ""))
+        mine = [s for s in dict.fromkeys(subs.get(e["name"], [])) if e.get("roomLabel") and bare(s) == bare(e["roomLabel"])]
         if e["wl"] and mine:
             e["ws"] = mine
     R.alias_areas(ad["maps"], game.get("areas"))

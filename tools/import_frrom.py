@@ -22,7 +22,7 @@ What a player can reach: the maps a new game gets to from its first map (read fr
 map connections and warp commands in the map's scripts (see reachable()). Wild tables, items, trainers and gifts are
 read from those maps only, and a wild table only where the map has the tiles that start it (grass, water, a rock to
 smash). Room labels: a map the hack kept at FireRed's slot, layout and size, in a place still named as pret's map
-name starts, takes the rest of that name ("Players House 2F", "Pokémon Center 1F"); any other room its floor, and
+name starts, takes the rest of that name ("Player's House 2F", "Pokémon Center 1F"); any other room its floor, and
 rooms that would still share a title are numbered ("Inside 2"). The overview places outdoor maps by connections both
 maps make (a hack leaves one-way ones on story copies of a map), in two regions: Kanto, and the hack's name for the
 map sections after Kanto's (HACKS: sevii), each group of connected maps going to the region most of it belongs to.
@@ -69,6 +69,9 @@ EVOS_HYPER = {16: "Level up knowing {move}", 17: "Level up in {sec}", 18: "Lv. {
 # 18 Froslass, Vespiquen, Wormadam and 19 Glalie, Gallade, Mothim at a level; 20 Mantine's Remoraid
 EVOS_CRYSTAL = {16: "Level up holding {item}", 17: "Level up knowing {move}", 18: "Lv. {p} (female)", 19: "Lv. {p} (male)",
                 20: "Level up with {species} in the party"}
+REV = 1  # added to every guide's "rev": bump when what this reader writes changes for all of them. 1: rooms' names
+# with their apostrophes (possessive()), no pins outside their maps; and with them GS Chronicles without FireRed's
+# leftover maps (leftovers()), Odyssey's choice of three a gift, Ashes Journey's egg moves, Gaia's learnsets
 HACKS = {
     "ashgray": {"slug": "ash-gray", "name": "Ash Gray", "sha1": "1ee1557db1e4c2e0e94c6306efcc40506bc40cc9",
                 "credit": "Pokédex, encounters, items, maps and sprites read from the Ash Gray ROM (by metapod23), "
@@ -100,7 +103,7 @@ HACKS = {
     "gaia": {"slug": "gaia", "name": "Gaia", "sha1": "d5b1e77975fcda831e0e9a7b527906bf3f40ecd0",
              "credit": "Pokédex, encounters, items, maps and sprites read from the Gaia ROM (by Spherical Ice), "
                        "using the pret FireRed decompilation for its formats.",
-             "date": "2018-11-08", "rev": 3, "connected_first": True, "kanto": "Orbtus", "evos": EVOS_EXPANDED},  # v3.2's release; rev 3: no "Lv. 101" padding in learnsets
+             "date": "2018-11-08", "rev": 2, "connected_first": True, "kanto": "Orbtus", "evos": EVOS_EXPANDED},  # v3.2's release
     "glazed": {"slug": "glazed", "name": "Glazed", "sha1": "cab1cb353deefc15498e7b37160aafe772d62776",
                "credit": "Pokédex, encounters, items, maps and sprites read from the Glazed ROM (by Lucbui), "
                          "using the pret Emerald decompilation for its formats.",
@@ -125,7 +128,7 @@ HACKS = {
     "odyssey": {"slug": "odyssey", "name": "Odyssey", "sha1": "8745ddbdbfadf6abaf66de4e9055923b62eb4668",
                 "credit": "Pokédex, encounters, items, maps and sprites read from the Odyssey ROM (by PacoScarso), "
                           "using the pret FireRed decompilation for its formats.",
-                "date": "2025-07-01", "rev": 2, "connected_first": True, "kanto": "Talrega", "sevii": "Talrega"},  # v4.1.1's month: the ROM shows no version; rev 1: item balls; 2: Etria's choice of three is a gift
+                "date": "2025-07-01", "rev": 1, "connected_first": True, "kanto": "Talrega", "sevii": "Talrega"},  # v4.1.1's month: the ROM shows no version; rev 1: item balls
     "ghostgrey": {"slug": "ghost-grey", "name": "Ghost Grey", "sha1": "fc52390b8cb831745620e1f0e02c34ba09406d55",
                   "credit": "Pokédex, encounters, items, maps and sprites read from the Ghost Grey ROM (by JoeyZeed), "
                             "using the pret FireRed decompilation for its formats.",
@@ -149,7 +152,7 @@ HACKS = {
     "ashesjourney": {"slug": "ashes-journey", "name": "Ashes Journey", "sha1": "838e41e058584769a572844ee44b3ba15f4f87ce",
                      "credit": "Pokédex, encounters, items, maps and sprites read from the Ashes Journey ROM, "
                                "using the pret FireRed decompilation and CFRU's source for its formats.",
-                     "date": "2026-12-04", "rev": 3, "connected_first": True,  # rev 1: Megas from their species, not back; 2: CFRU learnsets; 3: egg moves end where the table does
+                     "date": "2026-12-04", "rev": 2, "connected_first": True,  # rev 1: Megas from their species, not back; 2: CFRU learnsets
                      "evos": EVOS_CFRU, "tutors": False,  # CFRU (Dynamic Pokémon Expansion) on FireRed 1.0
                      "nmoves": 896,  # its last move, Rapid Flow (895), then script words: "Set Flag", "Item"
                      "colors": False,  # every species' is 0 (Red)
@@ -166,8 +169,7 @@ HACKS = {
     "gschronicles": {"slug": "gs-chronicles", "name": "GS Chronicles", "sha1": "25f8840ecb58e584edf18ffde35f845e94f3f17c",
                      "credit": "Pokédex, encounters, items, maps and sprites read from the GS Chronicles ROM, "
                                "using the pret FireRed decompilation and CFRU's source for its formats.",
-                     "date": "2026-06-30", "rev": 1, "connected_first": True,  # the Thor file's date: the ROM shows no version
-                     # rev 1: without FireRed's maps left under its names (leftovers(): Seven Island as "Pewter City")
+                     "date": "2026-06-30", "rev": 0, "connected_first": True,  # the Thor file's date: the ROM shows no version
                      "kanto": "Johto", "sevii": "Kanto",  # its map sections after Johto's: Pewter City, Routes 3-6
                      "evos": EVOS_CFRU, "tutors": False,  # CFRU on FireRed 1.0
                      "nmoves": 938,  # its last move, Rapid Flow (937), then "F-"
@@ -778,10 +780,23 @@ def reachable(r, maps, ferry=False, block=()):
     return start, seen
 
 
+def possessive(name):
+    """'Loreleis Room' -> "Lorelei's Room", 'Mr Brineys House' -> "Mr. Briney's House": pret's map names drop the
+    apostrophe. Plurals stay ('Low Tide Stairs Room'). As tools/import_mmoatlas.py writes PokeMMO's, so a map both
+    show is named alike; 'Resort Gorgeous House' is the one more it must leave."""
+    name = re.sub(r"\bMr ", "Mr. ", name)
+    return re.sub(r"\b([A-Z][a-z]+)s (Room|House)\b", lambda g: g[0] if g[1] in ("Stair", "Event", "Gorgeou") else f"{g[1]}'s {g[2]}", name)
+
+
+assert possessive("Loreleis Room") == "Lorelei's Room" and possessive("Mr Brineys House") == "Mr. Briney's House"
+assert possessive("Low Tide Stairs Room") == "Low Tide Stairs Room" and possessive("Winstrate Familys House") == "Winstrate Family's House"
+assert possessive("Players House 2F") == "Player's House 2F" and possessive("Resort Gorgeous House") == "Resort Gorgeous House"
+
+
 def pret_labels(maps, names):
     """{(group, num): room label} from pret's map names, for maps the hack kept as FireRed has them (same slot, layout,
-    size and map section, still named as pret's name starts): "PalletTown_PlayersHouse_2F" in Pallet Town is "Players
-    House 2F". None without the clone."""
+    size and map section, still named as pret's name starts): "PalletTown_PlayersHouse_2F" in Pallet Town is "Player's
+    House 2F" (possessive()). None without the clone."""
     gfile = os.path.join(PRET, "data", "maps", "map_groups.json")
     if not os.path.isfile(gfile):
         print("no pret clone: rooms are labelled by floor only")
@@ -808,7 +823,7 @@ def pret_labels(maps, names):
                 k += 1
             if k < len(place):  # pret's name is of another place: the hack gave the map section a new name
                 continue
-            out[(g, n)] = " ".join(words[k:]).replace("Pokemon", "Pokémon").replace("Poke Mart", "Poké Mart")
+            out[(g, n)] = possessive(" ".join(words[k:]).replace("Pokemon", "Pokémon").replace("Poke Mart", "Poké Mart"))
     return out
 
 
@@ -1631,7 +1646,7 @@ def main(args):
     if os.path.isfile(vanilla):  # the same reader on the vanilla ROM must give vanilla values
         print(f"{vanilla}: the vanilla check")
         check_vanilla(build(Rom(vanilla), atlas=False, sprites=False))
-    c.update({"HACKNAME": hack["name"], "CREDIT": hack["credit"], "PACKDATE": hack["date"], "PACKREV": hack.get("rev", 0)})
+    c.update({"HACKNAME": hack["name"], "CREDIT": hack["credit"], "PACKDATE": hack["date"], "PACKREV": hack.get("rev", 0) + REV})
     import_romdocs.import_guide(hack["slug"], {}, page=("", lambda name: c.get(name)))
     locs = sum(1 for i in c["ITEMS"] if i["loc"])
     print(f"{len(c['DX'])} Pokémon, {len(c['DATA'])} areas with {sum(len(a['rows']) for a in c['DATA'])} encounter tables, "
