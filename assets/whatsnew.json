@@ -1,6 +1,38 @@
 {
  "releases": [
   {
+   "version": "1.2.3",
+   "date": "2026-12-10",
+   "notes": [
+    "PokeMMO: Atlas maps of Johto, Sinnoh and Unova, with their doors, items and hidden items",
+    "PokeMMO's maps now download a region at a time, so ThorDex is a 4 MB download instead of 49 MB. After this update ThorDex offers the region you last looked at; get the others from the Atlas, the Map tab or Options → Add a guide",
+    "Downloaded maps work offline. Remove a region's maps in Options → Remove a guide to free space",
+    "Emerald Rogue: an Atlas of its routes, encounters, bosses and legendaries' rooms. With Follow on, \"This run\" shows the wild Pokémon your run rolled and the rooms ahead",
+    "Item balls now show on the Atlas maps of Brisk Emerald, Ceruleum, Crestfall, Emerald Adventure, Emerald Imperium, Monomyth, Odyssey and Valiant",
+    "Hidden items now show on the Atlas maps of Brisk Emerald, Crestfall and Heart & Soul",
+    "Mystic Crystal: 331 more rooms open as their own Atlas maps, with their doors, items and trainers",
+    "Brisk Emerald: 141 more houses, gyms and shops on the Atlas, with their trainers",
+    "Ceruleum, Crestfall, Elysium, GS Chronicles, RiverTeal and Rocket Edition: the Atlas no longer shows the original game's leftover maps under their place names",
+    "GS Chronicles: its Atlas maps draw whole, without dark blank patches",
+    "Elite Redux: its Atlas maps are drawn correctly, and 38 more places have their wild Pokémon",
+    "PokeMMO checklist: places, Pokémon and items are spelled as in the rest of ThorDex. Your ticks stay on the same steps",
+    "A tidier look: ThorDex's own dialogs everywhere, names that no longer break mid-word, and clearer search boxes",
+    "The Atlas opens and searches without pausing, and reopens the map you had open",
+    "Search boxes no longer autocorrect what you type",
+    "Elysium: a new Items tab with every item, where to find it, and pins on the Atlas",
+    "Elysium: tutor moves and wild held items for each Pokémon",
+    "Ceruleum: 29 Pokémon that had only a name now have full Pokédex entries",
+    "Aesthetic Red and Lazarus: houses, marts, gyms and gates open as their own Atlas maps",
+    "Wild held items for Bill's Secret Garden DX, Classic, Brisk Emerald, Crestfall and Crystal Inheritance",
+    "Trainer pictures in the Atlas of Silver Mirror and Crystal Inheritance",
+    "Keep controls on the game: tap ThorDex while you play and the Thor's controller stays on your game (Options › Controller)",
+    "Follow: play in RetroArch Nightly and the Atlas opens the map you're on, with a dot where you stand (tap Follow in the Atlas)",
+    "The Atlas's place buttons (Back, Overview, the regions) scroll sideways, so every one fits",
+    "Item finder: with Follow on, the Thor's stick lights pulse faster and redder as you near a hidden item you haven't picked up, then glow red with a buzz when you're next to it",
+    "Save file: link your emulator's save in Options and ThorDex ticks the Pokémon you've caught, each time you save in the game (games that keep the original Pokédex in their save)"
+   ]
+  },
+  {
    "version": "1.2.2",
    "date": "2026-12-08",
    "notes": [
