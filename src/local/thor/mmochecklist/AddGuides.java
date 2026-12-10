@@ -93,7 +93,9 @@ final class AddGuides {
         this.updateNow = updateNow;
         LinearLayout sheet = a.vbox();
         sheet.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12));
-        TextView title = a.label(firstLaunch ? "WHICH GUIDES DO YOU WANT?" : updateNow.isEmpty() ? "ADD A GUIDE" : "DOWNLOAD GUIDES", 15, true, 0);
+        boolean maps = !updateNow.isEmpty();
+        for (String id : updateNow) maps &= Regions.byId(a, id) != null;
+        TextView title = a.label(firstLaunch ? "WHICH GUIDES DO YOU WANT?" : updateNow.isEmpty() ? "ADD A GUIDE" : maps ? "DOWNLOADING MAPS" : "UPDATING GUIDES", 15, true, 0);
         title.setTextColor(MainActivity.ACCENT);
         sheet.addView(title);
         if (firstLaunch) sheet.addView(dim(a.label("PokeMMO is built in, and its maps download a region at a time. Tick what you want; you can add more later in Options.", 13, false, 4)));
@@ -149,6 +151,7 @@ final class AddGuides {
         packs.sort(java.util.Comparator.comparingInt(p -> p.region ? order.indexOf(p.id) : Integer.MAX_VALUE)); // stable: games keep the feed's order
         for (Packs.Pack p : packs) {
             if (p.region && Regions.byId(a, p.id) == null) continue; // a region this version has no data for
+            if (!updateNow.isEmpty() && !updateNow.contains(p.id)) continue; // opened to get these: only they are listed
             int have = p.region ? Regions.installed(a, p.id) : 0;
             boolean got = have > 0;
             for (Game g : installed) if (!p.region && g.id.equals(p.id)) { got = true; have = g.version; }

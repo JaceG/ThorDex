@@ -381,7 +381,7 @@ public class MainActivity extends Base {
         col.addView(open, lp);
 
         TextView credit = label("Steps from MightyBoxer's PokeMMO storyline guide, via BirdKeeperSneg's Story Progress Tracker. "
-                + "Pokédex data, items and sprites from PokeMMO Hub; region maps from Team Synergy. Used with their permission. Atlas maps read from FireRed and Emerald, which PokeMMO runs on.\n"
+                + "Pokédex data, items and sprites from PokeMMO Hub; region maps from Team Synergy. Used with their permission. Atlas maps read from FireRed, Emerald, HeartGold, Platinum and Black, which PokeMMO runs on.\n"
                 + "Not affiliated with PokeMMO, Nintendo, Game Freak or The Pokémon Company. Pokémon names and art belong to them.", 13, false, 16);
         credit.setAlpha(0.6f);
         col.addView(credit);
