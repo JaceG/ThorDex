@@ -21,7 +21,8 @@ script per hidden item as per item ball. Black names no rooms; the tune a room p
 Gyms and lab apart, a town's or route's other rooms are "Room (n)", and caves and streets are numbered parts.
 The pictures lean (what stands above a map piece's ground is drawn north of its tile), so an item is pinned where its
 ground is drawn: by the land's height under it in Platinum and HeartGold (each piece's BDHC block), by its own stored
-height for Black's hidden items. Black's item balls and its doors by tile keep their tiles: no height is read for them.
+height for Black's hidden items and doors. A door in Platinum and HeartGold goes by the land's height too. Black's item balls keep
+their tiles: no height is read for them.
 Some of Black's maps are walked along rails, not over a grid of tiles (Castelia's piers, Skyarrow Bridge, Victory
 Road's cliff, the towers): their doors and item balls are placed by rail, and those whose models spill past their
 map pieces are drawn whole, cut to their rails. In all three games a room of several map pieces is drawn whole too,
@@ -224,10 +225,10 @@ def matrix(b, gen=4):
 
 
 def events(b, gen=4, spot=None):
-    """(warps [(x, y, header, warp index there)], scripts [(x, y, script, sprite or None, height or None)]); x and y in
-    tiles of the map's matrix. Scripts: signs and hidden things (sprite None), then people and item balls. Height: in
-    the game's units, where the game keeps one (Black's hidden things; Platinum's and HeartGold's keep none, and no
-    game keeps its people's). spot: for Black's maps with rails, where (rail, tiles along it, tiles to its side) is;
+    """(warps [(x, y, header, warp index there, height or None)], scripts [(x, y, script, sprite or None, height or
+    None)]); x and y in tiles of the map's matrix. Scripts: signs and hidden things (sprite None), then people and
+    item balls. Height: in the game's units, where the game keeps one (Black's doors by tile and hidden things;
+    Platinum's and HeartGold's keep none, and no game keeps its people's). spot: for Black's maps with rails, where (rail, tiles along it, tiles to its side) is;
     without it such a thing's x and y are None."""
     if gen == 5:  # counts of interactables (20 bytes), people (36), warps (20); warps in 16ths of a tile
         if len(b) < 8:
@@ -243,7 +244,7 @@ def events(b, gen=4, spot=None):
         p += 36 * nn
         warps = []  # a door's place by tile is x, height, z; by rail it is rail, tiles along, aside, then how long and wide
         for t, tw, _, _, rail, a, c, d, ln, wd in (struct.unpack_from("<HHBBHHhhHH", b, p + 20 * i) for i in range(nw)):
-            warps.append((*(spot(a, c + (ln - 1) / 2, d + (wd - 1) / 2) if rail else (a // 16, (d & 0xFFFF) // 16)), t, tw))
+            warps.append((*spot(a, c + (ln - 1) / 2, d + (wd - 1) / 2), t, tw, None) if rail else (a // 16, (d & 0xFFFF) // 16, t, tw, c))
         return warps, scripts
     n = struct.unpack_from("<I", b, 0)[0]
     scripts = [(x, y, s, None, None) for s, _, x, y, _, _ in (struct.unpack_from("<HHiiHH", b, 4 + 20 * i) for i in range(n))]
@@ -251,7 +252,7 @@ def events(b, gen=4, spot=None):
     n = struct.unpack_from("<I", b, p)[0]
     scripts += [(o[12], o[13], o[5], o[1], None) for o in (struct.unpack_from("<16H", b, p + 4 + 32 * i) for i in range(n))]
     p += 4 + 32 * n
-    return [struct.unpack_from("<HHHH", b, p + 4 + 12 * i) for i in range(struct.unpack_from("<I", b, p)[0])], scripts
+    return [(*struct.unpack_from("<HHHH", b, p + 4 + 12 * i), None) for i in range(struct.unpack_from("<I", b, p)[0])], scripts
 
 
 def rails(d, widths):
@@ -439,11 +440,12 @@ def zones(r, G, H, codes, names):
                 if any(L[c[2]][:2] == b"NG" for c in cells) or any(not (0 <= x <= wide and q <= deep) for x, _, q in ends):
                     z["ground"][None] = min(q[1] for line in z["rails"] for q in line[:2])
             z["warps"], z["scripts"] = events(z["raw"], gen, rail_spots(z) if "rails" in z else None)
-            if gen == 4:  # an item's height is the ground's under it
+            if gen == 4:  # an item's height, and a door's, is the ground's under it
                 under = lambda x, y: land[y // CHUNK * w + x // CHUNK] if 0 <= x < w * CHUNK and 0 <= y < hh * CHUNK else 0xFFFF
                 mid = lambda v: v % CHUNK * TILE + TILE // 2 - CHUNK * TILE // 2
-                z["scripts"] = [(x, y, s, sp, terrain(L[under(x, y)], mid(x), mid(y)) if 7000 <= s < 9000 and under(x, y) != 0xFFFF else None)
-                                for x, y, s, sp, _ in z["scripts"]]
+                high = lambda x, y: terrain(L[under(x, y)], mid(x), mid(y)) if under(x, y) != 0xFFFF else None
+                z["scripts"] = [(x, y, s, sp, high(x, y) if 7000 <= s < 9000 else None) for x, y, s, sp, _ in z["scripts"]]
+                z["warps"] = [(x, y, dest, anchor, high(x, y)) for x, y, dest, anchor, _ in z["warps"]]
     if gen == 5:  # Black's area data: byte 6 is 0 for a room
         A = r.file(G["area"])
         for z in Z.values():
@@ -530,9 +532,10 @@ def draw_pieces(r, G, Z, cache):
         whole = [i for i, z in Z.items() if "view" in z]
         want = sorted({(c[2], z["area"]) for i, z in Z.items() if i not in whole for c in z["cells"]} | {(b[2], b[3]) for z in Z.values() for b in z.get("below", [])})
         railed = [z for i, z in Z.items() if "rails" in z and i not in whole]
-        # the ground of a piece with rails, or with an item whose height is known, is asked for where its drawing hasn't told
+        # the ground of a piece with rails, or with an item or door whose height is known, is asked for where its drawing hasn't told
         grounds = {(c[2], z["area"]) for z in railed for c in z["cells"]}
-        grounds |= {piece_under(Z, i, q[0], q[1]) for i, z in Z.items() if "ground" not in z and i not in whole for q in z["scripts"] if q[4] is not None} & set(want)
+        grounds |= {piece_under(Z, i, q[0], q[1]) for i, z in Z.items() if "ground" not in z and i not in whole
+                    for q in z["scripts"] + z["warps"] if q[4] is not None} & set(want)
         todo = [k for k in want if not os.path.exists(path(*k))]
         ask = [k for k in sorted(grounds) if k not in todo and not os.path.exists(path(*k) + ".ground")]
         maps = [i for i in whole if not os.path.exists(mpath(i))]
@@ -745,7 +748,7 @@ def build(G, Z, pieces, give, names):
                     bw, bh, bx, by = min(bx + bw, hi_x) - nx, min(by + bh, hi_y) - ny, nx, ny
                 # but never without its doors and items, where they are drawn: some stand on wall tiles, or where
                 # Black's first grid layer has no floor
-                keep = [q[:2] for q in z["warps"] if q[0] is not None]
+                keep = [q[:2] for q in z["warps"] if q[0] is not None]  # a door's tile; its pin is held inside the picture
                 keep += [(q[0], q[1] - (lift(u["zone"], *q[:2], q[4]) or 0) / TILE) for q in z["scripts"] if 7000 <= q[2] < 9000 and q[0] is not None]
                 if keep:
                     kx0, ky0 = (math.floor(min(q[k] for q in keep)) for k in (0, 1))
@@ -773,19 +776,30 @@ def build(G, Z, pieces, give, names):
                 e["world"], e["region"] = [x0 * CHUNK * TILE, y0 * CHUNK * TILE], G["region"]
             maps.append(e)
     at = lambda n, x, y: [round(x * TILE) + TILE // 2 - crops[n][0], round(y * TILE) + TILE // 2 - crops[n][1]]
+    def door(i, x, y, high):
+        """(map, x, y, pixels moved) of a door's pin: on its tile's map, where its ground is drawn (see lift), and no
+        further than the picture's edge (a door 750 units up the League's stair would be drawn far above it)."""
+        n = unit(i, x, y)
+        px, py = at(n, x, y)
+        v = lift(i, x, y, high) or 0
+        if abs(v) < TILE // 2:  # a doormat a step off the ground the picture was drawn against: not a move worth making
+            v = 0
+        edge = min(max(py - v, TILE // 2), maps[n]["h"] - TILE // 2) if v else py
+        return n, px, edge, v, edge != py - v
+
+    doors = []  # how far each door's pin moved for its height
     for i, z in Z.items():
-        for x, y, dest, anchor in z["warps"]:
+        for x, y, dest, anchor, high in z["warps"]:
             if dest not in Z or x is None:  # on a rail no file was found for: no pin, and its room is listed apart
                 continue
-            n = unit(i, x, y)
-            pins, (px, py) = maps[n]["pins"], at(n, x, y)
+            n, px, py, v, held = door(i, x, y, high)
+            pins = maps[n]["pins"]
             dw = Z[dest]["warps"]
             lands = anchor < len(dw) and dw[anchor][0] is not None
-            to = [unit(dest, *dw[anchor][:2])] if lands else [unit(dest, 0, 0)]
+            to = list(door(dest, dw[anchor][0], dw[anchor][1], dw[anchor][4])[:3]) if lands else [unit(dest, 0, 0)]
             if any(p[4][0] == to[0] and abs(p[1] - px) + abs(p[2] - py) <= 2 * TILE for p in pins):
                 continue  # a two-tile doorway is one entrance
-            if lands:
-                to += at(to[0], *dw[anchor][:2])
+            doors.append((abs(v), held))
             pins.append(["warp", px, py, title(to[0]), to, "Entrance"])
     used, lifts, once, cut = {}, [], set(), 0  # the items the pins name: key -> name
     for i, z in Z.items():
@@ -821,6 +835,9 @@ def build(G, Z, pieces, give, names):
           f"({sum(v > TILE for v in moved)} by more than a tile, {sum(v > 2 * TILE for v in moved)} by more than two, "
           f"{sum(v > 4 * TILE for v in moved)} by more than four, at most {max(moved, default=0)} px; {cut} held at their picture's edge); "
           f"height or ground not known {lifts.count(None)}")
+    print(f"  doors: {len(doors)}; moved for their height {sum(v > 0 for v, _ in doors)} ({sum(v > TILE for v, _ in doors)} by more than a tile, "
+          f"{sum(v > 2 * TILE for v, _ in doors)} by more than two, {sum(v > 4 * TILE for v, _ in doors)} by more than four; "
+          f"{sum(held for _, held in doors)} held at their picture's edge)")
     reached = {p[4][0] for e in maps for p in e["pins"] if p[0] == "warp"} | {e["id"] for e in maps if "world" in e or e["links"]}
     return {"maps": maps, "trainers": [], "portraits": [], "other": [e["id"] for e in maps if e["id"] not in reached]}, imgs, used
 
