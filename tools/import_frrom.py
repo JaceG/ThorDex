@@ -100,7 +100,7 @@ HACKS = {
     "gaia": {"slug": "gaia", "name": "Gaia", "sha1": "d5b1e77975fcda831e0e9a7b527906bf3f40ecd0",
              "credit": "Pokédex, encounters, items, maps and sprites read from the Gaia ROM (by Spherical Ice), "
                        "using the pret FireRed decompilation for its formats.",
-             "date": "2018-11-08", "rev": 2, "connected_first": True, "kanto": "Orbtus", "evos": EVOS_EXPANDED},  # v3.2's release
+             "date": "2018-11-08", "rev": 3, "connected_first": True, "kanto": "Orbtus", "evos": EVOS_EXPANDED},  # v3.2's release; rev 3: no "Lv. 101" padding in learnsets
     "glazed": {"slug": "glazed", "name": "Glazed", "sha1": "cab1cb353deefc15498e7b37160aafe772d62776",
                "credit": "Pokédex, encounters, items, maps and sprites read from the Glazed ROM (by Lucbui), "
                          "using the pret Emerald decompilation for its formats.",
@@ -125,7 +125,7 @@ HACKS = {
     "odyssey": {"slug": "odyssey", "name": "Odyssey", "sha1": "8745ddbdbfadf6abaf66de4e9055923b62eb4668",
                 "credit": "Pokédex, encounters, items, maps and sprites read from the Odyssey ROM (by PacoScarso), "
                           "using the pret FireRed decompilation for its formats.",
-                "date": "2025-07-01", "rev": 1, "connected_first": True, "kanto": "Talrega", "sevii": "Talrega"},  # v4.1.1's month: the ROM shows no version; rev 1: item balls
+                "date": "2025-07-01", "rev": 2, "connected_first": True, "kanto": "Talrega", "sevii": "Talrega"},  # v4.1.1's month: the ROM shows no version; rev 1: item balls; 2: Etria's choice of three is a gift
     "ghostgrey": {"slug": "ghost-grey", "name": "Ghost Grey", "sha1": "fc52390b8cb831745620e1f0e02c34ba09406d55",
                   "credit": "Pokédex, encounters, items, maps and sprites read from the Ghost Grey ROM (by JoeyZeed), "
                             "using the pret FireRed decompilation for its formats.",
@@ -149,7 +149,7 @@ HACKS = {
     "ashesjourney": {"slug": "ashes-journey", "name": "Ashes Journey", "sha1": "838e41e058584769a572844ee44b3ba15f4f87ce",
                      "credit": "Pokédex, encounters, items, maps and sprites read from the Ashes Journey ROM, "
                                "using the pret FireRed decompilation and CFRU's source for its formats.",
-                     "date": "2026-12-04", "rev": 2, "connected_first": True,  # rev 1: Megas from their species, not back; 2: CFRU learnsets
+                     "date": "2026-12-04", "rev": 3, "connected_first": True,  # rev 1: Megas from their species, not back; 2: CFRU learnsets; 3: egg moves end where the table does
                      "evos": EVOS_CFRU, "tutors": False,  # CFRU (Dynamic Pokémon Expansion) on FireRed 1.0
                      "nmoves": 896,  # its last move, Rapid Flow (895), then script words: "Set Flag", "Item"
                      "colors": False,  # every species' is 0 (Red)
@@ -650,7 +650,8 @@ def read_map(r, h, lay, ev):
     for i in range(nobj):
         o = r.ptr(ev + 4) + 24 * i
         m["objects"].append({"gfx": r.d[o + 1], "kind": r.d[o + 2], "x": r.s16(o + 4), "y": r.s16(o + 6),
-                             "trainer": r.u16(o + 12), "script": r.ptr(o + 16), "tree": r.u16(o + 14), "rx": r.d[o + 10] & 0xF})
+                             "trainer": r.u16(o + 12), "script": r.ptr(o + 16), "tree": r.u16(o + 14), "rx": r.d[o + 10] & 0xF,
+                             "flag": r.u16(o + 20)})
     for i in range(nwarp):
         o = r.ptr(ev + 8) + 8 * i
         m["warps"].append({"x": r.s16(o), "y": r.s16(o + 2), "id": r.d[o + 5], "to": (r.d[o + 7], r.d[o + 6])})
@@ -845,6 +846,7 @@ def map_facts(r, maps, reach):
         sources = [(o["x"], o["y"], o["script"], o) for o in m["objects"]] + [(e["x"], e["y"], e["script"], None) for e in m["coords"]] \
             + [(b["x"], b["y"], b["script"], "bg") for b in m["bgs"] if b["kind"] < 5] + [(None, None, s, None) for s in map_scripts(r, m)]
         done = set()
+        balls = collections.Counter((o["x"], o["y"]) for o in m["objects"] if o["gfx"] == GFX_ITEM_BALL)
         for x, y, s, obj in sources:
             if s in done and obj in (None, "bg"):  # one script on a row of step triggers (Route 1's Spearow flock): once
                 continue
@@ -855,11 +857,17 @@ def map_facts(r, maps, reach):
             items, mons, marts, trainers, _ = script_facts(r, s)
             if len({i for i, _, _ in items}) > 8:  # a random draw, not a place (Ash Gray's Rock Smash rocks: 47 items)
                 items = []
+            if any(i >= 0x4000 and how == "g" for i, _, how in items) and not (isinstance(obj, dict) and obj["tree"]):
+                # found through a variable: the script draws what it holds, so what else it finds is part of the draw
+                # (Elite Redux's Rock Smash rocks: an item by chance, or an Old Amber)
+                items = [i for i in items if i[2] != "g"]
             for item, qty, how in items:
                 if item == VAR_RESULT and isinstance(obj, dict) and obj["tree"]:  # pokeemerald-expansion's item ball: one
                     item, qty = obj["tree"], max(obj["rx"], 1)  # shared script; the item and amount are the object's own
-                elif how == "n" and isinstance(obj, dict) and r.game == "fr" and obj["gfx"] == GFX_ITEM_BALL and len(items) == 1:
-                    how = "g"  # an item ball whose own script hands the item over (Odyssey's: additem, no finditem)
+                elif how == "n" and isinstance(obj, dict) and r.game == "fr" and obj["gfx"] == GFX_ITEM_BALL and len(items) == 1 \
+                        and (balls[(x, y)] == 1 or obj["flag"]):
+                    how = "g"  # an item ball whose own script hands the item over (Odyssey's: additem, no finditem); several
+                    # on one tile with no flag to hide them are a choice someone offers (Etria's Choice Band, Specs or Scarf)
                 f.append(("item", x, y, (item, qty, how)))
             if len({sp for sp, _, note in mons if note == "One-time battle"}) >= 3:  # a random battle: Glazed's headbutt trees
                 mons = [x for x in mons if x[2] != "One-time battle"]
@@ -890,14 +898,16 @@ FLAGS_AT = {"fr": 0xEE0, "e": 0x1270, "r": 0x1220}
 
 
 def hidden_item(r, arg, packed=False):
-    """(item, quantity, "h", flag) of a hidden item's word."""
+    """(item, quantity, "h", flag) of a hidden item's word. Only FireRed's and the packed one hold a quantity: Emerald's
+    and Ruby's high half is all flag (Monomyth's "×127" was its flag's top byte)."""
     if packed:
         return arg & 0x7FF, max(arg >> 24 & 0x7F, 1), "h", HIDDEN_START["e"] + (arg >> 11 & 0x1FFF)
-    return arg & 0xFFFF, max(arg >> 24 & 0x7F, 1), "h", hidden_flag(r, arg)
+    return arg & 0xFFFF, max(arg >> 24 & 0x7F, 1) if r.game == "fr" else 1, "h", hidden_flag(r, arg)
 
 
 def hidden_flag(r, arg):
-    return HIDDEN_START[r.game] + ((arg >> 16 & 0xFF) if r.game == "fr" else arg >> 16 & 0xFFFF)
+    # (Emerald adds in 16 bits: a hack's hidden item on a flag below the hidden items' own holds it less the start, wrapped)
+    return HIDDEN_START[r.game] + (arg >> 16 & 0xFF) if r.game == "fr" else HIDDEN_START[r.game] + (arg >> 16) & 0xFFFF
 
 
 def flags_at(r):
@@ -1007,7 +1017,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     ab_name = [r.name(r.at["ability_names"] + absize * i, absize) for i in range(NUM_ABILITIES)]
     ab_desc = [r.text(r.ptr(r.at["ability_descs"] + 4 * i)) for i in range(NUM_ABILITIES)]
     egg_moves, p = {}, r.at["egg_moves"]
-    while r.u16(p) != 0xFFFF:
+    while r.u16(p) not in (0xFFFF, 0):  # (CFRU ends the table with 0: Ashes Journey's; no egg move is move 0)
         v = r.u16(p)
         if v > 20000:
             cur = egg_moves.setdefault(v - 20000, [])
@@ -1120,7 +1130,8 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
         while p is not None and lv3 and r.d[p + 2] != 0xFF and len(lv) < 64:  # CFRU's: u16 move, u8 level; level 0xFF ends
             lv.append([r.d[p + 2], f"m{r.u16(p)}"])
             p += 3
-        while p is not None and not lv3 and r.u16(p) != 0xFFFF and len(lv) < 64:  # FireRed's: move | level << 9
+        # FireRed's: move | level << 9; move 0 is padding before the end (Gaia's "Lv. 101", up to three)
+        while p is not None and not lv3 and r.u16(p) != 0xFFFF and r.u16(p) & 0x1FF and len(lv) < 64:
             lv.append([r.u16(p) >> 9, f"m{r.u16(p) & 0x1FF}"])
             p += 2
         e["lv"] = lv
@@ -1479,22 +1490,28 @@ def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey,
 
     # ---------- pins ----------
     at = lambda x, y: (x * STEP + STEP // 2, y * STEP + STEP // 2)
-    out_maps, pin_count = [], {}
+    out_maps, pin_count, outside = [], {}, 0
+    # an event outside its map (a hack's leftover: Heart & Soul's Route 26 door at y = -24) gets no pin: there is no
+    # picture under it to tap, and the item finder would count it. A door that lands outside its target keeps no spot.
+    within = lambda t, x, y: 0 <= x < maps[t]["w"] and 0 <= y < maps[t]["h"]
     for c in keep:
         m, pins = maps[c], []
+        outside += sum(not within(c, e["x"], e["y"]) for e in m["warps"] if e["to"] in ids) \
+            + sum(x is not None and not within(c, x, y) for _, x, y, _ in facts[c])
         for w in m["warps"]:
-            if w["to"] not in ids:
+            if w["to"] not in ids or not within(c, w["x"], w["y"]):
                 continue
             px, py = at(w["x"], w["y"])
             dest = ids[w["to"]]
             if any(p[0] == "warp" and p[4][0] == dest and abs(p[1] - px) + abs(p[2] - py) <= 2 * STEP for p in pins):
                 continue  # a two-tile doorway is one entrance
             tw = maps[w["to"]]["warps"]
-            to = [dest] + (list(at(tw[w["id"]]["x"], tw[w["id"]]["y"])) if w["id"] < len(tw) else [])
+            spot = (tw[w["id"]]["x"], tw[w["id"]]["y"]) if w["id"] < len(tw) else None
+            to = [dest] + (list(at(*spot)) if spot and within(w["to"], *spot) else [])
             pins.append(["warp", px, py, title(w["to"]), to, "Entrance"])
         seen_tr = set()
         for kind, x, y, data in facts[c]:
-            if x is None:
+            if x is None or not within(c, x, y):
                 continue
             if kind == "item" and data[0] in ikey:
                 item, qty, how = data[:3]
@@ -1577,6 +1594,8 @@ def build_atlas(r, maps, reach, rows, facts, title_parts, region, name_of, ikey,
                         os.path.join(tmp, "*.ppm")], check=True)
         for c in keep:
             imgs.append(base64.b64encode(open(os.path.join(tmp, f"{ids[c]:04d}.webp"), "rb").read()).decode())
+    if outside:
+        print(f"  {outside} doors, items, trainers and Pokémon outside their maps: no pin")
     print(f"  atlas: {len(out_maps)} maps ({sum(1 for e in out_maps if 'world' in e)} on overviews: "
           f"{', '.join(sorted({e['region'] for e in out_maps if 'region' in e}))}), pins {pin_count}, {len(trainers)} trainers, "
           f"{len(portraits)} portraits, {sum(len(i) * 3 // 4 for i in imgs) / 1e6:.1f} MB of pictures")
