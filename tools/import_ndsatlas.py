@@ -24,7 +24,8 @@ ground is drawn: by the land's height under it in Platinum and HeartGold (each p
 height for Black's hidden items. Black's item balls and its doors by tile keep their tiles: no height is read for them.
 Some of Black's maps are walked along rails, not over a grid of tiles (Castelia's piers, Skyarrow Bridge, Victory
 Road's cliff, the towers): their doors and item balls are placed by rail, and those whose models spill past their
-map pieces are drawn whole, cut to their rails.
+map pieces are drawn whole, cut to their rails. In all three games a room of several map pieces is drawn whole too,
+against one ground: each piece against its own leaves them out of step.
 """
 import base64, collections, hashlib, json, math, os, re, shutil, struct, subprocess, tempfile
 
@@ -491,6 +492,14 @@ def zones(r, G, H, codes, names):
             if None in z.get("ground", ()):  # drawn whole: a tile around its rails, and the picture's TOP above them
                 wx0, wy0, wx1, wy1 = z["walk"]
                 z["view"] = ((wx0 - 1) * TILE, (wy0 - 1) * TILE, (wx1 - wx0 + 3) * TILE, (wy1 - wy0 + 3) * TILE)
+            elif len(z["cells"]) > 1 and "view" not in z:
+                # a room of several pieces is drawn whole too, against one ground: piece by piece, each against its
+                # own, the pieces come out of step and a pit's floor is cut off at their seam (Twist Mountain). deep:
+                # tiles kept beyond the walkable ones, north and south, for ground that leans that far
+                xs, ys, side = [c[0] for c in z["cells"]], [c[1] for c in z["cells"]], CHUNK * TILE
+                z["deep"] = 8
+                z["view"] = (min(xs) * side, min(ys) * side - z["deep"] * TILE, (max(xs) - min(xs) + 1) * side,
+                             (max(ys) - min(ys) + 1) * side + 2 * z["deep"] * TILE)
     # what lies south of each outdoor map's cells, whoever owns it (the filler too, drawn with the map's own area):
     # its high ground leans north over the map's south edge (tools/nds_draw.py), which would otherwise show the void
     w, hh, hdr, land = M[0]
@@ -512,22 +521,33 @@ def land_sizes(d):
 
 def draw_pieces(r, G, Z, cache):
     """Draws every (map piece, area) the maps use from above, 512x640 PNG, into cache, and the maps drawn whole (those
-    with a "view"). Returns {(land, area): path, ("map", zone): path}. A map with rails that keeps its pieces' pictures
-    gets its grounds from their drawing, and its doors and people placed by them."""
-    whole = [i for i, z in Z.items() if "view" in z]
-    want = sorted({(c[2], z["area"]) for i, z in Z.items() if i not in whole for c in z["cells"]} | {(b[2], b[3]) for z in Z.values() for b in z.get("below", [])})
+    with a "view"). Returns {(land, area): path, ("map", zone): path}. A map drawn whole against the ground Blender
+    picks, and a map with rails that keeps its pieces' pictures, get their grounds from the drawing, and their rails'
+    doors and people placed by them."""
     path = lambda land, area: os.path.join(cache, f"{land}_{area}.png")
     mpath = lambda i: os.path.join(cache, "map{}_{}_{}_{}_{}.png".format(i, *Z[i]["view"]))
-    railed = [z for i, z in Z.items() if "rails" in z and i not in whole]
-    # the ground of a piece with rails, or with an item whose height is known, is asked for where its drawing hasn't told
-    grounds = {(c[2], z["area"]) for z in railed for c in z["cells"]}
-    grounds |= {piece_under(Z, i, q[0], q[1]) for i, z in Z.items() if "ground" not in z for q in z["scripts"] if q[4] is not None} & set(want)
-    todo = [k for k in want if not os.path.exists(path(*k))]
-    ask = [k for k in sorted(grounds) if k not in todo and not os.path.exists(path(*k) + ".ground")]
-    if todo or ask or not all(os.path.exists(mpath(i)) for i in whole):
-        draw(r, G, Z, todo, [i for i in whole if not os.path.exists(mpath(i))], path, mpath, ask)
-    missing = [k for k in want if not os.path.exists(path(*k))] + [i for i in whole if not os.path.exists(mpath(i))]
-    assert not missing, missing
+    for again in (False, True):
+        whole = [i for i, z in Z.items() if "view" in z]
+        want = sorted({(c[2], z["area"]) for i, z in Z.items() if i not in whole for c in z["cells"]} | {(b[2], b[3]) for z in Z.values() for b in z.get("below", [])})
+        railed = [z for i, z in Z.items() if "rails" in z and i not in whole]
+        # the ground of a piece with rails, or with an item whose height is known, is asked for where its drawing hasn't told
+        grounds = {(c[2], z["area"]) for z in railed for c in z["cells"]}
+        grounds |= {piece_under(Z, i, q[0], q[1]) for i, z in Z.items() if "ground" not in z and i not in whole for q in z["scripts"] if q[4] is not None} & set(want)
+        todo = [k for k in want if not os.path.exists(path(*k))]
+        ask = [k for k in sorted(grounds) if k not in todo and not os.path.exists(path(*k) + ".ground")]
+        maps = [i for i in whole if not os.path.exists(mpath(i))]
+        if not (todo or ask or maps):
+            break
+        assert not again, (todo, ask, maps)
+        draw(r, G, Z, todo, maps, path, mpath, ask)
+        for i in [i for i in maps if not os.path.exists(mpath(i)) and "deep" in Z[i]]:
+            print(f"  not drawn whole, kept piece by piece: {i} {Z[i]['name']}", flush=True)
+            del Z[i]["view"]
+    for i in whole:
+        if None not in Z[i].get("ground", ()):  # drawn against the ground Blender picked
+            Z[i]["ground"] = {None: float(open(mpath(i) + ".ground").read())}
+            if "rails" in Z[i]:
+                Z[i]["warps"], Z[i]["scripts"] = events(Z[i]["raw"], 5, rail_spots(Z[i]))
     for z in railed:
         z["ground"] = {(c[0], c[1]): float(open(path(c[2], z["area"]) + ".ground").read()) for c in z["cells"]}
         z["warps"], z["scripts"] = events(z["raw"], 5, rail_spots(z))
@@ -597,22 +617,24 @@ def draw(r, G, Z, todo, maps, path, mpath, ask=()):
         for land, area in ask:
             jobs.append({"out": path(land, area), "chunk": piece(land, area)[0], "buildings": [], "ground only": True})
         side = CHUNK * TILE
-        for i in maps:  # a whole map: its first piece, the others set around it like buildings, seen through its view
+        for i in maps:  # a whole map: its first piece with the others set around it, seen through its view
             (cx0, cy0, land), rest = Z[i]["cells"][0], Z[i]["cells"][1:]
             chunk, blds = piece(land, Z[i]["area"])
+            others = []
             for cx, cy, land in rest:
                 c, more = piece(land, Z[i]["area"])
                 dx, dz = (cx - cx0) * side, (cy - cy0) * side
-                blds += [[c, dx, 0, dz, 0]] + [[m, x + dx, y, z + dz, yaw] for m, x, y, z, yaw in more]
+                others.append([c, dx, dz])
+                blds += [[m, x + dx, y, z + dz, yaw] for m, x, y, z, yaw in more]
             x0, z0, w, h = Z[i]["view"]
             half = Z[i].get("side", CHUNK) * TILE // 2  # a model is centred on its piece
-            jobs.append({"out": mpath(i), "chunk": chunk, "buildings": blds, "ground": Z[i].get("ground", {}).get(None),
+            jobs.append({"out": mpath(i), "chunk": chunk, "pieces": others, "buildings": blds, "ground": Z[i].get("ground", {}).get(None),
                          "view": [x0 - cx0 * side - half, z0 - cy0 * side - half, w, h]})
         jf = os.path.join(tmp, "jobs.json")
         json.dump(jobs, open(jf, "w"))
         print(f"  drawing {len(jobs) - len(ask)} map pieces in Blender, asking the ground of {len(ask)}…", flush=True)
         subprocess.run([BLENDER, "-b", "--factory-startup", "-P", os.path.join(ROOT, "tools", "nds_draw.py"), "--", jf],
-                       check=True, capture_output=True)
+                       check=True, capture_output=True)  # one Blender, one job at a time
 
 
 def magick(*args):
@@ -716,8 +738,9 @@ def build(G, Z, pieces, give, names):
                 bw, bh, bx, by = map(int, re.match(r"(\d+)x(\d+)\+(\d+)\+(\d+)", magick(png, "-format", "%@", "info:")).groups())
                 if "walk" in z:  # no further than a tile around the walkable tiles, and 4 above them for the walls
                     wx0, wy0, wx1, wy1 = z["walk"]
-                    lo_x, lo_y = (wx0 - 1) * TILE - ox, TOP + (wy0 - 4) * TILE - oy
-                    hi_x, hi_y = (wx1 + 2) * TILE - ox, TOP + (wy1 + 2) * TILE - oy
+                    deep = z.get("deep", 0) if "view" in z else 0
+                    lo_x, lo_y = (wx0 - 1) * TILE - ox, TOP + (wy0 - 4 - deep) * TILE - oy
+                    hi_x, hi_y = (wx1 + 2) * TILE - ox, TOP + (wy1 + 2 + deep) * TILE - oy
                     nx, ny = max(bx, lo_x), max(by, lo_y)
                     bw, bh, bx, by = min(bx + bw, hi_x) - nx, min(by + bh, hi_y) - ny, nx, ny
                 # but never without its doors and items, where they are drawn: some stand on wall tiles, or where
