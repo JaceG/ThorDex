@@ -73,6 +73,10 @@ def synergy_regions():
     return [maps for _, maps in sorted(found, key=lambda f: f[0])]
 
 
+# the site's own typos in the Map tab's place labels
+LABELS = {"Saffron CIty": "Saffron City", "GoldenRod": "Goldenrod City"}
+
+
 def import_maps(db, hub_keys):
     """Writes map, area, marker and switch tables and copies the map images. Returns a report line."""
     db.executescript("""
@@ -128,7 +132,7 @@ def import_maps(db, hub_keys):
                            (a["id"], map_id, region, a["name"], a.get("kind"), json.dumps(a["points"]), key,
                             f"{region}|{clean(a['name'])}"))
             for k in m.get("markers") or []:
-                db.execute("INSERT INTO marker VALUES(?,?,?,?,?)", (m["id"], k["label"], k.get("kind"), k["x"], k["y"]))
+                db.execute("INSERT INTO marker VALUES(?,?,?,?,?)", (m["id"], LABELS.get(k["label"], k["label"]), k.get("kind"), k["x"], k["y"]))
             for t in m.get("switchTriggers") or []:
                 if t["targetMapId"] not in ids:
                     continue

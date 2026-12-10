@@ -976,22 +976,27 @@ public final class AtlasScreen {
         TextView h = a.label(method, 15, true, 10);
         h.setTextColor(DexScreen.WHITE);
         panel.addView(h);
-        float[] w = {2.4f, 1.7f, 1.5f}; // fits Hunt's narrow pane (about 166dp) without wrapping inside a cell
-        panel.addView(headRow(w, "Pokémon", "Lv.", "Chance"));
+        // Hunt's pane is about 166dp wide: three columns break inside their words there, so each Pokémon takes two lines
+        boolean narrow = a instanceof TopActivity;
+        float[] w = {3f, 1.4f, 1.2f};
+        if (!narrow) panel.addView(headRow(w, "Pokémon", "Lv.", "Chance"));
         for (int i = 0; i < rows.length(); i++) {
             JSONArray r = rows.optJSONArray(i);
-            LinearLayout line = a.hbox();
+            LinearLayout line = narrow ? a.vbox() : a.hbox();
             line.setPadding(a.dp(8), a.dp(4), a.dp(8), a.dp(4));
             line.setBackground(new DexScreen.RowRule(a.dp(8), a.dp(1)));
-            TextView mon = a.label(r.optString(0), 14, false, 0);
+            TextView mon = a.label(r.optString(0), 15, false, 0);
             Dex.Mon m = monNamed(r.optString(0));
             if (m != null) { mon.setTextColor(MainActivity.ACCENT); mon.setOnClickListener(v -> a.openEntry(m, null)); }
-            line.addView(mon, new LinearLayout.LayoutParams(0, WRAP, w[0]));
-            TextView lv = a.label(r.optString(2), 14, false, 0), chance = a.label(GuideEntry.trim(r.optDouble(1)) + "%", 14, false, 0);
-            lv.setSingleLine();
-            chance.setSingleLine();
-            line.addView(lv, new LinearLayout.LayoutParams(0, WRAP, w[1]));
-            line.addView(chance, new LinearLayout.LayoutParams(0, WRAP, w[2]));
+            String lv = r.optString(2), chance = GuideEntry.trim(r.optDouble(1)) + "%";
+            if (narrow) {
+                line.addView(mon);
+                line.addView(GuideEntry.dimmed(a.label("Lv. " + lv + " · " + chance, 13, false, 0)));
+            } else {
+                line.addView(mon, new LinearLayout.LayoutParams(0, WRAP, w[0]));
+                line.addView(a.label(lv, 15, false, 0), new LinearLayout.LayoutParams(0, WRAP, w[1]));
+                line.addView(a.label(chance, 15, false, 0), new LinearLayout.LayoutParams(0, WRAP, w[2]));
+            }
             panel.addView(line);
         }
     }

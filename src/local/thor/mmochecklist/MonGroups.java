@@ -114,7 +114,7 @@ public final class MonGroups extends BaseAdapter {
             for (Dex.Row r : g) each.add(r.at(times[k]));
             at[k] = best(each);
         }
-        if (compact) ((TextView) t[3]).setText(String.join(" · ", at));
+        if (compact) ((TextView) t[3]).setText(String.join("\u00A0· ", at)); // a no-break space: a line may end with the dot, never start with it
         else for (int k = 0; k < times.length; k++) ((TextView) box.getChildAt(3 + k)).setText(at[k]);
         TextView toggle = (TextView) t[4];
         int id = g.get(0).mon;

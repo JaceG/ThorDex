@@ -55,7 +55,8 @@ abstract class Base extends Activity {
         super.onCreate(state);
         if (prefs != null) return; // the other window already set things up
         prefs = getApplicationContext().getSharedPreferences("state", MODE_PRIVATE);
-        guide = SQLiteDatabase.openDatabase(copyDb("PokeMMODb.db", "guide.db", null).getPath(), null, SQLiteDatabase.OPEN_READONLY);
+        // the checklist: bump its version when PokeMMODb.db's text changes, so installs copy it again (ticks are in progress.db)
+        guide = SQLiteDatabase.openDatabase(copyDb("PokeMMODb.db", "guide.db", "2").getPath(), null, SQLiteDatabase.OPEN_READONLY);
         save = getApplicationContext().openOrCreateDatabase("progress.db", MODE_PRIVATE, null);
         save.execSQL("CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL)");
         save.execSQL("CREATE TABLE IF NOT EXISTS done(user INTEGER, region TEXT, step INTEGER, PRIMARY KEY(user, region, step))");
@@ -215,7 +216,6 @@ abstract class Base extends Activity {
      * bundled version changes; without one it is copied once.
      */
     File copyDb(String asset, String name, String version) {
-        // shortcut: PokeMMODb.db has no version, so rename guide.db if that bundled data ever changes
         File f = getDatabasePath(name);
         String key = "version:" + name;
         if (f.exists() && (version == null || version.equals(prefs.getString(key, null)))) return f;

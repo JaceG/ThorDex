@@ -144,7 +144,7 @@ final class DexScreen {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(a.dp(16), a.dp(6), a.dp(8), a.dp(6));
         bar.setBackgroundColor(MainActivity.BAR);
-        search.setHint(dex.hasInfo() ? "Search by name, type or ability" : "Search by name"); // a guide's search covers all three
+        search.setHint(dex.hasInfo() ? "Name, type or ability" : "Search by name"); // fits the bar beside a guide's four buttons (measured on the Thor) // a guide's search covers all three
         search.setSingleLine();
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         // landscape keyboards otherwise go full-screen and hide the app
@@ -297,7 +297,7 @@ final class DexScreen {
     /** How and at what level a row's Pokémon is met, with its season unless one season is already picked. */
     static String how(Dex.Row r, Filters f) {
         String season = f.season.active() || r.season.equals("Any") ? "" : " · " + r.season;
-        return r.methodLabel() + " · Lv " + Dex.levels(r.min, r.max) + season;
+        return r.methodLabel() + " · Lv. " + Dex.levels(r.min, r.max) + season;
     }
 
     /** A scoped pane's list: one tile per Pokémon at the place, with its chance by time of day (MonGroups). */
