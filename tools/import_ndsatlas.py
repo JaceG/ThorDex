@@ -18,7 +18,7 @@ item balls' scripts and the hidden items' table. People and signs are left out. 
 too: only Johto's part is kept, as PokeMMO's Kanto comes from FireRed. Black (Gen 5) keeps the same things in other
 shapes: zone headers in a/0/1/2, map containers holding model and buildings, building packs, Gen 5 text, and a
 script per hidden item as per item ball. Black names no rooms; the tune a room plays tells its Pokémon Centers,
-Gyms and lab apart, and the rest are numbered.
+Gyms and lab apart, a town's or route's other rooms are "Room (n)", and caves and streets are numbered parts.
 """
 import base64, collections, hashlib, json, os, re, shutil, struct, subprocess, tempfile
 
@@ -322,6 +322,10 @@ def zones(r, G, H, codes, names):
             wp, scripts = events(E[h["events"]], gen)
             Z[i] = {"cells": cells, "outdoor": h["matrix"] == 0, "warps": wp, "scripts": scripts,
                     "name": names[h["name"]], "code": codes[i], "area": h["area"], "label": h.get("label")}
+    if gen == 5:  # Black's area data: byte 6 is 0 for a room
+        A = r.file(G["area"])
+        for z in Z.values():
+            z["indoor"] = A[10 * z["area"] + 6] == 0
     # another region's maps (HeartGold's Kanto) are left out, with the rooms named for its places (Saffron's station)
     away = {z["name"] for i, z in Z.items() if z["outdoor"] and not G["keep"](z["code"], z["cells"])}
     Z = {i: z for i, z in Z.items() if z["name"] not in away}
@@ -479,7 +483,10 @@ def build(G, Z, pieces, give, names):
     floors = collections.Counter((Z[i]["name"], l) for i, (l, f) in raw.items() if l is not None)
     labels = {i: ((l + (f" {f}F" if floors[(Z[i]["name"], l)] > 1 else "")).strip() or None) if l is not None else None
               for i, (l, f) in raw.items()}
-    labels.update({i: Z[i]["label"] for i in labels if Z[i]["label"]})  # Black: told by the room's tune
+    if G.get("gen") == 5:  # Black: a room is told by its tune, else a town's or route's is a "Room"; caves and streets
+        # (Castelia City is off the overworld: its streets are outdoors, its rooms a town's) keep their numbered parts
+        town = lambda z: z["name"] in towns or z["name"].endswith((" City", " Town"))
+        labels = {i: Z[i]["label"] or ("Room" if town(Z[i]) and Z[i]["indoor"] else None) for i in labels}
     same = collections.Counter((Z[i]["name"], l) for i, l in labels.items())
     n = collections.Counter()
     for i, l in labels.items():  # a cave's floors, a building's rooms, a story copy: numbered
@@ -603,7 +610,9 @@ def check(game, ad):
         assert sorted(r3) == ["rare-candy", "rare-candy", "ultra-ball"], r3
         assert sum(p[0] == "item" and p[5] == "h" for m in ad["maps"] for p in m["pins"]) == 147
         rooms = collections.Counter(m.get("roomLabel") for m in ad["maps"] if m["name"] == "Striaton City")
-        assert rooms["Pokémon Center"] == rooms["Gym"] == 1 and rooms["Part 7"] == 1, rooms
+        assert rooms["Pokémon Center"] == rooms["Gym"] == 1 and rooms["Room (7)"] == 1 and len(rooms) == 10, rooms
+        ca = collections.Counter((m.get("roomLabel") or "").split()[0] for m in ad["maps"] if m["name"] == "Castelia City")
+        assert ca == {"Part": 12, "Room": 10, "Gym": 1, "Pokémon": 1}, ca  # 12 streets and piers
     else:
         nb = pin("T20")
         assert nb["name"] == "New Bark Town" and nb["region"] == "Johto", nb
