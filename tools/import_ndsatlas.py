@@ -73,8 +73,9 @@ GAMES = {
                   keep=lambda code, cells: True, anchors={4: "Nuvema Town", 6: "Striaton City"},
                   tunes={"SEQ_BGM_POKECEN": "Pokémon Center", "SEQ_BGM_GYM": "Gym", "SEQ_BGM_GYM_C05": "Gym", "SEQ_BGM_LABO": "Pokémon Lab"},
                   # also: the League (the badge gates' path ends at its plaza) with N's Castle around it, the floors
-                  # Castelia's lifts go to, and Nimbasa's stadium and court on their days
-                  also=(136, 138, 145, 45, 46, 48, 50, 55, 57, 59, 61, 81, 82, 83, 86, 87),
+                  # Castelia's lifts go to, Nimbasa's stadium and court on their days, the Musical Theater's hall, a room
+                  # in Driftveil and one up Unity Tower
+                  also=(136, 138, 145, 45, 46, 48, 50, 55, 57, 59, 61, 81, 82, 83, 86, 87, 78, 97, 149),
                   rails=("a/0/7/9", {28: 5, 30: 6, 36: 0, 66: 1, 137: 4, 209: 7, 211: 8, 214: 9, 255: 12, 338: 13, 339: 14,
                                      340: 15, 341: 16})),
 }
