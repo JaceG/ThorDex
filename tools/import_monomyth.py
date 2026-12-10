@@ -34,7 +34,7 @@ import import_romdocs
 
 HACK = {"slug": "monomyth", "name": "Monomyth", "sha1": "742e62ffa5a8d607171fdb8477eb1f417dc36086",
         "credit": "Pokédex, encounters, items, maps and sprites read from the Pokémon Monomyth ROM (by Team Monomyth).",
-        "date": "2026-10-30", "rev": 0}  # v1.2's release (christian-hacks-triage)
+        "date": "2026-10-30", "rev": 1}  # v1.2's release (christian-hacks-triage); rev 1: item balls
 NSPECIES, NTM = 405, 51  # species slots 0-404 (the move names follow); TM01-TM50 and TM00, then 8 HMs
 ITCATS = ["Items", "Medicine", "Poké Balls", "Battle Items", "TMs & HMs", "Berries", "Key Items"]  # pockets 1-7 (sPocketNames)
 # Monomyth's evolution methods, read from its table: EVO_* to 30 as pokeemerald-expansion numbers them (Tangrowth by
