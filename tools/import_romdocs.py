@@ -47,6 +47,11 @@ FOLLOW_AT = {
     "polished-crystal": 0xDCAC, "crystal-legacy": 0xDCC0, "prism": 0xDCB5, "orange": 0xDBA2, "lavender": 0xDCA3,
     "crystal-clear": 0xDA3A, "mystic-crystal": 0xDC83, "silver-mirror": 0xDCCF, "crystal-inheritance": 0xDCA2,
     "yellow-legacy": 0xD3AB, "static-yellow": 0xD35D, "yellow-rediscovered": 0xD371,
+    # Game Boy Advance: gSaveBlock1Ptr, where Follow's search would miss it. Emerald Rogue's run points SaveBlock1's
+    # other map references at its hub, which its Atlas leaves out. Its SetSaveBlocksPointers' literal pool (0x13E0E8)
+    # holds gSaveBlock2Ptr, gSaveBlock1Ptr, gPokemonStoragePtr at 0x3003618, 0x3003614, 0x300361C, as Emerald's
+    # (0x76C0C) holds 0x3005D90, 0x3005D8C, 0x3005D94
+    "emerald-rogue": 0x03003614,
 }
 # The item finder: where a Game Boy game keeps the flags its hidden items set (wEventFlags on Crystal's engine,
 # wObtainedHiddenItemsFlags on Yellow's), from the .sym files above, Orange's own comments (byte $D952) and, for the
@@ -57,6 +62,14 @@ FLAGS_AT = {
     "polished-crystal": 0xDA5A, "crystal-legacy": 0xDA7D, "prism": 0xDA72, "orange": 0xD952, "lavender": 0xDA58,
     "mystic-crystal": 0xDA2D, "silver-mirror": 0xDA8E, "yellow-legacy": 0xD6EF, "static-yellow": 0xD6EF,
 }
+# The guide's console, as the app labels it ("GBA · 6.6 MB" in Add a guide, "GBA" in Options): Game Boy Color for the
+# guides tools/site_guides.py lists as Game Boy and Game Boy Color, Game Boy for Yellow Rediscovered (a .gb ROM), every
+# other guide is for a Game Boy Advance game. A reader can say otherwise (PLATFORM).
+def platform(slug):
+    from site_guides import GB
+    return "gb" if slug == "yellow-rediscovered" else "gbc" if slug in GB else "gba"
+
+
 # What each guide shows, decided one guide at a time with Jace. Unlisted guides get the default below.
 GUIDE = {
     # its encounter tables switch between two modes; the Pokédex is the same in both. rev 1: Route 28 and Silver Cave
@@ -71,18 +84,22 @@ GUIDE = {
     "aesthetic-red": {"rev": 2, "no_wild": ["10-16", "7-5", "12-0", "11-3", "9-6", "5-1", "4-3"]},
     # their Atlases redrawn with each primary tileset's own split (import_frrom.prim_split): Kanto's FireRed tilesets
     # among Emerald's came out in stripes and magenta
-    "brisk-emerald": {"rev": 2}, "heart-and-soul": {"rev": 1},  # Brisk rev 2: wild held items from its ROM (with_gaps)
+    "brisk-emerald": {"rev": 3}, "heart-and-soul": {"rev": 1},  # Brisk rev 2: wild held items from its ROM (with_gaps)
+    # Brisk rev 3: its item balls and hidden items on the Atlas (pokeemerald-expansion's, import_frrom.map_facts)
     # rev 1: wild held items from their ROMs (with_gaps)
-    "bills-secret-garden-dx": {"rev": 1}, "classic": {"rev": 1}, "crestfall": {"rev": 1},
+    "bills-secret-garden-dx": {"rev": 1}, "classic": {"rev": 1}, "crestfall": {"rev": 2},  # Crestfall rev 2: item balls, hidden items
     "crystal-inheritance": {"rev": 1},  # rev 1: trainer portraits in its Atlas, wild held items (with_gaps)
     "elysium": {"rev": 1},  # rev 1: items, tutor moves, held items and move effects from its ROMs (with_gaps)
-    "ceruleum": {"rev": 1},  # rev 1: its 29 Pokémon missing from ROMDocs' Pokédex, move descriptions, held items (with_gaps)
-    "lazarus": {"rev": 1},  # rev 1: its rooms' own maps, drawn from the ROM (tools/import_romgaps.py: add_maps)
+    "ceruleum": {"rev": 2},  # rev 1: its 29 Pokémon missing from ROMDocs' Pokédex, move descriptions, held items (with_gaps)
+    # rev 2: pokeemerald-expansion's item balls on the Atlas
+    "emerald-adventure": {"rev": 2},  # rev 1: its item balls on the Atlas; 2: the Atlas names forms as the Pokédex does
+    "rowe": {"rev": 2},  # rev 1: its item balls on the Atlas; 2: the Atlas names forms as the Pokédex does
+    "lazarus": {"rev": 2},  # rev 1: its rooms' own maps, drawn from the ROM (tools/import_romgaps.py: add_maps); 2: their item balls
     # the contest is held in the National Park, which has no map of its own for it here: the park shows both
     # Mystic Crystal's towers and dungeons have no drawn insides, only a pin on their town's map (Jace, 2026-12-02: put
     # their tables there); each town lists its own area too, to keep its tables
-    # rev 2: its towers' and dungeons' own maps, drawn from the ROM (tools/import_romgaps.py: add_maps)
-    "mystic-crystal": {"rev": 2, "areas": {
+    # rev 2: its towers' and dungeons' own maps, drawn from the ROM (tools/import_romgaps.py: add_maps); 3: its rooms'
+    "mystic-crystal": {"rev": 3, "areas": {
         "National Park": ["3-15"], "Bug Catching Contest": ["3-15"],
         "Ecruteak City": ["4-9"], "Tin Tower": ["4-9"], "Burned Tower": ["4-9"],
         "Violet City": ["10-5"], "Sprout Tower": ["10-5"],
@@ -246,12 +263,12 @@ def add_maps(ad, imgs, slug):
         for p in m["pins"]:
             if p[0] == "warp" and p[4] and isinstance(p[4][0], str):  # a door out to one of the page's maps
                 home = by_key.get(p[4][0])
-                p[4] = [home["id"], p[4][1], p[4][2]] if home else []
-                for q in home["pins"] if home else []:
+                p[4] = [home["id"]] + p[4][1:] if home else []  # ([map] alone: no spot to land on)
+                for q in home["pins"] if home and len(p[4]) == 3 else []:
                     if q[0] in ("indoor", "building", "warp") and (q[1], q[2]) == (p[4][1], p[4][2]) and not q[4]:
                         q[4] = [m["id"], p[1], p[2]]
             elif p[0] == "warp" and p[4]:
-                p[4] = [p[4][0] + mo, p[4][1], p[4][2]]
+                p[4] = [p[4][0] + mo] + p[4][1:]
             elif p[0] == "trainer":
                 p[6] += to
         ad["maps"].append(m)
@@ -266,7 +283,7 @@ def add_maps(ad, imgs, slug):
     return ad, imgs + add["imgs"]
 
 
-def import_atlas(html, dest, DATA, ITEMS, const=None):
+def import_atlas(html, dest, DATA, ITEMS, const=None, shown=None):
     """The guide's Atlas: its maps and pins as the page shows them, with each map's wild tables and items worked out
     here the way the page works them out (wildFor, itemPins, renderItems in its script), so the app only draws."""
     ad, imgs = (const("ATLASDATA"), const("ATLASIMGS")) if const else (script_json(html, "atlasdata"), script_json(html, "atlasimgs"))
@@ -316,7 +333,7 @@ def import_atlas(html, dest, DATA, ITEMS, const=None):
             for when, d in variants:
                 if not d:
                     continue
-                rows = lambda xs: [[e[0], e[1], str(e[2]).lstrip("L").replace("-", "–")] for e in xs]
+                rows = lambda xs: [[(shown or {}).get(e[0], e[0]), e[1], str(e[2]).lstrip("L").replace("-", "–")] for e in xs]
                 if r["m"] in WALK_WORDS:
                     wild.append([tag + WALK_WORDS[r["m"]] + when, rows(d)])
                 elif r["m"] == "Fish" and isinstance(d, dict):
@@ -383,6 +400,20 @@ def import_atlas(html, dest, DATA, ITEMS, const=None):
                 keep["crop"] = m["crop"]  # the picture starts this far into the map (a ROMDocs page's Saffron City)
         keep.update({"wild": wild, "pins": pins, "items": items, "inWild": area is not None})
         out.append(keep)
+    if platform(os.path.basename(dest)) in ("gb", "gbc"):
+        # the Game Boy games' map names drop the possessive's apostrophe ("Loreleis Room"): put it back in map names,
+        # room labels and door titles; a name the guide's wild areas use stays, as the Wild tab links it by name
+        wild_names = {m["name"] for m in out if m["inWild"] or m.get("areas")}
+        renamed = set()
+        for m in out:
+            for k in ("name", "roomLabel"):
+                if m.get(k) and (k != "name" or m[k] not in wild_names) and possessive(m[k]) != m[k]:
+                    renamed.add(m["id"])
+                    m[k] = possessive(m[k])
+            for p in m["pins"]:
+                if p["k"] == "warp":
+                    p["t"] = possessive(p["t"])
+        print(f"  {len(renamed)} maps renamed with a possessive")
     flags_at = ad.get("flagsAt") or FLAGS_AT.get(os.path.basename(dest))  # the item finder: where the game keeps its flags
     json.dump({"maps": out, "trainers": ad.get("trainers") or [], "other": ad.get("other") or [],
                **({"flagsAt": flags_at} if flags_at else {}),
@@ -390,6 +421,25 @@ def import_atlas(html, dest, DATA, ITEMS, const=None):
                + sorted({m["region"] for m in out if m.get("region") and m["region"] not in ("Johto", "Kanto", "Sevii", "Hoenn")})},
               open(os.path.join(dest, "atlas", "atlas.json"), "w"), ensure_ascii=False)
     return True
+
+
+def possessive(name):
+    """'Loreleis Room' -> "Lorelei's Room", 'Mr Brineys House' -> "Mr. Briney's House"; plurals stay ('Low Tide Stairs
+    Room'). As tools/import_mmoatlas.py's, with é (Mr Pokémons House)."""
+    name = re.sub(r"\bMr ", "Mr. ", name)
+    name = re.sub(r"\b(Bill|Player)s (?=[A-Z])", r"\1's ", name)  # before another word too: "Bills Older Sisters House"
+    name = re.sub(r"\bKriss (?=[A-Z])", "Kris's ", name)  # Orange's player Kris, whose name ends in s
+    return re.sub(r"\b([A-Z][a-zé]+)s (Room|House)\b", lambda g: g[0] if g[1] in ("Stair", "Event") or g[1].endswith("s")
+                  else f"{g[1]}s' {g[2]}" if g[1] == "Sibling" else f"{g[1]}'s {g[2]}", name)  # (not "Glass House", "Boss Room")
+
+
+assert possessive("Glass House") == "Glass House" and possessive("Boss Room") == "Boss Room"
+assert possessive("Bills Older Sisters House") == "Bill's Older Sister's House" and possessive("Players House 1F") == "Player's House 1F"
+assert possessive("Day Of Week Siblings House") == "Day Of Week Siblings' House"
+assert possessive("Kriss Neighbors House") == "Kris's Neighbor's House"
+assert possessive("Loreleis Room") == "Lorelei's Room" and possessive("Mr Brineys House") == "Mr. Briney's House"
+assert possessive("Low Tide Stairs Room") == "Low Tide Stairs Room" and possessive("Mr Pokémons House") == "Mr. Pokémon's House"
+assert possessive("Indigo Plateau · Lances Room") == "Indigo Plateau · Lance's Room" and possessive("Bills House") == "Bill's House"
 
 
 def event_flags(src):
@@ -596,6 +646,7 @@ def import_guide(slug, names, ver="", page=None):
                        json.dumps(places, ensure_ascii=False), it.get("k"), it.get("mv")))  # mv: the move a TM teaches
 
     unknown, stubs = set(), set()
+    shown = {}  # an encounter's name -> its Pokédex entry's ("Shellos (East Sea)" -> "Shellos"): the Atlas links by name
     rows = 0
     evening = any("Evening" in labels for a in DATA for r in a["rows"] for labels, _ in r.get("g", []))
     for area in DATA:
@@ -622,6 +673,8 @@ def import_guide(slug, names, ver="", page=None):
                     if key is None:
                         unknown.add(species)
                         continue
+                    if species not in shown:
+                        shown[species] = db.execute("SELECT name FROM pokemon WHERE id=?", (ids[key],)).fetchone()[0]
                     static = isinstance(e[1], str)  # [species, "L5", note]: no chance, a note instead
                     lv = e[1] if static else e[2]
                     note = e[2] if static and len(e) > 2 else None
@@ -667,7 +720,7 @@ def import_guide(slug, names, ver="", page=None):
         info["TUT"] = [[loc, DATA[i]["name"] if 0 <= i < len(DATA) else None, ms] for loc, i, ms in info.get("TUT", [])]
     if isinstance(info, dict):
         json.dump(info, open(os.path.join(dest, "info.json"), "w"), ensure_ascii=False)
-    atlas = import_atlas(html, dest, DATA, items, raw)
+    atlas = import_atlas(html, dest, DATA, items, raw, shown)
     tabs = ["dex"] + (["wild"] if rows else []) + (["items"] if items else []) + (["info"] if isinstance(info, dict) else []) \
         + (["atlas"] if atlas else []) + ["filters"]
     present = {r["m"] for a in DATA for r in a["rows"]}
@@ -680,7 +733,7 @@ def import_guide(slug, names, ver="", page=None):
     parts = {p for a in DATA for r in a["rows"] for p in (
         [l for labels, _ in r["g"] for l in labels] if "g" in r else ["Day", "Night"] if r.get("n", "same") != "same" else [])}
     times = [p for p in PARTS if p in parts]
-    json.dump({"id": slug, "name": name, "platform": "", "version": version, "tabs": tabs,
+    json.dump({"id": slug, "name": name, "platform": const("PLATFORM") or platform(slug), "version": version, "tabs": tabs,
                "credit": (const("CREDIT") or CREDIT) + (" Maps read from the game itself." if from_rom else "")
                + (" Where ROMDocs has gaps, filled in from the game itself." if os.path.isfile(os.path.join(ROMGAPS, slug + ".json")) else ""),
                "filters": [f for f in guide["filters"] if f != "time" or times], "methods": methods,
@@ -688,7 +741,8 @@ def import_guide(slug, names, ver="", page=None):
                "versions": versions(html, slug) if alt or guide.get("modes") else [],
                "versionsTitle": guide.get("modes", {}).get("title", "Game version"),
                "dayparts": [d for d in const("DAYPARTS") or [] if d[0] in times],  # [label, hours], as the guide notes them
-               **({"followAt": FOLLOW_AT[slug]} if slug in FOLLOW_AT else {})},
+               **({"followAt": FOLLOW_AT[slug]} if slug in FOLLOW_AT else {}),
+               **({"rogueRun": const("ROGUERUN")} if const("ROGUERUN") else {})},  # Emerald Rogue's run (import_exrom.rogue_run)
               open(os.path.join(dest, "pack.json"), "w"), ensure_ascii=False, indent=1)
     print(f"{slug}: {name}, {len(DX)} Pokémon, {rows} encounter rows, {len(items)} items, tabs {tabs}, version {version}"
           + (f"; bare entries for {len(stubs)}" if stubs else "") + (f"; DROPPED, no data at all for {sorted(unknown)}" if unknown else ""))

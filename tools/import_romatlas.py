@@ -55,7 +55,8 @@ GAMES = {
     "ceruleum": {"rom": "ceruleum.gba", "regions": [(0x100, "Ceruleum")],  # one new region, on Hoenn's and Kanto's sections
                  "trainers": {"anchor": "CALVIN", "stride": 48, "party": -15, "size": 13, "class": -3, "pic": -1, "mon": (36, 20, 26)},
                  "portraits": {"pics": 0x6796B4, "pals": 0x6796BC, "stride": 32},
-                 "areas": {"Altering Cave": ["24.106"], "Blackstone Rd. West": ["0.121"], "Blackstone Rd. East": ["0.123"]}},
+                 # (its "Altering Cave" is Emerald's, with Emerald's tables, its one door on Emerald's Route 103: no map)
+                 "areas": {"Blackstone Rd. West": ["0.121"], "Blackstone Rd. East": ["0.123"]}},
     "classic": {"rom": "classic.gba"},
     "crestfall": {"rom": "crestfall.gba", "regions": [(0x100, "Crestfall")],  # one new region, on Hoenn's and Kanto's sections
                   "trainers": {"anchor": "Calvin", "stride": 52, "party": -24, "size": (-2, 3), "class": -4, "pic": -1,
@@ -240,8 +241,9 @@ def is_name(r, o):
     return is_text(r, o) and (0xA1 <= r.d[o] <= 0xAC or 0xBB <= r.d[o] <= 0xEE or r.d[o] == 0x53) and max(r.d[o:o + 24].split(b"\xff")[0] or b"\0") < 0xFA
 
 
-def find_map_groups(r):
-    """gMapGroups: the longest list of pointers to lists whose first entry is a map header (layout, events, ...)."""
+def find_map_groups(r, least=15):
+    """gMapGroups: the longest list of pointers to lists whose first entry is a map header (layout, events, ...), of at
+    least `least` groups (Emerald Rogue has 9)."""
     def layout_ok(lay):
         if lay is None or lay % 4 or not r.ok(lay, 24):
             return False
@@ -252,12 +254,12 @@ def find_map_groups(r):
         h = r.ptr(g) if g is not None and r.ok(g) else None
         return h is not None and h % 4 == 0 and r.ok(h) and layout_ok(r.ptr(h))
     best = (0, None)
-    for m in re.finditer(rb"(?:...[\x08\x09]){15,}", r.d, re.S):
-        for o in range(m.start() + (-m.start()) % 4, m.end() - 60, 4):
+    for m in re.finditer(rb"(?:...[\x08\x09]){%d,}" % least, r.d, re.S):
+        for o in range(m.start() + (-m.start()) % 4, m.end() - 60 if least >= 15 else m.end() - 4 * least + 1, 4):
             k = 0
             while group_ok(o + 4 * k):
                 k += 1
-            if k >= 15:
+            if k >= least:
                 best = max(best, (k, o))
                 break
     assert best[1] is not None, "no map groups"
@@ -398,6 +400,27 @@ def area_name(n, areas, prefer="", region=""):
     return hits[0] if hits else n
 
 
+def trips(r, start):
+    """The maps a script sends the player to other than by a warp command of its own (those are script_facts()'s):
+    where it points the next door (setwarp, setdynamicwarp), a dive or a fall (setdivewarp, setholewarp), Emerald's two
+    later warps (warpmossdeepgym, warpwhitefade), and FireRed's Seagallop ferry's docks."""
+    if start is None:
+        return []
+    lens = F.SCRIPT_LEN
+    if r.game == "e":  # Emerald's commands after FireRed's 0xD2 and expansion's two longer ones, as tools/import_exrom.py has them
+        lens = bytearray(F.SCRIPT_LEN[:0xD3]) + bytes([3, 1, 3, 1, 8, 1, 1, 1, 5, 2, 4, 4, 5, 8, 4, 6])
+        if r.new_battle:
+            lens[0xAA], lens[0xB6] = 10, 11
+    out = []
+    for op, a in F.walk(r, start, lens=lens):
+        if op in (0x3E, 0x3F, 0x40, 0x41) or r.game == "e" and op in (0xD7, 0xE0):
+            out.append((r.d[a], r.d[a + 1]))
+        elif op == 0x25 and r.u16(a) == 0x17B and r.game == "fr" and r.ptr(F.SITES["ferry"][r.d[0xBC] & 1]) is not None:
+            docks = r.ptr(F.SITES["ferry"][r.d[0xBC] & 1])  # sWarpDestinations, where FireRed's code holds it
+            out += [tuple(r.d[docks + 4 * i:docks + 4 * i + 2]) for i in range(9)]
+    return out
+
+
 def read(slug, game):
     html = open(os.path.join(R.SRC, slug, "index.html"), encoding="utf-8").read()
     const = R.with_gaps(R.consts(html), slug)  # a guide's items read from its ROM (tools/import_romgaps.py) get pins too
@@ -445,23 +468,75 @@ def read(slug, game):
     # doors and connections, and an outdoor one only from a map of the guide's (a town with no wild Pokémon)
     seeds = [c for c, m in maps.items() if place.get(m["mapsec"]) in areas] \
         + [tuple(int(x) for x in k.split(".")) for k in game.get("seeds", [])]
-    reach, todo = set(seeds), list(seeds)
-    while todo:
-        c = todo.pop()
-        m = maps[c]
-        to = [(w["to"], False) for w in m["warps"]] + [(x[2], False) for x in m["conns"]]
-        for s in [o["script"] for o in m["objects"]] + [x["script"] for x in m["coords"]] \
-                + [b["script"] for b in m["bgs"] if b["kind"] < 5] + F.map_scripts(r, m):
-            to += [(t, True) for t in F.script_facts(r, s)[4] if t != "ferry"]
-        for t, scripted in to:
-            if t not in maps or t in reach:
-                continue
-            if place.get(maps[t]["mapsec"]) not in areas and (scripted or maps[t]["type"] not in (4, 5, 8)
-                                                               and place.get(m["mapsec"]) not in areas):
-                continue
-            reach.add(t)
-            todo.append(t)
-    reach = {c for c in reach if c[0] < 0xFF and maps[c]["mapsec"] in place}
+    # a room: map type 8 (Brisk and Crestfall don't keep map types, every map reads 0: there a primary tileset no outdoor
+    # map uses)
+    outdoor = {m["ts"][0] for m in maps.values() if m["conns"]}
+    typed = sum(m["type"] == 8 for m in maps.values()) >= 10
+    inside = (lambda m: m["type"] == 8) if typed else (lambda m: m["ts"][0] not in outdoor)
+    # (a hack with no map types has its rooms told by tileset, or a town outside the guide's areas gets no houses:
+    # Brisk Emerald's Littleroot, Crestfall's Delmark City)
+    room = (lambda m: m["type"] in (4, 5, 8)) if typed else inside
+
+    scripts = lambda m: [o["script"] for o in m["objects"]] + [x["script"] for x in m["coords"]] \
+        + [b["script"] for b in m["bgs"] if b["kind"] < 5] + F.map_scripts(r, m)
+
+    def flood(seeds, block=()):
+        reach, todo = set(seeds), list(seeds)
+        while todo:
+            c = todo.pop()
+            m = maps[c]
+            to = [(w["to"], False) for w in m["warps"]] + [(x[2], False) for x in m["conns"]]
+            for s in scripts(m):
+                to += [(t, True) for t in F.script_facts(r, s)[4] if t != "ferry"]
+            for t, scripted in to:
+                if t not in maps or t in reach or t in block:
+                    continue
+                if place.get(maps[t]["mapsec"]) not in areas and (scripted or not room(maps[t])
+                                                                   and place.get(m["mapsec"]) not in areas):
+                    continue
+                reach.add(t)
+                todo.append(t)
+        return {c for c in reach if c[0] < 0xFF and maps[c]["mapsec"] in place}
+    reach = flood(seeds)
+    # the base game's towns and routes left in the ROM under the hack's names for their sections (F.leftovers()) aren't
+    # drawn. Nor is a map of the base game's under a new name the guide's area by that name alone. It is drawn where
+    # the hack's own maps lead to it, by a door (a Pokémon Center it reuses) or a script's warp; with a door on an old
+    # town or route it is that one's house or cave (Ceruleum's "Bammobo" rooms off Petalburg City; Crestfall's
+    # "Whitecaps", the Cave of Origin, off Sootopolis). One that stands apart is drawn if a kept map's script sends the
+    # player there some other way (trips(): RiverTeal's dive under the Abandoned Ship), or if the hack changed what is
+    # in it (people, doors, signs: it uses the room, by a way not seen here), or if it is all the guide's area has
+    # (Elysium's Jade Cave, Navel Rock's rooms with the hack's own encounters); one just as the base game has it, that
+    # nothing reaches, is left out (Emerald's moving truck as Ceruleum's "Xatu's Nest", the S.S. Anne's cabins in Elysium).
+    left, inherited, old = F.leftovers(r, maps, reach, place_raw)
+    if left:
+        own = flood([c for c in seeds if c not in inherited or f"{c[0]}.{c[1]}" in game.get("seeds", [])], left)
+        gone = lambda c: c in left or c in old and c not in own
+        was, reach, seen, apart = reach, set(own), set(), []
+        for c in seeds:
+            if c not in own and c not in seen and c not in left:
+                part = flood([c], left | own)
+                seen |= part
+                if not any(gone(t) for k in part for t in [k] + [w["to"] for w in maps[k]["warps"]] + [x[2] for x in maps[k]["conns"]]):
+                    apart.append(part)
+        base = F.base_game(r.game)[1]
+        events = lambda m: (sorted((o["x"], o["y"]) for o in m["objects"]), sorted((w["x"], w["y"], w["to"]) for w in m["warps"]),
+                            sorted((b["x"], b["y"], b["kind"]) for b in m["bgs"]), sorted((e["x"], e["y"]) for e in m["coords"]))
+        sent, tripped = {}, [1]
+        while tripped:  # (a part a trip lands in sends the player on by its own scripts)
+            sent.update({k: {t for s in scripts(maps[k]) for t in trips(r, s)} for k in reach if k not in sent})
+            tripped = [p for p in apart if p & set().union(*sent.values())]
+            apart = [p for p in apart if p not in tripped]
+            reach |= set().union(*tripped)
+        n = len(reach & inherited) - len(own & inherited)
+        changed = [p for p in apart if any(k not in base or events(maps[k]) != events(base[k]) for k in p)]
+        reach |= set().union(*changed)
+        named = lambda cs: {place[maps[k]["mapsec"]] for k in cs if maps[k]["mapsec"] in place} & set(areas)
+        only = [p for p in apart if p not in changed and named(p) - named(reach)]
+        reach |= set().union(*only)
+        print(f"  left out: {len(left)} of them and {len(was - reach - left)} maps off them or that nothing reaches; of the base game's "
+              f"rooms under new names, {len(own & inherited)} are reached by a door or a warp, {n} by a scripted trip, "
+              f"{len(set().union(*changed) & inherited)} are kept because the hack changed them, "
+              f"{len(set().union(*only) & inherited)} because they are all an area of the guide's has: {sorted(set().union(*map(named, only)))}")
     print(f"  {len(maps)} maps, {len(reach)} reachable from {len(seeds)} in the guide's areas")
 
     F.PRET = os.path.join(ROOT, "data-src", "pokefirered" if r.game == "fr" else "pokeemerald")
@@ -471,12 +546,8 @@ def read(slug, game):
     # tables: what it finds, it uses
     wild = find_wild(r)
     rows = {}
-    # a room: map type 8 (Brisk and Crestfall don't keep map types, every map reads 0: there a primary tileset no outdoor
-    # map uses), in an area that has an outdoor map. A town's houses are rooms; Pokémon Tower, Power Plant and the Tanoby
-    # chambers are all indoor and keep their tables
-    outdoor = {m["ts"][0] for m in maps.values() if m["conns"]}
-    typed = sum(m["type"] == 8 for m in maps.values()) >= 10
-    inside = (lambda m: m["type"] == 8) if typed else (lambda m: m["ts"][0] not in outdoor)
+    # a room (inside()), in an area that has an outdoor map. A town's houses are rooms; Pokémon Tower, Power Plant and
+    # the Tanoby chambers are all indoor and keep their tables
     out_areas = {place[maps[c]["mapsec"]] for c in reach if not inside(maps[c])}
     indoor = lambda nm, m: inside(m) and nm in out_areas
     for c in reach:
@@ -518,7 +589,9 @@ def read(slug, game):
     subs = {a["name"]: [x.get("sub", "") for x in a["rows"] if x.get("sub")] for a in DATA}
     for e in ad["maps"]:
         e.pop("ws", None)
-        mine = [s for s in dict.fromkeys(subs.get(e["name"], [])) if e.get("roomLabel") and F.key_of(s) == F.key_of(e["roomLabel"])]
+        # (a guide may write "Stevens Room" for the room labelled "Steven's Room": the apostrophe isn't compared)
+        bare = lambda s: F.key_of(s.replace("'", "").replace("’", ""))
+        mine = [s for s in dict.fromkeys(subs.get(e["name"], [])) if e.get("roomLabel") and bare(s) == bare(e["roomLabel"])]
         if e["wl"] and mine:
             e["ws"] = mine
     R.alias_areas(ad["maps"], game.get("areas"))

@@ -49,6 +49,7 @@ print(f"{len(paused)} paused: {sorted(paused)}" if paused else "none paused")' $
 regions=(regions/*/pack.json(N))
 listed=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1])).get('regions', [])))" $OUT/packs.json)
 (( $#regions > 0 && listed == $#regions )) || { echo "packs.json lists $listed region guides, regions/ has $#regions: nothing uploaded"; exit 1; }
+python3 -I tools/check_ids.py  # a Pokémon id that moved since the live pack would move people's caught ticks: stops here
 (( DRY )) && { echo "dry run: nothing uploaded"; exit 0; }
 
 # zips first and packs.json last, so the list never names a zip that isn't there yet; old zips go after
