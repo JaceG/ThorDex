@@ -28,7 +28,7 @@ ROMS = {"firered.gba": ("dd5945db9b930750cb39d00c84da8571feebf417", {"ferry": Tr
         "emerald.gba": ("f3ae088181bf583e55daf962a92bb46f4f1d07b7", {"kanto": "Hoenn", "connected_first": True},
                         ((0, 7), (24, 27), (24, 71)))}
 DEST = os.path.join(ROOT, "assets")
-DS = (("platinum", "Sinnoh"), ("heartgold", "Johto"))  # tools/import_ndsatlas.py's, in this order after Hoenn
+DS = (("platinum", "Sinnoh"), ("heartgold", "Johto"), ("black", "Unova"))  # tools/import_ndsatlas.py's, in this order after Hoenn
 
 
 def part(name):
@@ -64,7 +64,7 @@ def main():
         first[region] = sum(len(a["maps"]) for a, _ in parts)
         parts.append((d["ATLASDATA"], d["ATLASIMGS"]))
     ad, imgs = A.merge(parts)
-    ad["regions"] = ["Kanto", "Johto", "Hoenn", "Sevii Islands", "Sinnoh"]  # the Atlas opens on the first: Kanto, as before
+    ad["regions"] = ["Kanto", "Johto", "Hoenn", "Sevii Islands", "Sinnoh", "Unova"]  # the Atlas opens on the first: Kanto, as before
     shutil.rmtree(os.path.join(DEST, "atlas"), ignore_errors=True)
     for i in items:
         i["loc"] = []  # the games' item lists aren't PokeMMO's: only the pins on the maps are kept

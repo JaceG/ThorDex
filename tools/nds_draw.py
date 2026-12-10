@@ -2,16 +2,17 @@
 
   Blender -b --factory-startup -P tools/nds_draw.py -- jobs.json
 
-jobs.json: [{"out": png, "chunk": glb, "buildings": [[glb, x, y, z], ...]}], positions in the game's units (a tile is
+jobs.json: [{"out": png, "chunk": glb, "buildings": [[glb, x, y, z, yaw], ...]}], positions in the game's units (a tile is
 16, a piece's model is centred on 0, 0). glTF is Y-up, so the game's z (south) becomes Blender's -y.
 
 The view is slanted like the games' own: whatever stands above the ground leans north by LEAN of its height, so house
 fronts and tree trunks show while the ground stays on its tiles (and the Atlas' pins with it). The picture is TOP px
 taller than the piece, for what leans past its north edge; tools/import_ndsatlas.py lays pieces north to south.
 """
-import collections, json, sys
+import collections, json, math, sys
 
 import bpy
+import mathutils
 
 SIZE, TOP, LEAN = 512, 128, 0.75  # one piece: 32 tiles x 16 units, at 16 px per tile
 
@@ -40,14 +41,13 @@ def draw(job):
     bpy.ops.import_scene.gltf(filepath=job["chunk"])
     for o in bpy.data.objects:
         o["piece"] = True
-    for path, x, y, z in job["buildings"]:
+    for path, x, y, z, yaw in job["buildings"]:
         before = set(bpy.data.objects)
         bpy.ops.import_scene.gltf(filepath=path)
         for o in bpy.data.objects:
-            if o not in before and o.parent is None:
-                o.location.x += x
-                o.location.y += -z
-                o.location.z += y
+            if o not in before and o.parent is None:  # turned about its own origin (yaw: degrees, anticlockwise), then placed
+                o.matrix_world = (mathutils.Matrix.Translation((x, -z, y)) @ mathutils.Matrix.Rotation(math.radians(yaw), 4, "Z")
+                                  @ o.matrix_world)
     bpy.context.view_layer.update()
     lean(list(bpy.data.objects))
     sc = bpy.context.scene

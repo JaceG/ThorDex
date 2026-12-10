@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""PokeMMO's Atlas of Sinnoh from Platinum (USA) and of Johto from HeartGold (USA), the ROMs PokeMMO runs on (SHA-1
-checked). DS maps are 3D, so each 32x32-tile piece of map is drawn from above: apicula turns the game's models into
+"""PokeMMO's Atlas of Sinnoh from Platinum (USA), of Johto from HeartGold (USA) and of Unova from Black (USA), the
+ROMs PokeMMO runs on (SHA-1 checked). DS maps are 3D, so each 32x32-tile piece of map is drawn from above: apicula turns the game's models into
 glTF, Blender draws them. Writes data-src/ndsatlas/<game>.json (ATLASDATA, ATLASIMGS, ITEMS), which
 tools/import_mmoatlas.py adds after Kanto and Hoenn.
 
-  python3 tools/import_ndsatlas.py                # both
+  python3 tools/import_ndsatlas.py                # all three
   python3 tools/import_ndsatlas.py heartgold      # data-src/roms/heartgold.nds -> data-src/ndsatlas/heartgold.json
 
 Needs: apicula (github.com/scurest/apicula, 0BSD; `cargo install --git https://github.com/scurest/apicula`, or
@@ -15,7 +15,9 @@ Read from the ROM: the map headers (a table in arm9, which HeartGold compresses)
 (fielddata/maptable/mapname.bin: C01PC0101 is Jubilife City's Pokémon Center, 1F), map matrices, map pieces
 (land_data: buildings and model), area data (which texture sets), events (warps, item balls, hidden items), the
 item balls' scripts and the hidden items' table. People and signs are left out. HeartGold's overworld holds Kanto
-too: only Johto's part is kept, as PokeMMO's Kanto comes from FireRed.
+too: only Johto's part is kept, as PokeMMO's Kanto comes from FireRed. Black (Gen 5) keeps the same things in other
+shapes: zone headers in a/0/1/2, map containers holding model and buildings, building packs, Gen 5 text; its hidden
+items aren't found yet, so Unova has item balls only.
 """
 import base64, collections, hashlib, json, os, re, shutil, struct, subprocess, tempfile
 
@@ -33,22 +35,29 @@ TOP = 128  # tools/nds_draw.py's pictures are this much taller than a piece, for
 # overworld's maps belong to the region (HeartGold's columns 29 on are Kanto, and Indigo Plateau is Kanto's)
 GAMES = {
     "platinum": dict(sha1="c5072bf51a5ecc51ade99d3506c023f5bac3eeb3", code="CPUE", region="Sinnoh", headers=(0xE601C, 593),
-                     header=(0, 2, 16, 18), msg=("msgdata/pl_msg.narc", 433, 392, 647), tms=(0xF0BFC, 328), hidden=0xEA378,
+                     header=(0, 2, 16, 18), msg=("msgdata/pl_msg.narc", 433, 392, 647), tms=(0xF0BFC, [(328, 100)]), hidden=0xEA378,
                      land="fielddata/land_data/land_data.narc", matrix="fielddata/mapmatrix/map_matrix.narc",
                      events="fielddata/eventdata/zone_event.narc", area="fielddata/areadata/area_data.narc",
                      maptex="fielddata/areadata/area_map_tex/map_tex_set.narc", bld="fielddata/build_model/build_model.narc",
                      bldtex="fielddata/areadata/area_build_model/areabm_texset.narc",
-                     scripts="fielddata/script/scr_seq.narc", balls=(404, 0x28), keep=lambda code, cells: True,
+                     scripts="fielddata/script/scr_seq.narc", balls=(404, 0, 0x28, 0x8008), keep=lambda code, cells: True,
                      anchors={1: "Twinleaf Town", 16: "Route 201"}),
     "heartgold": dict(sha1="4fcded0e2713dc03929845de631d0932ea2b5a37", code="IPKE", region="Johto", headers=(0xF6BE0, 540),
-                      header=(1, 4, 16, 18), msg=("a/0/2/7", 279, 222, 750), tms=(0x1000CC, 328), hidden=0xFA558,
+                      header=(1, 4, 16, 18), msg=("a/0/2/7", 279, 222, 750), tms=(0x1000CC, [(328, 100)]), hidden=0xFA558,
                       land="a/0/6/5", matrix="a/0/4/1", events="a/0/3/2", area="a/0/4/2", maptex="a/0/4/4",
                       bld="fielddata/build_model/bm_field.narc", rooms="fielddata/build_model/bm_room.narc",
-                      bldtex="a/0/7/0", scripts="a/0/1/2", balls=(141, 0x29),
+                      bldtex="a/0/7/0", scripts="a/0/1/2", balls=(141, 0, 0x29, 0x8008),
                       keep=lambda code, cells: code != "T10" and max(c[0] for c in cells) < 29,
                       anchors={126: "New Bark Town"}),
+    # Gen 5: zone headers (48 bytes: area at 2, matrix at 4, events at 22, name at 26), item balls are people of model
+    # 110 whose script 7000+n (file 864) sets 0x800C to the item; outdoor and room buildings and their textures apart
+    "black": dict(gen=5, sha1="a2ade0c5398e65ae856e55d184991bf551c7c3f8", code="IRBO", region="Unova", zones="a/0/1/2",
+                  msg=("a/0/0/2", 89, 54, 203), tms=(0x9AAA0, [(328, 92), (420, 6), (618, 3)]), hidden=None,
+                  land="a/0/0/8", matrix="a/0/0/9", events="a/1/2/5", area="a/0/1/3", maptex="a/0/1/4", bld="a/2/2/9",
+                  rooms="a/2/3/0", bldtex="a/1/7/6", roomtex="a/1/7/7", scripts="a/0/5/7", balls=(864, 2, 0x28, 0x800C),
+                  ball_model=110, keep=lambda code, cells: True, anchors={4: "Nuvema Town", 6: "Striaton City"}),
 }
-ITEM_BALL = 87  # the item balls' sprite, in both
+ITEM_BALL = 87  # the item balls' sprite in Platinum and HeartGold
 
 
 def apicula():
@@ -158,9 +167,29 @@ def text_bank(b):
     return out
 
 
+def text_bank5(b):
+    """Gen 5 messages: UTF-16, each string xored with a key that turns 3 bits per character, from its last one."""
+    _, n, _, _, sec = struct.unpack_from("<HHIII", b)
+    out = []
+    for i in range(n):
+        off, ln, _ = struct.unpack_from("<IHH", b, sec + 4 + 8 * i)
+        enc = struct.unpack_from(f"<{ln}H", b, sec + off)
+        key, dec = enc[-1] ^ 0xFFFF, [0] * ln
+        for j in range(ln - 1, -1, -1):
+            dec[j] = enc[j] ^ key
+            key = (key >> 3 | key << 13) & 0xFFFF
+        dec = dec[:dec.index(0xFFFF)] if 0xFFFF in dec else dec
+        out.append("".join(chr(c) if c < 0xF000 else "?" for c in dec))
+    return out
+
+
 # ---------- the maps ----------
-def matrix(b):
+def matrix(b, gen=4):
     """(width, height, header per cell or None, map piece per cell); 0xFFFF is an empty cell."""
+    if gen == 5:  # u32 has-headers, u16 width, height, u32 pieces, then u32 headers
+        has_hdr, w, h = struct.unpack_from("<IHH", b)
+        land = [0xFFFF if v == 0xFFFFFFFF else v for v in struct.unpack_from(f"<{w * h}I", b, 8)]
+        return w, h, list(struct.unpack_from(f"<{w * h}I", b, 8 + 4 * w * h)) if has_hdr else None, land
     w, h, has_hdr, has_alt, nl = b[:5]
     p = 5 + nl
     hdr = None
@@ -172,9 +201,18 @@ def matrix(b):
     return w, h, hdr, list(struct.unpack_from(f"<{w * h}H", b, p))
 
 
-def events(b):
+def events(b, gen=4):
     """(warps [(x, y, header, warp index there)], scripts [(x, y, script, sprite or None)]); x and y in tiles of the
     map's matrix. Scripts: signs and hidden things (sprite None), then people and item balls."""
+    if gen == 5:  # counts of interactables (20 bytes), people (36), warps (20); warps in 16ths of a tile
+        if len(b) < 8:
+            return [], []
+        ni, nn, nw, _ = b[4:8]
+        scripts = [(x, y, s, None) for s, _, _, _, x, y in (struct.unpack_from("<HHHHII", b, 8 + 20 * i) for i in range(ni))]
+        p = 8 + 20 * ni
+        scripts += [(o[13], o[14], o[5], o[1]) for o in (struct.unpack_from("<12HI2H", b, p + 36 * i) for i in range(nn))]
+        p += 36 * nn
+        return [(x // 16, y // 16, t, tw) for t, tw, _, _, _, x, _, y in (struct.unpack_from("<HHBBHHhH", b, p + 20 * i) for i in range(nw))], scripts
     n = struct.unpack_from("<I", b, 0)[0]
     scripts = [(x, y, s, None) for s, _, x, y, _, _ in (struct.unpack_from("<HHiiHH", b, 4 + 20 * i) for i in range(n))]
     p = 4 + 20 * n
@@ -188,27 +226,30 @@ def item_table(r, G):
     """Item names (TMs with their moves, "TM01 Focus Punch"), what each item ball (script 7000+n) and hidden item
     (8000+n) gives: ({script: (item, count)}, names)."""
     msg = r.narc(G["msg"][0])
-    names, moves = text_bank(msg[G["msg"][2]]), text_bank(msg[G["msg"][3]])
-    at, first = G["tms"]
-    tms = struct.unpack_from("<100H", r.arm9, at)  # TM01-TM92, HM01-HM08
-    assert names[first] == "TM01" and moves[tms[0]] == "Focus Punch" and moves[tms[1]] == "Dragon Claw"
-    for i, m in enumerate(tms):
-        names[first + i] += " " + moves[m]
+    text = text_bank5 if G.get("gen") == 5 else text_bank
+    names, moves = text(msg[G["msg"][2]]), text(msg[G["msg"][3]])
+    at, runs = G["tms"]  # the TM/HM moves in item order, which may come in several runs of items
+    firsts = [f + i for f, n in runs for i in range(n)]
+    tms = struct.unpack_from(f"<{len(firsts)}H", r.arm9, at)
+    assert names[firsts[0]] == "TM01" and moves[tms[1]] == "Dragon Claw", (names[firsts[0]], moves[tms[1]])
+    for item, m in zip(firsts, tms):
+        names[item] += " " + moves[m]
     give = {}
-    k, op = G["balls"]
-    s, setvar = r.narc(G["scripts"])[k], struct.pack("<H", op)
+    k, skip, op, var = G["balls"]  # each script n: [skip bytes] SetVar var, item; SetVar var+1, count
+    s = r.narc(G["scripts"])[k]
+    first, second = struct.pack("<HH", op, var), struct.pack("<HH", op, var + 1)
     p, n = 0, 0
     while struct.unpack_from("<H", s, p)[0] != 0xFD13:
-        o = p + 4 + struct.unpack_from("<i", s, p)[0]
-        if s[o:o + 4] == setvar + b"\x08\x80" and s[o + 6:o + 10] == setvar + b"\x09\x80":  # SetVar 0x8008, 0x8009
+        o = p + 4 + struct.unpack_from("<i", s, p)[0] + skip
+        if s[o:o + 4] == first and s[o + 6:o + 10] == second:
             give[7000 + n] = struct.unpack_from("<H", s, o + 4)[0], struct.unpack_from("<H", s, o + 10)[0]
         p, n = p + 4, n + 1
-    for i in range(400):  # records of item, count, range, ?, number (HeartGold's aren't in order)
+    for i in range(400 if G["hidden"] else 0):  # records of item, count, range, ?, number (HeartGold's aren't in order)
         item, count, _, _, idx = struct.unpack_from("<HBBHH", r.arm9, G["hidden"] + 8 * i)
         if not (0 < item < len(names) and 0 < count < 100 and idx < 2000):
             break
         give[8000 + idx] = item, count
-    assert names[17] == "Potion" and len(give) > 450, len(give)
+    assert names[17] == "Potion" and len(give) > 250, len(give)
     return give, names
 
 
@@ -227,28 +268,37 @@ def read(game, G):
     assert hashlib.sha1(open(path, "rb").read()).hexdigest() == G["sha1"], f"{path} is not the {game} PokeMMO runs on"
     r = Rom(path)
     assert r.code == G["code"]
-    at, count = G["headers"]
-    a, m, e, n = G["header"]
-    H = [dict(area=r.arm9[o + a], matrix=struct.unpack_from("<H", r.arm9, o + m)[0], events=struct.unpack_from("<H", r.arm9, o + e)[0],
-              name=r.arm9[o + n]) for o in range(at, at + 24 * count, 24)]
-    mn = r.file("fielddata/maptable/mapname.bin")
-    codes = [mn[i:i + 16].rstrip(b"\0").decode() for i in range(0, len(mn), 16)]
-    names = text_bank(r.narc(G["msg"][0])[G["msg"][1]])
-    assert all(names[k] == v for k, v in G["anchors"].items()) and len(codes) == count
+    if G.get("gen") == 5:  # zone headers in their own file; no map codes
+        z = r.narc(G["zones"])[0]
+        H = [dict(area=struct.unpack_from("<H", z, o + 2)[0], matrix=struct.unpack_from("<H", z, o + 4)[0],
+                  events=struct.unpack_from("<H", z, o + 22)[0], name=z[o + 26]) for o in range(0, len(z), 48)]
+        codes, names = [""] * len(H), text_bank5(r.narc(G["msg"][0])[G["msg"][1]])
+    else:
+        at, count = G["headers"]
+        a, m, e, n = G["header"]
+        H = [dict(area=r.arm9[o + a], matrix=struct.unpack_from("<H", r.arm9, o + m)[0], events=struct.unpack_from("<H", r.arm9, o + e)[0],
+                  name=r.arm9[o + n]) for o in range(at, at + 24 * count, 24)]
+        mn = r.file("fielddata/maptable/mapname.bin")
+        codes = [mn[i:i + 16].rstrip(b"\0").decode() for i in range(0, len(mn), 16)]
+        names = text_bank(r.narc(G["msg"][0])[G["msg"][1]])
+        assert len(codes) == count
+    assert all(names[k] == v for k, v in G["anchors"].items())
     assert room("C01PC0102") == ("Pokémon Center", 2) and room("D05R0101") == (None, 0)
     return r, H, codes, names
 
 
 def zones(r, G, H, codes, names):
     """Every map a player can reach from the region's overworld: its matrix cells, warps, scripts, area and name."""
-    M = [matrix(b) for b in r.narc(G["matrix"])]
+    gen = G.get("gen", 4)
+    M = [matrix(b, gen) for b in r.narc(G["matrix"])]
     E = r.narc(G["events"])
+    filler = lambda hid: hid >= len(H) or codes[hid] in ("EVERYWHERE", "NOTHING")  # Gen 5's is 0xFFFFFFFF
     Z = {}
     for i, h in enumerate(H):
-        w, hh, hdr, land = M[h["matrix"]]
+        w, hh, hdr, land = M[h["matrix"]] if h["matrix"] < len(M) else (0, 0, None, [])
         cells = [(c % w, c // w, land[c]) for c in range(w * hh) if land[c] != 0xFFFF and (hdr is None or hdr[c] == i)]
         if cells and codes[i] not in ("EVERYWHERE", "NOTHING", "UNION"):  # the overworld's filler, and the link room
-            wp, scripts = events(E[h["events"]])
+            wp, scripts = events(E[h["events"]], gen)
             Z[i] = {"cells": cells, "outdoor": h["matrix"] == 0, "warps": wp, "scripts": scripts,
                     "name": names[h["name"]], "code": codes[i], "area": h["area"]}
     # another region's maps (HeartGold's Kanto) are left out, with the rooms named for its places (Saffron's station)
@@ -269,9 +319,14 @@ def zones(r, G, H, codes, names):
             walk = []
             for cx, cy, piece in z["cells"]:
                 d = L[piece]
-                base = land_sizes(d)[3]
-                grid = struct.unpack_from("<1024H", d, base)
-                walk += [(cx * CHUNK + t % CHUNK, cy * CHUNK + t // CHUNK) for t in range(1024) if not grid[t] & 0x8000]
+                if gen == 5:  # Black: a container's first collision section, 8 bytes a tile, behaviour 1 is a wall
+                    if d[:2] not in (b"WB", b"GC"):
+                        continue
+                    sec = struct.unpack_from("<I", d, 8)[0]
+                    blocked = [struct.unpack_from("<H", d, sec + 4 + 8 * t + 4)[0] == 1 for t in range(1024)]
+                else:  # Gen 4: a u16 a tile, bit 15 blocks
+                    blocked = [v & 0x8000 for v in struct.unpack_from("<1024H", d, land_sizes(d)[3])]
+                walk += [(cx * CHUNK + t % CHUNK, cy * CHUNK + t // CHUNK) for t in range(1024) if not blocked[t]]
             if walk:
                 z["walk"] = (min(x for x, y in walk), min(y for x, y in walk), max(x for x, y in walk), max(y for x, y in walk))
     # what lies south of each outdoor map's cells, whoever owns it (the filler too, drawn with the map's own area):
@@ -280,8 +335,7 @@ def zones(r, G, H, codes, names):
     for z in Z.values():
         if z["outdoor"]:
             mine = {(c[0], c[1]) for c in z["cells"]}
-            z["below"] = sorted({(x, y + 1, land[(y + 1) * w + x], z["area"] if codes[hdr[(y + 1) * w + x]] in ("EVERYWHERE", "NOTHING")
-                                  else H[hdr[(y + 1) * w + x]]["area"])
+            z["below"] = sorted({(x, y + 1, land[(y + 1) * w + x], z["area"] if filler(hdr[(y + 1) * w + x]) else H[hdr[(y + 1) * w + x]]["area"])
                                  for x, y in mine if y + 1 < hh and (x, y + 1) not in mine and land[(y + 1) * w + x] != 0xFFFF})
     return Z
 
@@ -303,9 +357,20 @@ def draw_pieces(r, G, Z, cache):
         return {k: path(*k) for k in want}
     os.makedirs(cache, exist_ok=True)
     L = r.narc(G["land"])
-    A = r.narc(G["area"])  # building texture set, map texture set (u16s); HeartGold: byte 6 is 1 outdoors, 0 in a room
+    gen = G.get("gen", 4)
+    # building texture set, map texture set (u16s), byte 6: 1 outdoors, 0 in a room (HeartGold, Black). Black's is a
+    # file of 10-byte records
+    A = [a[i:i + 10] for a in [r.file(G["area"])] for i in range(0, len(a), 10)] if gen == 5 else r.narc(G["area"])
     B, MT, BT = r.narc(G["bld"]), r.narc(G["maptex"]), r.narc(G["bldtex"])
-    R = r.narc(G["rooms"]) if "rooms" in G else B  # HeartGold keeps rooms' furniture apart from towns' buildings
+    R = r.narc(G["rooms"]) if "rooms" in G else B  # HeartGold and Black keep rooms' furniture apart from towns' buildings
+    RT = r.narc(G["roomtex"]) if "roomtex" in G else BT
+
+    def pack(b):  # Black's building pack: n entries, the first half each starting with a building's id, then its models
+        n = struct.unpack_from("<H", b, 2)[0]
+        o = struct.unpack_from(f"<{n + 1}I", b, 4)
+        return {struct.unpack_from("<H", b, o[k])[0]: b[o[n // 2 + k]:o[n // 2 + k + 1]] for k in range(n // 2)}
+
+    packs = {}
     exe = apicula()
     with tempfile.TemporaryDirectory() as tmp:
         glb = {}
@@ -325,15 +390,25 @@ def draw_pieces(r, G, Z, cache):
         jobs = []
         for land, area in todo:
             bld_set, tex_set = struct.unpack_from("<2H", A[area])
-            models, kind = (R, "room") if "rooms" in G and A[area][6] == 0 else (B, "bld")
+            room = "rooms" in G and A[area][6] == 0
+            models, kind, btex = (R, "room", RT) if room else (B, "bld", BT)
             d = L[land]
-            ps, bs, ms, base = land_sizes(d)
-            job = {"out": path(land, area), "chunk": convert(("land", land, tex_set), d[base + ps + bs:base + ps + bs + ms], MT[tex_set]),
-                   "buildings": []}
-            for k in range(bs // 48):  # Platinum's buildings are all unrotated and unscaled (checked 2026-12-09)
-                mid, x, y, z = struct.unpack_from("<I3i", d, base + ps + 48 * k)
-                if mid < len(models) and models[mid][:4] == b"BMD0":
-                    job["buildings"].append([convert((kind, mid, bld_set), models[mid], BT[bld_set]), x / 4096, y / 4096, z / 4096])
+            if gen == 5:  # a container: model (no textures), collision, then the building table (16 bytes each)
+                n = struct.unpack_from("<H", d, 2)[0]
+                o = struct.unpack_from(f"<{n + 1}I", d, 4)
+                model, table = d[o[0]:o[1]], d[o[n - 1]:o[n]]
+                ms = packs.setdefault((kind, bld_set), pack(models[bld_set]))
+                blds = [(ms.get(struct.unpack_from(">H", table, 4 + 16 * k + 14)[0]), *struct.unpack_from("<3iH", table, 4 + 16 * k))
+                        for k in range(struct.unpack_from("<I", table)[0])]
+                blds = [(f"{kind}-{bld_set}-{hash(m)}", m, x, y, z, yaw) for m, x, y, z, yaw in blds if m and m[:4] == b"BMD0"]
+            else:
+                ps, bs, ms, base = land_sizes(d)
+                model = d[base + ps + bs:base + ps + bs + ms]
+                blds = [(mid, models[mid], x, y, z, 0) for mid, x, y, z in (struct.unpack_from("<I3i", d, base + ps + 48 * k) for k in range(bs // 48))
+                        if mid < len(models) and models[mid][:4] == b"BMD0"]  # Gen 4's are all unrotated (checked 2026-12-09)
+            job = {"out": path(land, area), "chunk": convert(("land", land, tex_set), model, MT[tex_set]), "buildings": []}
+            for mid, m, x, y, z, yaw in blds:
+                job["buildings"].append([convert((kind, mid, bld_set), m, btex[bld_set]), x / 4096, y / 4096, z / 4096, yaw * 360 / 65536])
             jobs.append(job)
         jf = os.path.join(tmp, "jobs.json")
         json.dump(jobs, open(jf, "w"))
@@ -463,7 +538,7 @@ def build(G, Z, pieces, give, names):
     used = {}  # the items the pins name: key -> name
     for i, z in Z.items():
         for x, y, script, sprite in z["scripts"]:
-            ball, hidden = 7000 <= script < 8000 and sprite == ITEM_BALL, 8000 <= script < 9000 and sprite is None
+            ball, hidden = 7000 <= script < 8000 and sprite == G.get("ball_model", ITEM_BALL), 8000 <= script < 9000 and sprite is None
             if (ball or hidden) and script in give:
                 item, count = give[script]
                 key = key_of(names[item].split()[0] if names[item].startswith(("TM", "HM")) else names[item])
@@ -490,6 +565,12 @@ def check(game, ad):
         # Twinleaf's Odd Keystone is hidden in a tree on the pond's left side (tile 11, 29)
         assert ["item", 11 * TILE + 8, 29 * TILE + 8, "odd-keystone", [], "h", ""] in tw["pins"], tw["pins"]
         assert any(l[1] == "Route 201" and l[0] == "North" for l in tw["links"]), tw["links"]
+    elif game == "black":
+        nu = next(m for m in ad["maps"] if m["name"] == "Nuvema Town" and "world" in m)
+        assert nu["region"] == "Unova" and sum(p[0] == "warp" for p in nu["pins"]) >= 3, nu
+        st = next(m for m in ad["maps"] if m["name"] == "Striaton City" and "world" in m)
+        # Bulbapedia: Striaton's item balls are an X Speed (by the south fence) and a Great Ball (in the garden)
+        assert {p[3] for p in st["pins"] if p[0] == "item"} >= {"x-speed", "great-ball"}, st["pins"]
     else:
         nb = pin("T20")
         assert nb["name"] == "New Bark Town" and nb["region"] == "Johto", nb
