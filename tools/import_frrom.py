@@ -713,7 +713,7 @@ def base_game(game):
 
 
 def leftovers(r, maps, reach, place):
-    """(leftovers, inherited, old): the base game's maps a hack on a new region left in its ROM, among those reached.
+    """(leftovers, inherited, old, base): the base game's maps a hack on a new region left in its ROM, among those reached.
 
     Such a hack builds its region in new map slots and renames the base game's map sections for its own places, so
     each untouched map left in a section takes the new place's name: Petalburg City's map as Ceruleum's "Pastoral
@@ -721,7 +721,7 @@ def leftovers(r, maps, reach, place):
     trainers and items. inherited: every map with the base game's layout in the base game's slot under a name that
     isn't the base game's for that slot (place: {map section: name} as the hack's ROM has them); leftovers: those
     that were towns or routes there; old: every town and route of the base game still in its slot with its layout,
-    whatever it is called. A room among the inherited may be one the hack uses (its new town's door into Emerald's
+    whatever it is called; base: every such map, rooms too. A room among the inherited may be one the hack uses (its new town's door into Emerald's
     Pokémon Center, a ship boarded in a cutscene), so which rooms go with the leftovers is the caller's reach.
 
     Only in a hack whose region isn't the base game's: where at least half the towns and routes reached are still
@@ -729,7 +729,7 @@ def leftovers(r, maps, reach, place):
     (Ashes Journey calls Viridian City "Auora Springs"; Rocket Edition's courtroom hangs off Six Island's map)."""
     if not os.path.isfile(os.path.join(ROMS, BASE_ROMS[r.game])):  # (FireRed's is optional: main()'s vanilla check)
         print("  the base game's ROM isn't in data-src/roms: its leftover maps aren't looked for")
-        return set(), set(), set()
+        return set(), set(), set(), set()
     br, bmaps, bplace = base_game(r.game)
 
     def is_base(c):  # the base game's layout in the base game's slot
@@ -740,15 +740,16 @@ def leftovers(r, maps, reach, place):
     def named_as_base(c):
         return c in bmaps and key_of(place.get(maps[c]["mapsec"]) or "?") == key_of(bplace.get(bmaps[c]["mapsec"]) or "")
     open_air = lambda m: m["type"] in (1, 2, 3, 6)  # town, city, route, ocean route
-    inherited = {c for c in maps if is_base(c) and place.get(maps[c]["mapsec"]) and bplace.get(bmaps[c]["mapsec"]) and not named_as_base(c)}
-    old = {c for c in maps if is_base(c) and open_air(bmaps[c])}
+    base = {c for c in maps if is_base(c)}
+    inherited = {c for c in base if place.get(maps[c]["mapsec"]) and bplace.get(bmaps[c]["mapsec"]) and not named_as_base(c)}
+    old = {c for c in base if open_air(bmaps[c])}
     left = inherited & reach & old
     roads = [c for c in reach if open_air(maps[c]) or maps[c]["conns"]]  # (a hack may not keep map types: Crestfall's are all 0)
     kept = sum(named_as_base(c) for c in roads)
     if left:
         print(f"  {len(left)} towns and routes are the base game's maps under new names; {kept} of {len(roads)} are the base game's "
               f"places in their slots: " + ("the base region is the game's, so they stay" if 2 * kept >= len(roads) else "leftovers"))
-    return (left, inherited, old) if 2 * kept < len(roads) else (set(), set(), set())
+    return (left, inherited, old, base) if 2 * kept < len(roads) else (set(), set(), set(), set())
 
 
 def reachable(r, maps, ferry=False, block=()):

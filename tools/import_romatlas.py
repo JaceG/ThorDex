@@ -503,7 +503,8 @@ def read(slug, game):
         return {c for c in reach if c[0] < 0xFF and maps[c]["mapsec"] in place}
     reach = flood(seeds)
     # the base game's towns and routes left in the ROM under the hack's names for their sections (F.leftovers()) aren't
-    # drawn. Nor is a map of the base game's under a new name the guide's area by that name alone. It is drawn where
+    # drawn. Nor is a map of the base game's the guide's area by its name alone, new or old (ROMDocs lists every table
+    # the ROM holds: Crestfall's "Safari Zone" is Emerald's, entered from Emerald's Route 121). It is drawn where
     # the hack's own maps lead to it, by a door (a Pokémon Center it reuses) or a script's warp; with a door on an old
     # town or route it is that one's house or cave (Ceruleum's "Bammobo" rooms off Petalburg City; Crestfall's
     # "Whitecaps", the Cave of Origin, off Sootopolis). One that stands apart is drawn if a kept map's script sends the
@@ -511,9 +512,9 @@ def read(slug, game):
     # in it (people, doors, signs: it uses the room, by a way not seen here), or if it is all the guide's area has
     # (Elysium's Jade Cave, Navel Rock's rooms with the hack's own encounters); one just as the base game has it, that
     # nothing reaches, is left out (Emerald's moving truck as Ceruleum's "Xatu's Nest", the S.S. Anne's cabins in Elysium).
-    left, inherited, old = F.leftovers(r, maps, reach, place_raw)
+    left, inherited, old, base_maps = F.leftovers(r, maps, reach, place_raw)
     if left:
-        own = flood([c for c in seeds if c not in inherited or f"{c[0]}.{c[1]}" in game.get("seeds", [])], left)
+        own = flood([c for c in seeds if c not in base_maps or f"{c[0]}.{c[1]}" in game.get("seeds", [])], left)
         gone = lambda c: c in left or c in old and c not in own
         was, reach, seen, apart = reach, set(own), set(), []
         for c in seeds:
@@ -535,7 +536,7 @@ def read(slug, game):
         changed = [p for p in apart if any(k not in base or events(maps[k]) != events(base[k]) for k in p)]
         reach |= set().union(*changed)
         named = lambda cs: {place[maps[k]["mapsec"]] for k in cs if maps[k]["mapsec"] in place} & set(areas)
-        only = [p for p in apart if p not in changed and named(p) - named(reach)]
+        only = [p for p in apart if p not in changed and named(p & inherited) - named(reach)]  # (a place of the hack's own naming)
         reach |= set().union(*only)
         print(f"  left out: {len(left)} of them and {len(was - reach - left)} maps off them or that nothing reaches; of the base game's "
               f"rooms under new names, {len(own & inherited)} are reached by a door or a warp, {n} by a scripted trip, "
