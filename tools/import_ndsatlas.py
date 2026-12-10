@@ -19,8 +19,11 @@ too: only Johto's part is kept, as PokeMMO's Kanto comes from FireRed. Black (Ge
 shapes: zone headers in a/0/1/2, map containers holding model and buildings, building packs, Gen 5 text, and a
 script per hidden item as per item ball. Black names no rooms; the tune a room plays tells its Pokémon Centers,
 Gyms and lab apart, a town's or route's other rooms are "Room (n)", and caves and streets are numbered parts.
+Some of Black's maps are walked along rails, not over a grid of tiles (Castelia's piers, Skyarrow Bridge, Victory
+Road's cliff, the towers): their doors and item balls are placed by rail, and those whose models spill past their
+map pieces are drawn whole, cut to their rails.
 """
-import base64, collections, hashlib, json, os, re, shutil, struct, subprocess, tempfile
+import base64, collections, hashlib, json, math, os, re, shutil, struct, subprocess, tempfile
 
 from import_frrom import key_of  # an item's key, as the FireRed and Emerald maps' item pins name theirs
 
@@ -29,6 +32,7 @@ OUT = os.path.join(ROOT, "data-src", "ndsatlas")
 BLENDER = os.environ.get("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
 TILE, CHUNK = 16, 32  # pixels per tile (as the GBA Atlas), tiles per map piece
 TOP = 128  # tools/nds_draw.py's pictures are this much taller than a piece, for what leans north past its edge
+LEAN = 0.75  # and what stands above the ground is drawn this much of its height further north there
 
 # Where each game keeps what (USA versions; PokeMMO's own ROMs, 2026-12-09). header: the offsets of a map header's
 # area (byte), matrix, events (u16) and place name (byte); msg: (bank of place names, items, moves); tms: the TM/HM
@@ -53,13 +57,19 @@ GAMES = {
     # Gen 5: zone headers (48 bytes: area at 2, matrix at 4, spring's tune at 12, events at 22, name at 26), item balls
     # are people of model 110 whose script 7000+n (file 864) sets 0x800C to the item, hidden items are things to press A
     # at whose script 8000+n (file 865) sets 0x8000; outdoor and room buildings and their textures apart. tunes: what a
-    # room playing that tune is (the sound archive names its tunes)
+    # room playing that tune is (the sound archive names its tunes). rails: the rail files (a/0/7/9: n files of lines,
+    # then n of their widths) and which map walks which. No table in the ROM was found to link them (2026-12-09): each
+    # is the one file all of the map's rail doors and people fit, checked by drawing its lines over the map's picture.
+    # Skyarrow Bridge (249) fits file 11, but its rails run far outside its map pieces, where no model of theirs lies:
+    # it is left out, so its two doors get no pin
     "black": dict(gen=5, sha1="a2ade0c5398e65ae856e55d184991bf551c7c3f8", code="IRBO", region="Unova", zones="a/0/1/2",
                   msg=("a/0/0/2", 89, 54, 203), tms=(0x9AAA0, [(328, 92), (420, 6), (618, 3)]), hidden=(865, 2, 0x2A, 0x8000),
                   land="a/0/0/8", matrix="a/0/0/9", events="a/1/2/5", area="a/0/1/3", maptex="a/0/1/4", bld="a/2/2/9",
                   rooms="a/2/3/0", bldtex="a/1/7/6", roomtex="a/1/7/7", scripts="a/0/5/7", balls=(864, 2, 0x28, 0x800C),
                   ball_model=110, keep=lambda code, cells: True, anchors={4: "Nuvema Town", 6: "Striaton City"},
-                  tunes={"SEQ_BGM_POKECEN": "Pokémon Center", "SEQ_BGM_GYM": "Gym", "SEQ_BGM_GYM_C05": "Gym", "SEQ_BGM_LABO": "Pokémon Lab"}),
+                  tunes={"SEQ_BGM_POKECEN": "Pokémon Center", "SEQ_BGM_GYM": "Gym", "SEQ_BGM_GYM_C05": "Gym", "SEQ_BGM_LABO": "Pokémon Lab"},
+                  rails=("a/0/7/9", {28: 5, 30: 6, 36: 0, 66: 1, 209: 7, 211: 8, 214: 9, 255: 12, 338: 13, 339: 14, 340: 15,
+                                     341: 16})),
 }
 ITEM_BALL = 87  # the item balls' sprite in Platinum and HeartGold
 
@@ -205,18 +215,26 @@ def matrix(b, gen=4):
     return w, h, hdr, list(struct.unpack_from(f"<{w * h}H", b, p))
 
 
-def events(b, gen=4):
+def events(b, gen=4, spot=None):
     """(warps [(x, y, header, warp index there)], scripts [(x, y, script, sprite or None)]); x and y in tiles of the
-    map's matrix. Scripts: signs and hidden things (sprite None), then people and item balls."""
+    map's matrix. Scripts: signs and hidden things (sprite None), then people and item balls. spot: for Black's maps
+    with rails, where (rail, tiles along it, tiles to its side) is; without it such a thing's x and y are None."""
     if gen == 5:  # counts of interactables (20 bytes), people (36), warps (20); warps in 16ths of a tile
         if len(b) < 8:
             return [], []
         ni, nn, nw, _ = b[4:8]
-        scripts = [(x, y, s, None) for s, _, _, _, x, y in (struct.unpack_from("<HHHHII", b, 8 + 20 * i) for i in range(ni))]
+        spot = spot or (lambda rail, front, side: (None, None))
+        scripts = []  # the fourth u16, and the people's u32: 1 for a place on a rail (rail, tiles along; tiles aside)
+        for s, _, _, rail, x, y in (struct.unpack_from("<4HII", b, 8 + 20 * i) for i in range(ni)):
+            scripts.append((*(spot(x & 0xFFFF, x >> 16, (y & 0xFFFF ^ 0x8000) - 0x8000) if rail else (x, y)), s, None))
         p = 8 + 20 * ni
-        scripts += [(o[13], o[14], o[5], o[1]) for o in (struct.unpack_from("<12HI2H", b, p + 36 * i) for i in range(nn))]
+        for o in (struct.unpack_from("<12HI2Hh", b, p + 36 * i) for i in range(nn)):
+            scripts.append((*(spot(*o[13:16]) if o[12] else o[13:15]), o[5], o[1]))
         p += 36 * nn
-        return [(x // 16, y // 16, t, tw) for t, tw, _, _, _, x, _, y in (struct.unpack_from("<HHBBHHhH", b, p + 20 * i) for i in range(nw))], scripts
+        warps = []  # a door's place by tile is x, height, z; by rail it is rail, tiles along, aside, then how long and wide
+        for t, tw, _, _, rail, a, c, d, ln, wd in (struct.unpack_from("<HHBBHHhhHH", b, p + 20 * i) for i in range(nw)):
+            warps.append((*(spot(a, c + (ln - 1) / 2, d + (wd - 1) / 2) if rail else (a // 16, (d & 0xFFFF) // 16)), t, tw))
+        return warps, scripts
     n = struct.unpack_from("<I", b, 0)[0]
     scripts = [(x, y, s, None) for s, _, x, y, _, _ in (struct.unpack_from("<HHiiHH", b, 4 + 20 * i) for i in range(n))]
     p = 4 + 20 * n
@@ -224,6 +242,53 @@ def events(b, gen=4):
     scripts += [(o[12], o[13], o[5], o[1]) for o in (struct.unpack_from("<16H", b, p + 4 + 32 * i) for i in range(n))]
     p += 4 + 32 * n
     return [struct.unpack_from("<HHHH", b, p + 4 + 12 * i) for i in range(struct.unpack_from("<I", b, p)[0])], scripts
+
+
+def rails(d, widths):
+    """A Black rail file's lines: [(start, end, tiles long, kind, centre, tiles to either side)], places as (x, height,
+    z) in the game's units (16 a tile) from the map's north-west corner. Kind 0 runs straight; 1 and 2 turn about the
+    centre (2 is drawn as 1: 9 of 374 lines, none with a door or item ball on it)."""
+    o = struct.unpack_from("<6I", d, 4)  # after "RL": ?, points (112 bytes each), lines (72), cameras, shapes (36), ?
+    fx = lambda p: tuple(v / 4096 for v in struct.unpack_from("<3i", d, p))
+    half, p = [], 4
+    for _ in range(struct.unpack_from("<I", widths)[0]):  # per line: tiles across, tiles long, then a u32 per tile
+        w, n = struct.unpack_from("<HH", widths, p)
+        half.append(w // 2)
+        p += 4 + 4 * w * n
+    lines = []
+    for k, p in enumerate(range(o[2], o[3], 72)):
+        s, e, _, shape, _, n = struct.unpack_from("<6I", d, p)
+        lines.append((fx(o[1] + 112 * s + 48), fx(o[1] + 112 * e + 48), n, struct.unpack_from("<I", d, o[4] + 36 * shape)[0],
+                      fx(o[4] + 36 * shape + 4), half[k]))
+    return lines
+
+
+def rail_spot(line, front, side):
+    """(x, height, z) of the spot front tiles along a rail line and side tiles to its right."""
+    s, e, n, kind, c, _ = line
+    t = front / n if n else 0
+    y = s[1] + (e[1] - s[1]) * t
+    if kind == 0:
+        dx, dz = e[0] - s[0], e[2] - s[2]
+        ln = math.hypot(dx, dz) or 1
+        return s[0] + dx * t - dz / ln * TILE * side, y, s[2] + dz * t + dx / ln * TILE * side
+    a0, a1 = (math.atan2(q[2] - c[2], q[0] - c[0]) for q in (s, e))
+    turn = (a1 - a0 + math.pi) % (2 * math.pi) - math.pi  # the short way round; clockwise if positive
+    r0, r1 = (math.hypot(q[0] - c[0], q[2] - c[2]) for q in (s, e))
+    a, rad = a0 + turn * t, r0 + (r1 - r0) * t - TILE * side * (1 if turn > 0 else -1)
+    return c[0] + rad * math.cos(a), y, c[2] + rad * math.sin(a)
+
+
+def rail_spots(z):
+    """For a map with rails, where (rail, tiles along, tiles aside) is in its picture, in tiles: the picture leans, so a
+    spot above the ground shows north of its tile. z["ground"]: the ground's height, by map piece (None: any piece)."""
+    def spot(rail, front, side):
+        line = z["rails"][rail]
+        assert front <= line[2] and abs(side) <= line[5] + 1, (z["name"], rail, front, side, line)
+        x, y, zz = rail_spot(line, front, side)
+        ground = z["ground"].get((int(x // (CHUNK * TILE)), int(zz // (CHUNK * TILE))), z["ground"].get(None, 0))
+        return x / TILE - 0.5, (zz - LEAN * (y - ground)) / TILE - 0.5
+    return spot
 
 
 def gives(s, skip, op, var):
@@ -314,14 +379,26 @@ def zones(r, G, H, codes, names):
     M = [matrix(b, gen) for b in r.narc(G["matrix"])]
     E = r.narc(G["events"])
     filler = lambda hid: hid >= len(H) or codes[hid] in ("EVERYWHERE", "NOTHING")  # Gen 5's is 0xFFFFFFFF
+    L = r.narc(G["land"])
+    rail_file, rail_of = G.get("rails", ("", {}))
+    RL = r.narc(rail_file) if rail_of else []
     Z = {}
     for i, h in enumerate(H):
         w, hh, hdr, land = M[h["matrix"]] if h["matrix"] < len(M) else (0, 0, None, [])
         cells = [(c % w, c // w, land[c]) for c in range(w * hh) if land[c] != 0xFFFF and (hdr is None or hdr[c] == i)]
         if cells and codes[i] not in ("EVERYWHERE", "NOTHING", "UNION"):  # the overworld's filler, and the link room
-            wp, scripts = events(E[h["events"]], gen)
-            Z[i] = {"cells": cells, "outdoor": h["matrix"] == 0, "warps": wp, "scripts": scripts,
-                    "name": names[h["name"]], "code": codes[i], "area": h["area"], "label": h.get("label")}
+            z = Z[i] = {"cells": cells, "outdoor": h["matrix"] == 0, "name": names[h["name"]], "code": codes[i],
+                        "area": h["area"], "label": h.get("label"), "raw": E[h["events"]]}
+            if i in rail_of:
+                z["rails"], z["ground"] = rails(RL[rail_of[i]], RL[len(RL) // 2 + rail_of[i]]), {}
+                # pieces without a grid ("NG") hold models that spill past them, and some rails leave their pieces east,
+                # west or south: such a map is drawn whole, its ground the lowest rail. Others keep their pieces'
+                # pictures, whose grounds the drawing tells
+                ends = [rail_spot(line, f, side) for line in z["rails"] for f in (0, line[2]) for side in (-line[5], line[5])]
+                wide, deep = ((max(c[k] for c in cells) + 1) * CHUNK * TILE for k in (0, 1))
+                if any(L[c[2]][:2] == b"NG" for c in cells) or any(not (0 <= x <= wide and q <= deep) for x, _, q in ends):
+                    z["ground"][None] = min(q[1] for line in z["rails"] for q in line[:2])
+            z["warps"], z["scripts"] = events(z["raw"], gen, rail_spots(z) if "rails" in z else None)
     if gen == 5:  # Black's area data: byte 6 is 0 for a room
         A = r.file(G["area"])
         for z in Z.values():
@@ -338,7 +415,6 @@ def zones(r, G, H, codes, names):
     Z = {i: Z[i] for i in sorted(reach)}
     # a room's walkable tiles, in its matrix's tiles: its picture is cut to them (and its walls), as some rooms' models
     # carry big backdrops beyond them (an orange sky behind a HeartGold Pokémon Center)
-    L = r.narc(G["land"])
     for z in Z.values():
         if not z["outdoor"]:
             walk = []
@@ -352,8 +428,20 @@ def zones(r, G, H, codes, names):
                 else:  # Gen 4: a u16 a tile, bit 15 blocks
                     blocked = [v & 0x8000 for v in struct.unpack_from("<1024H", d, land_sizes(d)[3])]
                 walk += [(cx * CHUNK + t % CHUNK, cy * CHUNK + t // CHUNK) for t in range(1024) if not blocked[t]]
+            if gen == 5:  # its doors and items: some stand where Black's first grid layer has no floor, or nothing is drawn
+                keep = [q[:2] for q in z["warps"] + [q for q in z["scripts"] if 7000 <= q[2] < 9000] if q[0] is not None]
+                if keep:
+                    z["keep"] = (math.floor(min(x for x, y in keep)), math.floor(min(y for x, y in keep)),
+                                 math.ceil(max(x for x, y in keep)), math.ceil(max(y for x, y in keep)))
+            if "rails" in z:  # and its rails, as wide as they are
+                spot = rail_spots(z)
+                walk += [spot(k, f, side) for k, line in enumerate(z["rails"]) for f in range(line[2] + 1) for side in (-line[5], line[5])]
             if walk:
-                z["walk"] = (min(x for x, y in walk), min(y for x, y in walk), max(x for x, y in walk), max(y for x, y in walk))
+                z["walk"] = (math.floor(min(x for x, y in walk)), math.floor(min(y for x, y in walk)),
+                             math.ceil(max(x for x, y in walk)), math.ceil(max(y for x, y in walk)))
+            if None in z.get("ground", ()):  # drawn whole: a tile around its rails, and the picture's TOP above them
+                wx0, wy0, wx1, wy1 = z["walk"]
+                z["view"] = ((wx0 - 1) * TILE, (wy0 - 1) * TILE, (wx1 - wx0 + 3) * TILE, (wy1 - wy0 + 3) * TILE)
     # what lies south of each outdoor map's cells, whoever owns it (the filler too, drawn with the map's own area):
     # its high ground leans north over the map's south edge (tools/nds_draw.py), which would otherwise show the void
     w, hh, hdr, land = M[0]
@@ -374,13 +462,29 @@ def land_sizes(d):
 
 
 def draw_pieces(r, G, Z, cache):
-    """Draws every (map piece, area) the maps use from above, 512x640 PNG, into cache. Returns {(land, area): path}."""
-    want = sorted({(c[2], z["area"]) for z in Z.values() for c in z["cells"]} | {(b[2], b[3]) for z in Z.values() for b in z.get("below", [])})
+    """Draws every (map piece, area) the maps use from above, 512x640 PNG, into cache, and the maps drawn whole (those
+    with a "view"). Returns {(land, area): path, ("map", zone): path}. A map with rails that keeps its pieces' pictures
+    gets its grounds from their drawing, and its doors and people placed by them."""
+    whole = [i for i, z in Z.items() if "view" in z]
+    want = sorted({(c[2], z["area"]) for i, z in Z.items() if i not in whole for c in z["cells"]} | {(b[2], b[3]) for z in Z.values() for b in z.get("below", [])})
     path = lambda land, area: os.path.join(cache, f"{land}_{area}.png")
-    todo = [(l, a) for l, a in want if not os.path.exists(path(l, a))]
-    if not todo:
-        return {k: path(*k) for k in want}
-    os.makedirs(cache, exist_ok=True)
+    mpath = lambda i: os.path.join(cache, "map{}_{}_{}_{}_{}.png".format(i, *Z[i]["view"]))
+    railed = [z for i, z in Z.items() if "rails" in z and i not in whole]
+    grounds = {(c[2], z["area"]) for z in railed for c in z["cells"]}  # their drawing must have told the ground too
+    todo = [k for k in want if not os.path.exists(path(*k)) or k in grounds and not os.path.exists(path(*k) + ".ground")]
+    if todo or not all(os.path.exists(mpath(i)) for i in whole):
+        draw(r, G, Z, todo, [i for i in whole if not os.path.exists(mpath(i))], path, mpath)
+    missing = [k for k in want if not os.path.exists(path(*k))] + [i for i in whole if not os.path.exists(mpath(i))]
+    assert not missing, missing
+    for z in railed:
+        z["ground"] = {(c[0], c[1]): float(open(path(c[2], z["area"]) + ".ground").read()) for c in z["cells"]}
+        z["warps"], z["scripts"] = events(z["raw"], 5, rail_spots(z))
+    return {**{k: path(*k) for k in want}, **{("map", i): mpath(i) for i in whole}}
+
+
+def draw(r, G, Z, todo, maps, path, mpath):
+    """Draws the map pieces todo [(land, area)] to path(land, area) and the whole maps [zone] to mpath(zone)."""
+    os.makedirs(os.path.dirname(path(0, 0)), exist_ok=True)
     L = r.narc(G["land"])
     gen = G.get("gen", 4)
     # building texture set, map texture set (u16s), byte 6: 1 outdoors, 0 in a room (HeartGold, Black). Black's is a
@@ -412,8 +516,7 @@ def draw_pieces(r, G, Z, cache):
                 glb[key] = os.path.join(d, "out", out[0])
             return glb[key]
 
-        jobs = []
-        for land, area in todo:
+        def piece(land, area):  # a piece's model, and its buildings [model, x, y, z, yaw] from the piece's middle
             bld_set, tex_set = struct.unpack_from("<2H", A[area])
             room = "rooms" in G and A[area][6] == 0
             models, kind, btex = (R, "room", RT) if room else (B, "bld", BT)
@@ -431,18 +534,29 @@ def draw_pieces(r, G, Z, cache):
                 model = d[base + ps + bs:base + ps + bs + ms]
                 blds = [(mid, models[mid], x, y, z, 0) for mid, x, y, z in (struct.unpack_from("<I3i", d, base + ps + 48 * k) for k in range(bs // 48))
                         if mid < len(models) and models[mid][:4] == b"BMD0"]  # Gen 4's are all unrotated (checked 2026-12-09)
-            job = {"out": path(land, area), "chunk": convert(("land", land, tex_set), model, MT[tex_set]), "buildings": []}
-            for mid, m, x, y, z, yaw in blds:
-                job["buildings"].append([convert((kind, mid, bld_set), m, btex[bld_set]), x / 4096, y / 4096, z / 4096, yaw * 360 / 65536])
-            jobs.append(job)
+            return convert(("land", land, tex_set), model, MT[tex_set]), [
+                [convert((kind, mid, bld_set), m, btex[bld_set]), x / 4096, y / 4096, z / 4096, yaw * 360 / 65536] for mid, m, x, y, z, yaw in blds]
+
+        jobs = []
+        for land, area in todo:
+            chunk, blds = piece(land, area)
+            jobs.append({"out": path(land, area), "chunk": chunk, "buildings": blds})
+        side = CHUNK * TILE
+        for i in maps:  # a whole map: its first piece, the others set around it like buildings, seen through its view
+            (cx0, cy0, land), rest = Z[i]["cells"][0], Z[i]["cells"][1:]
+            chunk, blds = piece(land, Z[i]["area"])
+            for cx, cy, land in rest:
+                c, more = piece(land, Z[i]["area"])
+                dx, dz = (cx - cx0) * side, (cy - cy0) * side
+                blds += [[c, dx, 0, dz, 0]] + [[m, x + dx, y, z + dz, yaw] for m, x, y, z, yaw in more]
+            x0, z0, w, h = Z[i]["view"]
+            jobs.append({"out": mpath(i), "chunk": chunk, "buildings": blds, "ground": Z[i]["ground"][None],
+                         "view": [x0 - cx0 * side - side // 2, z0 - cy0 * side - side // 2, w, h]})
         jf = os.path.join(tmp, "jobs.json")
         json.dump(jobs, open(jf, "w"))
         print(f"  drawing {len(jobs)} map pieces in Blender…", flush=True)
         subprocess.run([BLENDER, "-b", "--factory-startup", "-P", os.path.join(ROOT, "tools", "nds_draw.py"), "--", jf],
                        check=True, capture_output=True)
-    missing = [k for k in want if not os.path.exists(path(*k))]
-    assert not missing, missing
-    return {k: path(*k) for k in want}
 
 
 def magick(*args):
@@ -513,29 +627,39 @@ def build(G, Z, pieces, give, names):
             h = (max(c[1] for c in u["cells"]) - y0 + 1) * CHUNK * TILE
             # each piece's picture is TOP px taller than the piece (what leans north past it): laid north to south, so a
             # piece's leaning trees cover the one behind it, on a canvas TOP px taller than the map
+            ox, oy = x0 * CHUNK * TILE, y0 * CHUNK * TILE  # the picture's north-west corner, in matrix pixels
             args = ["-size", f"{w}x{h + TOP}", "xc:none"]
             mine = {(c[0], c[1]) for c in u["cells"]}
             south = {(c[0], c[1]): (c[2], z["area"]) for c in z["cells"]} | {(b[0], b[1]): (b[2], b[3]) for b in z.get("below", [])}
             lay = [(cx, cy, land, z["area"]) for cx, cy, land in u["cells"]]
             lay += [(x, y + 1, *south[(x, y + 1)]) for x, y in mine if z["outdoor"] and (x, y + 1) not in mine and (x, y + 1) in south]
-            for cx, cy, land, area in sorted(lay, key=lambda c: (c[1], c[0])):  # the pieces south of it: only their lean shows
-                args += [pieces[(land, area)], "-geometry", f"+{(cx - x0) * CHUNK * TILE}+{(cy - y0) * CHUNK * TILE}", "-composite"]
             png = os.path.join(tmp, f"{n}.png")
-            magick(*args, png)
+            if "view" in z:  # drawn whole
+                ox, oy, w, h = z["view"]
+                shutil.copy(pieces[("map", u["zone"])], png)
+            else:
+                for cx, cy, land, area in sorted(lay, key=lambda c: (c[1], c[0])):  # the pieces south of it: only their lean shows
+                    args += [pieces[(land, area)], "-geometry", f"+{(cx - x0) * CHUNK * TILE}+{(cy - y0) * CHUNK * TILE}", "-composite"]
+                magick(*args, png)
             cx, cy = 0, TOP
             if not z["outdoor"]:  # a room fills a corner of its piece: keep just the room, cut on whole tiles
                 bw, bh, bx, by = map(int, re.match(r"(\d+)x(\d+)\+(\d+)\+(\d+)", magick(png, "-format", "%@", "info:")).groups())
                 if "walk" in z:  # no further than a tile around the walkable tiles, and 4 above them for the walls
                     wx0, wy0, wx1, wy1 = z["walk"]
-                    lo_x, lo_y = (wx0 - x0 * CHUNK - 1) * TILE, TOP + (wy0 - y0 * CHUNK - 4) * TILE
-                    hi_x, hi_y = (wx1 - x0 * CHUNK + 2) * TILE, TOP + (wy1 - y0 * CHUNK + 2) * TILE
+                    lo_x, lo_y = (wx0 - 1) * TILE - ox, TOP + (wy0 - 4) * TILE - oy
+                    hi_x, hi_y = (wx1 + 2) * TILE - ox, TOP + (wy1 + 2) * TILE - oy
                     nx, ny = max(bx, lo_x), max(by, lo_y)
                     bw, bh, bx, by = min(bx + bw, hi_x) - nx, min(by + bh, hi_y) - ny, nx, ny
+                if "keep" in z:  # but never without its doors and items
+                    kx0, ky0, kx1, ky1 = z["keep"]
+                    x1, y1 = max(bx + bw, min(w, (kx1 + 1) * TILE - ox)), max(by + bh, min(h + TOP, TOP + (ky1 + 1) * TILE - oy))
+                    bx, by = max(0, min(bx, kx0 * TILE - ox)), max(0, min(by, TOP + ky0 * TILE - oy))
+                    bw, bh = x1 - bx, y1 - by
                 cx, cy = bx // TILE * TILE, TOP + (by - TOP) // TILE * TILE  # the tile grid starts at TOP
                 w, h = -(-(bx + bw - cx) // TILE) * TILE, -(-(by + bh - cy) // TILE) * TILE
             # opaque, on black like the games' void: the app decodes Atlas pictures without transparency
             magick(png, "-crop", f"{w}x{h}+{cx}+{cy}", "+repage", "-background", "black", "-flatten", png)
-            crops.append((x0 * CHUNK * TILE + cx, y0 * CHUNK * TILE + cy - TOP))  # the picture's corner, in matrix pixels
+            crops.append((ox + cx, oy + cy - TOP))  # the picture's corner, in matrix pixels
             webp = os.path.join(tmp, f"{n}.webp")
             # q75: no difference to see at 2x from q85, a quarter smaller (2026-12-09)
             subprocess.run(["cwebp", "-quiet", "-q", "75", "-sharp_yuv", "-m", "6", png, "-o", webp], check=True)
@@ -550,25 +674,26 @@ def build(G, Z, pieces, give, names):
             if z["outdoor"]:
                 e["world"], e["region"] = [x0 * CHUNK * TILE, y0 * CHUNK * TILE], G["region"]
             maps.append(e)
-    at = lambda n, x, y: [x * TILE + TILE // 2 - crops[n][0], y * TILE + TILE // 2 - crops[n][1]]
+    at = lambda n, x, y: [round(x * TILE) + TILE // 2 - crops[n][0], round(y * TILE) + TILE // 2 - crops[n][1]]
     for i, z in Z.items():
         for x, y, dest, anchor in z["warps"]:
-            if dest not in Z:
+            if dest not in Z or x is None:  # on a rail no file was found for: no pin, and its room is listed apart
                 continue
             n = unit(i, x, y)
             pins, (px, py) = maps[n]["pins"], at(n, x, y)
             dw = Z[dest]["warps"]
-            to = [unit(dest, *dw[anchor][:2])] if anchor < len(dw) else [unit(dest, 0, 0)]
+            lands = anchor < len(dw) and dw[anchor][0] is not None
+            to = [unit(dest, *dw[anchor][:2])] if lands else [unit(dest, 0, 0)]
             if any(p[4][0] == to[0] and abs(p[1] - px) + abs(p[2] - py) <= 2 * TILE for p in pins):
                 continue  # a two-tile doorway is one entrance
-            if anchor < len(dw):
+            if lands:
                 to += at(to[0], *dw[anchor][:2])
             pins.append(["warp", px, py, title(to[0]), to, "Entrance"])
     used = {}  # the items the pins name: key -> name
     for i, z in Z.items():
         for x, y, script, sprite in z["scripts"]:
             ball, hidden = 7000 <= script < 8000 and sprite == G.get("ball_model", ITEM_BALL), 8000 <= script < 9000 and sprite is None
-            if (ball or hidden) and script in give:
+            if (ball or hidden) and script in give and x is not None:
                 item, count = give[script]
                 key = key_of(names[item].split()[0] if names[item].startswith(("TM", "HM")) else names[item])
                 used[key] = names[item]
@@ -610,6 +735,10 @@ def check(game, ad):
         assert sorted(r3) == ["rare-candy", "rare-candy", "ultra-ball"], r3
         assert sum(p[0] == "item" and p[5] == "h" for m in ad["maps"] for p in m["pins"]) == 147
         rooms = collections.Counter(m.get("roomLabel") for m in ad["maps"] if m["name"] == "Striaton City")
+        inside = lambda m, x, y: 0 <= x < m["w"] and 0 <= y < m["h"]
+        out = [(m["name"], m.get("roomLabel"), p) for m in ad["maps"] for p in m["pins"] if not inside(m, p[1], p[2])
+               or p[0] == "warp" and len(p[4]) == 3 and not inside(ad["maps"][p[4][0]], *p[4][1:])]
+        assert not out, out  # nothing pinned outside its picture, no door landing outside the map it leads to
         assert rooms["Pokémon Center"] == rooms["Gym"] == 1 and rooms["Room (7)"] == 1 and len(rooms) == 10, rooms
         ca = collections.Counter((m.get("roomLabel") or "").split()[0] for m in ad["maps"] if m["name"] == "Castelia City")
         assert ca == {"Part": 12, "Room": 10, "Gym": 1, "Pokémon": 1}, ca  # 12 streets and piers

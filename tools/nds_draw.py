@@ -3,7 +3,9 @@
   Blender -b --factory-startup -P tools/nds_draw.py -- jobs.json
 
 jobs.json: [{"out": png, "chunk": glb, "buildings": [[glb, x, y, z, yaw], ...]}], positions in the game's units (a tile is
-16, a piece's model is centred on 0, 0). glTF is Y-up, so the game's z (south) becomes Blender's -y.
+16, a piece's model is centred on 0, 0). glTF is Y-up, so the game's z (south) becomes Blender's -y. A job may also
+give "view": [x, z, width, height], what to show instead of the piece's own square (a whole map whose models spill
+past their pieces), and "ground", the height that stays on its tiles. The ground used is written to <png>.ground.
 
 The view is slanted like the games' own: whatever stands above the ground leans north by LEAN of its height, so house
 fronts and tree trunks show while the ground stays on its tiles (and the Atlas' pins with it). The picture is TOP px
@@ -17,9 +19,9 @@ import mathutils
 SIZE, TOP, LEAN = 512, 128, 0.75  # one piece: 32 tiles x 16 units, at 16 px per tile
 
 
-def lean(objs):
+def lean(objs, ground=None):
     """Bakes each object's placement into its mesh, then shears it: y += LEAN x (height above the ground). The ground is
-    the height most of the piece's own model sits at."""
+    the height most of the piece's own model sits at, unless given. Returns it."""
     world = {o: o.matrix_world.copy() for o in objs}
     for o in objs:
         o.parent = None
@@ -29,11 +31,13 @@ def lean(objs):
             o.data = o.data.copy()
         o.data.transform(world[o])
         o.matrix_world.identity()
-    heights = collections.Counter(round(v.co.z) for o in meshes if o.get("piece") for v in o.data.vertices)
-    ground = heights.most_common(1)[0][0] if heights else 0
+    if ground is None:
+        heights = collections.Counter(round(v.co.z) for o in meshes if o.get("piece") for v in o.data.vertices)
+        ground = heights.most_common(1)[0][0] if heights else 0
     for o in meshes:
         for v in o.data.vertices:
             v.co.y += LEAN * (v.co.z - ground)
+    return ground
 
 
 def draw(job):
@@ -49,16 +53,17 @@ def draw(job):
                 o.matrix_world = (mathutils.Matrix.Translation((x, -z, y)) @ mathutils.Matrix.Rotation(math.radians(yaw), 4, "Z")
                                   @ o.matrix_world)
     bpy.context.view_layer.update()
-    lean(list(bpy.data.objects))
+    open(job["out"] + ".ground", "w").write(str(lean(list(bpy.data.objects), job.get("ground"))))
+    x0, z0, w, h = job.get("view", (-SIZE / 2, -SIZE / 2, SIZE, SIZE))
     sc = bpy.context.scene
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     sc.collection.objects.link(cam)
     sc.camera = cam
-    cam.data.type, cam.data.ortho_scale, cam.data.clip_end = "ORTHO", SIZE + TOP, 8000
-    cam.location, cam.rotation_euler = (0, TOP / 2, 4000), (0, 0, 0)
+    cam.data.type, cam.data.ortho_scale, cam.data.clip_end = "ORTHO", max(w, h + TOP), 8000
+    cam.location, cam.rotation_euler = (x0 + w / 2, -(z0 + (h - TOP) / 2), 4000), (0, 0, 0)
     engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
     sc.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
-    sc.render.resolution_x, sc.render.resolution_y = SIZE, SIZE + TOP
+    sc.render.resolution_x, sc.render.resolution_y = w, h + TOP
     sc.render.film_transparent = True
     sc.render.filter_size = 0.0
     sc.render.image_settings.color_mode = "RGBA"
