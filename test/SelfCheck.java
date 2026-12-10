@@ -195,6 +195,31 @@ public class SelfCheck {
         check(f3.saveBlock(sb, 0) == 0, "SaveBlock1: a map reference with its spot off its map fails");
         sb[28] = 1; sb[29] = 1; sb[32] = 4;                    // Emerald Rogue: every reference at its hub, 1.1
         check(f3.saveBlock(sb, 0) == 1, "SaveBlock1: your map and spot alone score 1 (what a guide's own pointer needs)");
+        // Emerald Rogue's run: the layout measured in mGBA (tools/import_exrom.py ROGUE_RUN), one run in, room 5
+        local.thor.mmochecklist.RogueRun rr = new local.thor.mmochecklist.RogueRun();
+        rr.wild = 24; rr.grass = 9; rr.water = 3; rr.room = 2135; rr.rooms = 8; rr.roomSize = 16; rr.count = 557;
+        rr.x = 0; rr.idx = 4; rr.param = 8; rr.type = 14;
+        rr.types = new String[]{"", "Route", "Rest stop", "Legendary", "", "", "Wild den", "", "", "", "", "", "", "", "", "", "Boss"};
+        rr.routes = new String[23]; rr.routes[2] = "6.3"; rr.routes[22] = "6.24";
+        rr.rests = new String[]{"7.3", "7.2", "7.4"}; rr.species.put(959, "Tinkaton"); rr.species.put(714, "Noibat");
+        byte[] runB = new byte[2136], pathB = new byte[558];
+        int[][] rooms = {{0, 16, 0, 135}, {1, 0, 0, 0}, {2, 2, 2, 0}, {3, 1, 2, 1}, {4, 2, 1, 0}, {5, 1, 22, 1}}; // x, type, idx, param
+        for (int i = 0; i < rooms.length; i++) {
+            int o = 8 + 16 * i;
+            pathB[o] = (byte) rooms[i][0]; pathB[o + 14] = (byte) rooms[i][1]; pathB[o + 4] = (byte) rooms[i][2]; pathB[o + 8] = (byte) rooms[i][3];
+        }
+        pathB[557] = 6; runB[2135] = 5;
+        runB[24] = (byte) 959; runB[25] = (byte) (959 >> 8); runB[26] = (byte) 714; runB[27] = (byte) (714 >> 8);
+        local.thor.mmochecklist.RogueRun.State st = rr.decode(runB, pathB);
+        check(st != null && st.here.equals("6.24"), "Rogue: you're in room 5, route 22, map 6.24");
+        check(st.wild.size() == 2 && st.wild.get(0)[1].equals("Tinkaton") && st.wild.get(0)[0].equals("Grass"), "Rogue: this route's wild Pokémon");
+        check(st.ahead.size() == 4 && st.ahead.get(0).get(0).map.equals("7.2") && st.ahead.get(1).get(0).map.equals("6.3")
+                && st.ahead.get(3).get(0).label.equals("Boss") && st.ahead.get(3).get(0).map == null, "Rogue: the steps ahead, the crossing left out");
+        check(st.ahead.get(1).get(0).note.startsWith("No wild Pokémon yet"), "Rogue: a route ahead says it has no wild Pokémon yet");
+        runB[2135] = 6;
+        check(rr.decode(runB, pathB) == null, "Rogue: a room past the path's end is no run");
+        runB[2135] = 5; pathB[557] = 0;
+        check(rr.decode(runB, pathB) == null && rr.decode(null, pathB) == null, "Rogue: no path, or nothing read, is no run");
         java.util.Map<String, int[]> gen1 = new java.util.HashMap<>();
         gen1.put("12", new int[]{10, 18});
         Follow f1 = new Follow(gen1, 0, 0, null);

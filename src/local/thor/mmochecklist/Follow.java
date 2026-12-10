@@ -35,6 +35,8 @@ public final class Follow implements Runnable {
         /** The game's flags (the item finder: hidden items picked up), read now and then while following. */
         void flags(byte[] flags);
         void state(int state);
+        /** The guide's extra blocks of memory (Emerald Rogue's run), read now and then while following. */
+        default void extra(byte[][] blocks) {}
     }
 
     static final int NO_ANSWER = 1, NO_GAME = 2, LOOKING = 3, WALK = 4, FOLLOWING = 5;
@@ -63,6 +65,8 @@ public final class Follow implements Runnable {
     final int at; // the guide's own address (Game.followAt): a Game Boy game's map byte, a GBA game's SaveBlock1 pointer; 0 if none
     final int flagsAt; // the item finder: SaveBlock1's flags' offset (GBA), or the flags' address (GB); 0 for none
     volatile boolean wantFlags; // read them only while the item finder is on
+    volatile int[] extra; // {address, length...} of blocks to read beside your spot (RogueRun.blocks()), or null
+    int extraPolls;
     int polls;
 
     public Follow(Map<String, int[]> maps, int at, int flagsAt, Listener out) {
@@ -130,6 +134,7 @@ public final class Follow implements Runnable {
         byte[] b = ewram(sb) ? read(sb, 6) : null;
         if (b == null || !fits(key(b[4], b[5]), s16(b, 0), s16(b, 2))) return missed();
         readFlags(sb + flagsAt);
+        readExtra();
         return found(key(b[4], b[5]), s16(b, 0), s16(b, 2));
     }
 
@@ -257,6 +262,14 @@ public final class Follow implements Runnable {
         if (!wantFlags || flagsAt == 0 || polls++ % 5 != 0) return;
         byte[] f = read(address, 0x200);
         if (f != null) main.post(() -> { if (running) out.flags(f); });
+    }
+
+    void readExtra() {
+        int[] e = extra;
+        if (e == null || extraPolls++ % 5 != 0) return;
+        byte[][] blocks = new byte[e.length / 2][];
+        for (int i = 0; i + 1 < e.length; i += 2) if ((blocks[i / 2] = readAll(e[i], e[i + 1])) == null) return;
+        main.post(() -> { if (running) out.extra(blocks); });
     }
 
     static String key(byte group, byte number) { return (group & 255) + "." + (number & 255); }

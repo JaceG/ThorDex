@@ -41,7 +41,7 @@ HACKS = {
     "emeraldrogue": {"slug": "emerald-rogue", "name": "Emerald Rogue", "sha1": "7600af1fe08444c850c3c1227fd7dfd81336ae8e",
                      "credit": "Pokédex and items read from the Emerald Rogue ROM (v2.2.1a, by Pokabbie), using its source "
                                "(github.com/Pokabbie/pokeemerald-rogue, on pokeemerald-expansion 1.7.4) for its formats.",
-                     "date": "2026-12-04", "pages": True, "rev": 2},  # rev 1: map section names (Magnezone's New Mauville); 2: Atlas
+                     "date": "2026-12-04", "pages": True, "rev": 3},  # rev 1: map section names (Magnezone's New Mauville); 2: Atlas; 3: its run
 }
 # include/constants/pokemon.h: TYPE_NONE 0, TYPE_NORMAL 1 ... TYPE_MYSTERY 10 ... TYPE_FAIRY 19, TYPE_STELLAR 20
 TYPES = ["none", "normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "???", "fire", "water",
@@ -832,6 +832,7 @@ def build(r, hack):
     if hack.get("pages"):  # Emerald Rogue: no wild tables (random), an Atlas of its fixed maps as pages
         G.update({"DATA": []})
         G["ATLASDATA"], G["ATLASIMGS"] = rogue_pages(r, name_of, ikey)
+        G["ROGUERUN"] = rogue_run(r, r.at["rogue_consts"], name_of)
         return G
     if hack.get("dex_only"):
         G.update({"DATA": [], "ATLASDATA": None, "ATLASIMGS": []})
@@ -1052,6 +1053,7 @@ def rogue_pages(r, name_of, ikey):
         k = k.removeprefix("ENCOUNTER_")
         return "Encounters", ROGUE_NAMES.get(k) or k.replace("_", " ").title()
     pages = {c: page(c, k) for c, k in keep.items()}
+    r.at["rogue_consts"] = consts
     ad, imgs = F.build_atlas(r, maps, set(pages), {}, {c: [] for c in pages}, lambda c: (pages[c][1], ""), lambda m: None,
                              name_of, ikey, {})
     order = ["Routes", "Kanto", "Johto", "Sinnoh", "Encounters", "Bosses", "Legendaries"]
@@ -1063,6 +1065,52 @@ def rogue_pages(r, name_of, ikey):
                 p[3], p[4], p[5] = "Exit", [], "To the run's next stop"
     ad.update({"regions": order, "other": []})
     return ad, imgs
+
+
+# Emerald Rogue's run, as Follow reads it from memory (the Atlas's "This run"). Measured in mGBA on v2.2.1a (SHA-1
+# above) on 2026-12-09, one run in: the source (EX-v2.1 + 270 commits) gives the fields' order, but this build's
+# structs are larger. gRogueRun: wildEncounters.species, 9 grass + 3 water u16s at 24 (rolled when you pick a route),
+# legendarySpecies at 1886 (three in a row found it: Zeraora, Marshadow, Xerneas); adventureRoomId at 2135, 4 later
+# than the source has it (it went 0 -> 5 as the run entered room 5). gRogueAdvPath: currentRoomParams (8 bytes), then
+# 32 rooms of 16: coords x, y (s8), roomParams.roomIdx at 4, perType at 8 (u16: a boss's trainer, a den's or honey
+# tree's species), rngSeed at 12, roomType at 14, connectionMask at 15; then routeHistoryBuffer (18 u16),
+# currentRoomType at 556, roomCount at 557. Room 0 is the gym (type 16, trainer 135 = bossTrainerNums[0]).
+ROGUE_RUN = {"run": 0x02038334, "wild": 24, "grass": 9, "water": 3, "room": 2135,
+             "path": 0x02038B94, "rooms": 8, "roomSize": 16, "count": 557, "x": 0, "idx": 4, "param": 8, "type": 14}
+# ADVPATH_ROOM_* (include/constants/rogue.h) and the maps ApplyCurrentNodeWarp sends the fixed ones to
+ROGUE_ROOMS = ["", "Route", "Rest stop", "Legendary", "Mini-boss", "Team hideout", "Wild den", "Honey tree", "Game show",
+               "Dark deal", "Lab", "Shrine", "Catching contest", "Sign", "Battle sim", "Battle tower", "Boss"]
+ROGUE_FIXED = {4: "MINI_BOSS", 6: "DEN", 7: "HONEY_TREE", 8: "GAME_SHOW", 9: "GRAVEYARD", 10: "LAB", 11: "SHRINE",
+               12: "CATCHING_CONTEST", 13: "SIGN", 14: "BATTLE_SIM", 15: "BATTLE_TOWER"}
+
+
+def rogue_run(r, consts, name_of):
+    """pack.json "rogueRun": where the run sits in memory (ROGUE_RUN), and what its rooms mean: gRogueRouteTable
+    (16-byte routes, the map's group and number at 6 and 8) and the legendary, team and rest-stop gRogue*EncounterInfo
+    tables (8-byte entries: encounterId, layout, group, number), each found by its header {u8 count; pointer}."""
+    key = {c: f"{c[0]}.{c[1]}" for c in consts}
+    for a in (ROGUE_RUN["run"], ROGUE_RUN["path"]):  # the code's literal pools load both, often
+        assert r.d.count(struct.pack("<I", a)) > 20, f"{a:#x} isn't one of this ROM's variables"
+    routes, enc = None, {}
+    for m in re.finditer(rb"[\x01-\xff]\x00\x00\x00[\s\S]{3}[\x08\x09]", r.d):
+        o, n = m.start(), r.d[m.start()]
+        p = r.ptr(o + 4)
+        if o % 4 or p is None or not r.ok(p, 16 * n):
+            continue
+        if routes is None and all(r.u16(p + 16 * i + 6) == 6 and (6, r.u16(p + 16 * i + 8)) in consts for i in range(n)) and n >= 20:
+            routes = [key[6, r.u16(p + 16 * i + 8)] for i in range(n)]
+            continue
+        ent = [struct.unpack_from("<4H", r.d, p + 8 * i) for i in range(n)]
+        if n >= 4 and all((g, mn) in consts for _, _, g, mn in ent) and len({g for _, _, g, _ in ent}) == 1:
+            names = {consts[g, mn] for _, _, g, mn in ent}
+            kind = "legends" if ent[0][2] == 8 else "teams" if "ENCOUNTER_ROCKET_HIDEOUT" in names else \
+                "rests" if "ENCOUNTER_REST_STOP" in names else None
+            if kind:
+                enc.setdefault(kind, [[name_of.get(e, f"#{e}"), key[g, mn]] if kind == "legends" else key[g, mn] for e, _, g, mn in ent])
+    assert routes and routes[22] == "6.24", routes  # the run's room 5: route 22, Johto Urban (6.24), as walked into
+    assert enc["legends"][0] == ["Articuno", "8.2"] and "7.0" in enc["rests"] and "7.16" in enc["teams"], enc
+    fixed = {t: key[next(c for c, k in consts.items() if k == "ENCOUNTER_" + n)] for t, n in ROGUE_FIXED.items()}
+    return dict(ROGUE_RUN, types=ROGUE_ROOMS, routes=routes, fixed=fixed, species={sp: n for sp, n in name_of.items()}, **enc)
 
 
 def main(args):

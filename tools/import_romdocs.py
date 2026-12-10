@@ -697,7 +697,8 @@ def import_guide(slug, names, ver="", page=None):
                "versions": versions(html, slug) if alt or guide.get("modes") else [],
                "versionsTitle": guide.get("modes", {}).get("title", "Game version"),
                "dayparts": [d for d in const("DAYPARTS") or [] if d[0] in times],  # [label, hours], as the guide notes them
-               **({"followAt": FOLLOW_AT[slug]} if slug in FOLLOW_AT else {})},
+               **({"followAt": FOLLOW_AT[slug]} if slug in FOLLOW_AT else {}),
+               **({"rogueRun": const("ROGUERUN")} if const("ROGUERUN") else {})},  # Emerald Rogue's run (import_exrom.rogue_run)
               open(os.path.join(dest, "pack.json"), "w"), ensure_ascii=False, indent=1)
     print(f"{slug}: {name}, {len(DX)} Pokémon, {rows} encounter rows, {len(items)} items, tabs {tabs}, version {version}"
           + (f"; bare entries for {len(stubs)}" if stubs else "") + (f"; DROPPED, no data at all for {sorted(unknown)}" if unknown else ""))
