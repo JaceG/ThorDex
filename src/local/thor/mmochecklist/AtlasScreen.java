@@ -241,7 +241,8 @@ final class AtlasScreen {
         }
         sorted.addAll(maps);
         for (AMap m : maps) for (Pin p : m.pins) kinds.add(p.k);
-        for (AMap m : maps) if (m.rom != null) byRom.computeIfAbsent(m.rom, k -> new ArrayList<>()).add(m);
+        if (!Base.game.builtIn()) // PokeMMO doesn't run in RetroArch: no Follow, whatever its maps carry
+            for (AMap m : maps) if (m.rom != null) byRom.computeIfAbsent(m.rom, k -> new ArrayList<>()).add(m);
         sorted.sort((x, y) -> { int c = compareNatural(x.name, y.name); return c != 0 ? c : Integer.compare(x.id, y.id); });
     }
 

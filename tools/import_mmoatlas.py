@@ -92,6 +92,12 @@ def main():
             if p["k"] == "warp" and p["to"] and p["to"][0] in cable:
                 p["t"] = "Cable Club" + p["t"]
     assert len(cable) == 7, cable
+    # Follow and the item finder read a game's memory in RetroArch, which PokeMMO doesn't run in: drop their fields
+    out.pop("flagsAt", None)
+    for m in out["maps"]:
+        m.pop("rom", None), m.pop("crop", None)
+        for p in m["pins"]:
+            p.pop("f", None)
     # which region guide holds each map's picture: [first map id, guide id], by ROM (Sevii's maps are FireRed's: Kanto's)
     out["packs"] = sorted([s, "mmo-" + r.lower()] for r, s in first.items())
     json.dump(out, open(path, "w"), ensure_ascii=False)

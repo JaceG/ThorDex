@@ -21,7 +21,7 @@ import java.util.Set;
 public class SelfCheck {
     static void check(boolean ok, String what) { if (!ok) throw new AssertionError(what); }
 
-    public static void main(String[] a) {
+    public static void main(String[] a) throws Exception {
         check(MainActivity.tidy("Go north.Talk to Elm.").equals("• Go north\n• Talk to Elm"), "splits sentences");
         check(MainActivity.tidy("Board the S.S. ANNE").equals("• Board the S.S. ANNE"), "keeps S.S. ANNE whole");
         check(MainActivity.tidy("trade your abra for a mr.mime by talking").contains("mr.mime"), "keeps mr.mime whole");
@@ -225,5 +225,10 @@ public class SelfCheck {
         check(SaveFile.caught(gba, 1025) == null, "a grown Pokédex isn't read");
         gen3.put("0.0", new int[]{30, 30});
         check(f3.saveBlock(new byte[44], 0) == 0, "SaveBlock1: all zeros is cleared memory");
+
+        // PokeMMO doesn't run in RetroArch: its built-in Atlas carries none of Follow's or the item finder's fields
+        String atlas = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("assets/atlas/atlas.json")), "UTF-8");
+        check(!atlas.contains("\"rom\":") && !atlas.contains("\"crop\":") && !atlas.contains("\"flagsAt\":") && !atlas.matches("(?s).*\"f\": ?-?\\d.*"),
+                "the built-in Atlas has no Follow fields");
     }
 }
