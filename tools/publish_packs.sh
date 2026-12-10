@@ -37,6 +37,7 @@ for d in data-src/packs/*/; do
 done
 count=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1]))['packs']))" $OUT/packs.json)
 echo "$count packs in $OUT/packs.json"
+python3 -I tools/check_ids.py  # a Pokémon id that moved since the live pack would move people's caught ticks: stops here
 (( DRY )) && { echo "dry run: nothing uploaded"; exit 0; }
 
 # zips first and packs.json last, so the list never names a zip that isn't there yet; old zips go after

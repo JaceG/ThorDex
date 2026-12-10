@@ -181,9 +181,11 @@ def read(slug, game):
         assert len(parts) == 1, "adding Pokémon from a game in parts isn't done"
         c = parts[0]
         have = {F.key_of(e["n"]) for e in DX}
-        met = {e[0] for a in DATA for row in a["rows"] for t in F.tables_of(row) for e in t}
+        # in the order import_romdocs first meets them, which is the order it numbered their bare entries in before
+        # they had any: a Pokémon's id is what caught ticks are kept by, so it never moves (tools/check_ids.py)
+        met = dict.fromkeys(e[0] for a in DATA for row in a["rows"] for t in R.by_part(row).values() for _, e in R.flat(t))
         rom = {F.key_of(e["n"]): e for e in c["DX"]}
-        for n in sorted(met):
+        for n in met:
             k = F.key_of(n)
             if k in have:
                 continue
