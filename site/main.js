@@ -127,13 +127,16 @@ if (card) buildBorderGlow(card, { activation: 'pointer', intro: true, reach: 160
 // gallery: the PokeMMO guide's screens on the Glass Arc Carousel.
 // PLACEHOLDER (new recordings): fan-game guide screens go in this list too, captioned with their guide's name.
 const scenes = [
-  ['checklist', 'Story', 'Story checklist', '2,867 steps across five regions', "The PokeMMO guide's story checklist with ticked steps under Route 9."],
-  ['heading-map', 'Jump', 'Heading to map', 'Tap a heading, land on the place', 'The map opened at Route 9 from a checklist heading.'],
+  ['checklist', 'Story', 'Story checklist', '2,867 steps across five regions', "The PokeMMO guide's story checklist with ticked steps under Pallet Town."],
+  ['heading-map', 'Jump', 'Heading to map', 'Tap a heading, land on the place', 'The map opened at Route 1 from a checklist heading.'],
   ['dex-list', 'Pokédex', 'Pokédex list', '720 Pokémon with sprites and types', "The PokeMMO guide's Pokédex list with sprites and type chips."],
   ['dex-carousel', 'Swipe', 'Carousel', 'Big cards, one swipe at a time', 'The Pokédex carousel with large Pokémon cards.'],
   ['entry-locations', 'Find', 'Locations', 'Levels, seasons, odds by time of day', 'A Pokémon entry listing where it is found.'],
   ['entry-catch', 'Catch', 'Catch odds', 'Odds for every ball', 'A catch odds table for every ball.'],
-  ['show-on-map', 'Explore', 'Region map', 'Tap a route for what lives there', "The Kanto map with Route 12's Pokémon listed beside it."],
+  ['show-on-map', 'Explore', 'Region map', 'Tap a route for what lives there', "The Kanto map with Route 2's Pokémon listed beside it."],
+  ['atlas', 'Atlas', 'Atlas', 'Every town and route, joined into a region', "The PokeMMO guide's Atlas of Johto, its towns joined into one map."],
+  ['atlas-map', 'Walk', 'A route in the Atlas', 'Doors, items and what lives there', "Route 34 in the Atlas, its wild Pokémon listed beside the map."],
+  ['atlas-search', 'Search', 'Atlas search', 'One search across every region', 'Atlas search results for Victory Road, each with its region under it.'],
   ['filters', 'Filter', 'Show or hide', 'One tap shows only, two taps hide', 'The filters screen with show-only and hidden chips.'],
   ['hunt', 'Hunt', 'Top-screen layout', "Map and a route's Pokémon side by side", "The Hunt layout with the map and a route's Pokémon."],
   ['compare', 'Compare', 'Top-screen layout', 'Locations beside catch odds', 'The Compare layout with locations beside catch odds.'],
