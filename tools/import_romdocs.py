@@ -428,6 +428,7 @@ def possessive(name):
     Room'). As tools/import_mmoatlas.py's, with é (Mr Pokémons House)."""
     name = re.sub(r"\bMr ", "Mr. ", name)
     name = re.sub(r"\b(Bill|Player)s (?=[A-Z])", r"\1's ", name)  # before another word too: "Bills Older Sisters House"
+    name = re.sub(r"\bKriss (?=[A-Z])", "Kris's ", name)  # Orange's player Kris, whose name ends in s
     return re.sub(r"\b([A-Z][a-zé]+)s (Room|House)\b", lambda g: g[0] if g[1] in ("Stair", "Event") or g[1].endswith("s")
                   else f"{g[1]}s' {g[2]}" if g[1] == "Sibling" else f"{g[1]}'s {g[2]}", name)  # (not "Glass House", "Boss Room")
 
@@ -435,6 +436,7 @@ def possessive(name):
 assert possessive("Glass House") == "Glass House" and possessive("Boss Room") == "Boss Room"
 assert possessive("Bills Older Sisters House") == "Bill's Older Sister's House" and possessive("Players House 1F") == "Player's House 1F"
 assert possessive("Day Of Week Siblings House") == "Day Of Week Siblings' House"
+assert possessive("Kriss Neighbors House") == "Kris's Neighbor's House"
 assert possessive("Loreleis Room") == "Lorelei's Room" and possessive("Mr Brineys House") == "Mr. Briney's House"
 assert possessive("Low Tide Stairs Room") == "Low Tide Stairs Room" and possessive("Mr Pokémons House") == "Mr. Pokémon's House"
 assert possessive("Indigo Plateau · Lances Room") == "Indigo Plateau · Lance's Room" and possessive("Bills House") == "Bill's House"
