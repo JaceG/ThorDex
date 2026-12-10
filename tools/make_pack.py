@@ -22,7 +22,9 @@ PAUSED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "paused_guides
 
 
 def write_zip(pack_dir, out):
-    """The pack's zip, to a path or a file object (tools/split_regions.py sizes a region's this way)."""
+    """The pack's zip, to a path or a file object (tools/split_regions.py sizes a region's this way). It depends only on
+    the files' names and contents: names in order, one fixed date and mode, so rebuilding unchanged files (a merge or a
+    checkout rewrites them) gives the same bytes and the same sha256."""
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for root, dirs, files in os.walk(pack_dir):
             dirs.sort()
@@ -30,7 +32,11 @@ def write_zip(pack_dir, out):
                 if f.startswith("."):
                     continue
                 full = os.path.join(root, f)
-                z.write(full, os.path.relpath(full, pack_dir))
+                info = zipfile.ZipInfo(os.path.relpath(full, pack_dir).replace(os.sep, "/"), date_time=(1980, 1, 1, 0, 0, 0))
+                info.external_attr = 0o644 << 16  # rw-r--r--, whatever the file's own mode
+                info.compress_type = zipfile.ZIP_DEFLATED
+                with open(full, "rb") as fh:
+                    z.writestr(info, fh.read())
 
 
 def main(pack_dir, out_dir):
