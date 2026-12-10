@@ -172,6 +172,12 @@ public class SelfCheck {
         check(Packs.updates(have, feed).equals(Arrays.asList("ash-gray")), "only an older installed guide is updated");
         feed.put("ceruleum", 2026120108);
         check(Packs.updates(have, feed).equals(Arrays.asList("ceruleum", "ash-gray")), "guide updates in the feed's order");
+        // a guide paused for new downloads: greyed with its message when not installed, updated like any other when it is
+        check(Packs.state(true, false, 0, 2026120908).equals("paused"), "not installed and paused: greyed, says why");
+        have.put("ghost-grey", 2026120108); feed.put("ghost-grey", 2026120908); // the app adds "paused" entries to the offered list
+        check(Packs.updates(have, feed).contains("ghost-grey") && Packs.state(true, true, 2026120108, 2026120908).equals("update available"), "installed and paused: update offered");
+        check(Packs.state(true, true, 2026120908, 2026120908).equals("downloaded"), "installed and paused, up to date: a normal downloaded row");
+        check(Packs.state(false, false, 0, 2026120908).equals(""), "back in \"packs\": a normal row to tick");
         // what's new: notes newer than the version last seen, up to the installed one
         check(WhatsNew.unseen("1.1.0", "1.0.0", "1.1.0") && !WhatsNew.unseen("1.0.0", "1.0.0", "1.1.0"), "only versions after the one seen");
         check(WhatsNew.unseen("1.0.1", "1.0.0", "1.2.0") && WhatsNew.unseen("1.2.0", "1.0.0", "1.2.0"), "skipped versions show too");

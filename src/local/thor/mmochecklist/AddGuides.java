@@ -155,26 +155,34 @@ final class AddGuides {
         List<String> order = new ArrayList<>(); // PokeMMO's regions in the app's order (Kanto first), not by name
         for (Regions.Region r : Regions.all(a)) order.add(r.id);
         packs = new ArrayList<>(packs);
-        packs.sort(java.util.Comparator.comparingInt(p -> p.region ? order.indexOf(p.id) : Integer.MAX_VALUE)); // stable: games keep the feed's order
+        packs.sort(java.util.Comparator.<Packs.Pack>comparingInt(p -> p.region ? order.indexOf(p.id) : Integer.MAX_VALUE)
+                .thenComparing(p -> p.region ? "" : p.name.toLowerCase(java.util.Locale.ROOT))); // games by name, as the feed lists them: a paused one in its usual place
         for (Packs.Pack p : packs) {
             if (p.region && Regions.byId(a, p.id) == null) continue; // a region this version has no data for
             if (!updateNow.isEmpty() && !updateNow.contains(p.id)) continue; // opened to get these: only they are listed
             int have = p.region ? Regions.installed(a, p.id) : 0;
             boolean got = have > 0;
             for (Game g : installed) if (!p.region && g.id.equals(p.id)) { got = true; have = g.version; }
-            String state = !got ? "" : have < p.version ? " · update available" : " · downloaded";
+            String state = Packs.state(p.paused != null, got, have, p.version);
+            boolean closed = state.equals("paused");
             CheckBox box = new CheckBox(a);
             box.setDefaultFocusHighlightEnabled(false);
             box.setText(p.name);
             box.setTextSize(16);
-            box.setEnabled(!got || have < p.version || p.id.equals(testInstall) || updateNow.contains(p.id)); // a map's panel: again
+            box.setEnabled(!closed && (!got || have < p.version || p.id.equals(testInstall) || updateNow.contains(p.id))); // a map's panel: again
             if (p.id.equals(testInstall) || (updateNow.contains(p.id) && box.isEnabled())) box.setChecked(true);
             box.setOnCheckedChangeListener((b, on) -> canInstall(anyTicked()));
             LinearLayout row = a.hbox();
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(0, 0, a.dp(10), 0); // the sizes clear of the scrollbar
             row.addView(box, new LinearLayout.LayoutParams(0, WRAP, 1));
-            row.addView(dim(a.label((p.platform.isEmpty() ? "" : p.platform.toUpperCase(java.util.Locale.US) + " · ") + Packs.size(p.size) + state, 13, false, 0)));
+            row.addView(dim(a.label((p.platform.isEmpty() ? "" : p.platform.toUpperCase(java.util.Locale.US) + " · ") + Packs.size(p.size) + (state.isEmpty() ? "" : " · " + state), 13, false, 0)));
+            if (closed) { // greyed, no box to tick: a tap says why
+                box.setButtonTintList(android.content.res.ColorStateList.valueOf(0)); // invisible, so the name stays in line with the others
+                box.setClickable(false);
+                row.setAlpha(0.45f);
+                row.setOnClickListener(v -> new Base.Look(a).setTitle(p.name).setMessage(p.paused).setPositiveButton("OK", null).show());
+            }
             list.addView(row);
             boxes.add(box);
             offered.add(p);

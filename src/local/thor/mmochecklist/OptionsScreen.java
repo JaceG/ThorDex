@@ -209,7 +209,8 @@ final class OptionsScreen {
         new Base.Look(a)
                 .setTitle("Remove " + g.name + "?")
                 .setMessage("Its downloaded files and its settings here (filters, game version, Swap screens app) are deleted. "
-                        + "You can download it again from Add a guide.")
+                        + (Packs.paused(g.id) ? "New downloads of this guide are paused for now, so you can't download it again until they're back."
+                                : "You can download it again from Add a guide."))
                 .setPositiveButton("Remove", (d, w) -> remove(g))
                 .setNegativeButton("Cancel", null)
                 .show();
