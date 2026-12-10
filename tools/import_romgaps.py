@@ -236,7 +236,8 @@ def check_elysium(g):
     items = {i["k"]: i for i in g["ITEMS"]}
     assert items["ultra-ball"]["pr"] == 1200 and items["ultra-ball"]["c"] == 2, items["ultra-ball"]
     assert "pr" not in items["rare-candy"], items["rare-candy"]  # 4800 in Part A, 100 in Part B
-    assert ["Route 1", -1, "n", ""] in items["poke-ball"]["loc"], items["poke-ball"]["loc"]  # Part A's Route 1
+    # Part A's Route 1: two item balls, one whose script hands its Poké Ball over (a ground item all the same)
+    assert ["Route 1", -1, "g", ""] in items["poke-ball"]["loc"] and ["Route 1", -1, "n", ""] not in items["poke-ball"]["loc"], items["poke-ball"]["loc"]
     assert not any(l[0] == "S.S. Challenger" for l in items["master-ball"]["loc"]), items["master-ball"]["loc"]
     b = [i for i in g["ITEMS"] if any(l[0].endswith("(Part B)") for l in i["loc"])]
     assert b, "no item placed on a Part B area of the guide"

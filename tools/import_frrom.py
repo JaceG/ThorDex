@@ -540,13 +540,14 @@ def table(entries):
 
 # ---------- scripts ----------
 
-def walk(r, start, limit=3000):
+def walk(r, start, limit=3000, lens=None):
     """Every command a script can run from start, following goto / call (and their _if forms) and a trainer battle's
     after-battle script: [(opcode, offset of its arguments)]. Stops at an opcode FireRed doesn't have (a hack's own).
-    A Rom with its own walk (tools/import_exrom.py: pokeemerald-expansion's commands) walks its way."""
+    A Rom with its own walk (tools/import_exrom.py: pokeemerald-expansion's commands) walks its way. lens: the
+    commands' lengths, for a caller that knows more of them (import_romatlas.trips())."""
     if hasattr(r, "walk"):
         return r.walk(start, limit)
-    lens = getattr(r, "SCRIPT_LEN", SCRIPT_LEN)  # a hack's own commands' lengths (Elite Redux's: tools/import_emdecomp.py)
+    lens = lens or getattr(r, "SCRIPT_LEN", SCRIPT_LEN)  # a hack's own commands' lengths (Elite Redux's: tools/import_emdecomp.py)
     out, seen, todo = [], set(), [start]
     while todo and len(out) < limit:
         o = todo.pop()
