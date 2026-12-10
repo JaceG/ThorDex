@@ -16,8 +16,9 @@ Read from the ROM: the map headers (a table in arm9, which HeartGold compresses)
 (land_data: buildings and model), area data (which texture sets), events (warps, item balls, hidden items), the
 item balls' scripts and the hidden items' table. People and signs are left out. HeartGold's overworld holds Kanto
 too: only Johto's part is kept, as PokeMMO's Kanto comes from FireRed. Black (Gen 5) keeps the same things in other
-shapes: zone headers in a/0/1/2, map containers holding model and buildings, building packs, Gen 5 text; its hidden
-items aren't found yet, so Unova has item balls only.
+shapes: zone headers in a/0/1/2, map containers holding model and buildings, building packs, Gen 5 text, and a
+script per hidden item as per item ball. Black names no rooms; the tune a room plays tells its Pokémon Centers,
+Gyms and lab apart, and the rest are numbered.
 """
 import base64, collections, hashlib, json, os, re, shutil, struct, subprocess, tempfile
 
@@ -49,13 +50,16 @@ GAMES = {
                       bldtex="a/0/7/0", scripts="a/0/1/2", balls=(141, 0, 0x29, 0x8008),
                       keep=lambda code, cells: code != "T10" and max(c[0] for c in cells) < 29,
                       anchors={126: "New Bark Town"}),
-    # Gen 5: zone headers (48 bytes: area at 2, matrix at 4, events at 22, name at 26), item balls are people of model
-    # 110 whose script 7000+n (file 864) sets 0x800C to the item; outdoor and room buildings and their textures apart
+    # Gen 5: zone headers (48 bytes: area at 2, matrix at 4, spring's tune at 12, events at 22, name at 26), item balls
+    # are people of model 110 whose script 7000+n (file 864) sets 0x800C to the item, hidden items are things to press A
+    # at whose script 8000+n (file 865) sets 0x8000; outdoor and room buildings and their textures apart. tunes: what a
+    # room playing that tune is (the sound archive names its tunes)
     "black": dict(gen=5, sha1="a2ade0c5398e65ae856e55d184991bf551c7c3f8", code="IRBO", region="Unova", zones="a/0/1/2",
-                  msg=("a/0/0/2", 89, 54, 203), tms=(0x9AAA0, [(328, 92), (420, 6), (618, 3)]), hidden=None,
+                  msg=("a/0/0/2", 89, 54, 203), tms=(0x9AAA0, [(328, 92), (420, 6), (618, 3)]), hidden=(865, 2, 0x2A, 0x8000),
                   land="a/0/0/8", matrix="a/0/0/9", events="a/1/2/5", area="a/0/1/3", maptex="a/0/1/4", bld="a/2/2/9",
                   rooms="a/2/3/0", bldtex="a/1/7/6", roomtex="a/1/7/7", scripts="a/0/5/7", balls=(864, 2, 0x28, 0x800C),
-                  ball_model=110, keep=lambda code, cells: True, anchors={4: "Nuvema Town", 6: "Striaton City"}),
+                  ball_model=110, keep=lambda code, cells: True, anchors={4: "Nuvema Town", 6: "Striaton City"},
+                  tunes={"SEQ_BGM_POKECEN": "Pokémon Center", "SEQ_BGM_GYM": "Gym", "SEQ_BGM_GYM_C05": "Gym", "SEQ_BGM_LABO": "Pokémon Lab"}),
 }
 ITEM_BALL = 87  # the item balls' sprite in Platinum and HeartGold
 
@@ -222,6 +226,20 @@ def events(b, gen=4):
     return [struct.unpack_from("<HHHH", b, p + 4 + 12 * i) for i in range(struct.unpack_from("<I", b, p)[0])], scripts
 
 
+def gives(s, skip, op, var):
+    """What each script of a file of item scripts gives, {n: (item, count)}; script n: [skip bytes] SetVar var, item;
+    SetVar var+1, count."""
+    first, second = struct.pack("<HH", op, var), struct.pack("<HH", op, var + 1)
+    give, p = {}, 0
+    end = 4 + struct.unpack_from("<i", s)[0]  # the first script: Black's hidden items' file has no 0xFD13 after its list
+    while p < end and struct.unpack_from("<H", s, p)[0] != 0xFD13:
+        o = p + 4 + struct.unpack_from("<i", s, p)[0] + skip
+        if s[o:o + 4] == first and s[o + 6:o + 10] == second:
+            give[p // 4] = struct.unpack_from("<H", s, o + 4)[0], struct.unpack_from("<H", s, o + 10)[0]
+        p += 4
+    return give
+
+
 def item_table(r, G):
     """Item names (TMs with their moves, "TM01 Focus Punch"), what each item ball (script 7000+n) and hidden item
     (8000+n) gives: ({script: (item, count)}, names)."""
@@ -234,17 +252,11 @@ def item_table(r, G):
     assert names[firsts[0]] == "TM01" and moves[tms[1]] == "Dragon Claw", (names[firsts[0]], moves[tms[1]])
     for item, m in zip(firsts, tms):
         names[item] += " " + moves[m]
-    give = {}
-    k, skip, op, var = G["balls"]  # each script n: [skip bytes] SetVar var, item; SetVar var+1, count
-    s = r.narc(G["scripts"])[k]
-    first, second = struct.pack("<HH", op, var), struct.pack("<HH", op, var + 1)
-    p, n = 0, 0
-    while struct.unpack_from("<H", s, p)[0] != 0xFD13:
-        o = p + 4 + struct.unpack_from("<i", s, p)[0] + skip
-        if s[o:o + 4] == first and s[o + 6:o + 10] == second:
-            give[7000 + n] = struct.unpack_from("<H", s, o + 4)[0], struct.unpack_from("<H", s, o + 10)[0]
-        p, n = p + 4, n + 1
-    for i in range(400 if G["hidden"] else 0):  # records of item, count, range, ?, number (HeartGold's aren't in order)
+    S = r.narc(G["scripts"])
+    give = {7000 + n: g for n, g in gives(S[G["balls"][0]], *G["balls"][1:]).items()}
+    if isinstance(G["hidden"], tuple):  # Black: a script each, like the item balls
+        give.update({8000 + n: g for n, g in gives(S[G["hidden"][0]], *G["hidden"][1:]).items()})
+    for i in range(400 if isinstance(G["hidden"], int) else 0):  # records of item, count, range, ?, number (HeartGold's aren't in order)
         item, count, _, _, idx = struct.unpack_from("<HBBHH", r.arm9, G["hidden"] + 8 * i)
         if not (0 < item < len(names) and 0 < count < 100 and idx < 2000):
             break
@@ -270,8 +282,17 @@ def read(game, G):
     assert r.code == G["code"]
     if G.get("gen") == 5:  # zone headers in their own file; no map codes
         z = r.narc(G["zones"])[0]
+        sd = r.file("wb_sound_data.sdat")  # its symbols: a list of the tunes' names, by tune number
+        symb = struct.unpack_from("<I", sd, 0x10)[0]
+        seqs = symb + struct.unpack_from("<I", sd, symb + 8)[0]
+
+        def tune(k):
+            o = struct.unpack_from("<I", sd, seqs + 4 + 4 * k)[0] if k < struct.unpack_from("<I", sd, seqs)[0] else 0
+            return sd[symb + o:sd.index(b"\0", symb + o)].decode() if o else ""
+
         H = [dict(area=struct.unpack_from("<H", z, o + 2)[0], matrix=struct.unpack_from("<H", z, o + 4)[0],
-                  events=struct.unpack_from("<H", z, o + 22)[0], name=z[o + 26]) for o in range(0, len(z), 48)]
+                  events=struct.unpack_from("<H", z, o + 22)[0], name=z[o + 26],
+                  label=G["tunes"].get(tune(struct.unpack_from("<H", z, o + 12)[0]))) for o in range(0, len(z), 48)]
         codes, names = [""] * len(H), text_bank5(r.narc(G["msg"][0])[G["msg"][1]])
     else:
         at, count = G["headers"]
@@ -300,7 +321,7 @@ def zones(r, G, H, codes, names):
         if cells and codes[i] not in ("EVERYWHERE", "NOTHING", "UNION"):  # the overworld's filler, and the link room
             wp, scripts = events(E[h["events"]], gen)
             Z[i] = {"cells": cells, "outdoor": h["matrix"] == 0, "warps": wp, "scripts": scripts,
-                    "name": names[h["name"]], "code": codes[i], "area": h["area"]}
+                    "name": names[h["name"]], "code": codes[i], "area": h["area"], "label": h.get("label")}
     # another region's maps (HeartGold's Kanto) are left out, with the rooms named for its places (Saffron's station)
     away = {z["name"] for i, z in Z.items() if z["outdoor"] and not G["keep"](z["code"], z["cells"])}
     Z = {i: z for i, z in Z.items() if z["name"] not in away}
@@ -458,6 +479,7 @@ def build(G, Z, pieces, give, names):
     floors = collections.Counter((Z[i]["name"], l) for i, (l, f) in raw.items() if l is not None)
     labels = {i: ((l + (f" {f}F" if floors[(Z[i]["name"], l)] > 1 else "")).strip() or None) if l is not None else None
               for i, (l, f) in raw.items()}
+    labels.update({i: Z[i]["label"] for i in labels if Z[i]["label"]})  # Black: told by the room's tune
     same = collections.Counter((Z[i]["name"], l) for i, l in labels.items())
     n = collections.Counter()
     for i, l in labels.items():  # a cave's floors, a building's rooms, a story copy: numbered
@@ -544,7 +566,9 @@ def build(G, Z, pieces, give, names):
                 key = key_of(names[item].split()[0] if names[item].startswith(("TM", "HM")) else names[item])
                 used[key] = names[item]
                 n = unit(i, x, y)
-                maps[n]["pins"].append(["item", *at(n, x, y), key, [], "g" if ball else "h", f"×{count}" if count > 1 else ""])
+                pin = ["item", *at(n, x, y), key, [], "g" if ball else "h", f"×{count}" if count > 1 else ""]
+                if pin not in maps[n]["pins"]:  # Black lists some hidden items twice on one tile, at two heights
+                    maps[n]["pins"].append(pin)
     # links: outdoor maps (and parts of one) whose cells touch
     cell = {(c[0], c[1]): n for n, u in enumerate(units) if Z[u["zone"]]["outdoor"] for c in u["cells"]}
     for (x, y), a in cell.items():
@@ -571,6 +595,15 @@ def check(game, ad):
         st = next(m for m in ad["maps"] if m["name"] == "Striaton City" and "world" in m)
         # Bulbapedia: Striaton's item balls are an X Speed (by the south fence) and a Great Ball (in the garden)
         assert {p[3] for p in st["pins"] if p[0] == "item"} >= {"x-speed", "great-ball"}, st["pins"]
+        # its hidden items: a BalmMushroom in a tree left of the way to Route 3, a Zinc right of it, past the pond
+        hid = lambda e: sorted(p[3:0:-1] for p in e["pins"] if p[0] == "item" and p[5] == "h")
+        assert [h[0] for h in hid(st)] == ["balmmushroom", "zinc"] and hid(st)[0][2] < hid(st)[1][2], hid(st)
+        # Route 3's hidden Rare Candy lies in one of two spots, and its Ultra Ball is the Dreamyard's too (one script)
+        r3 = [h[0] for m in ad["maps"] if m["name"] == "Route 3" for h in hid(m)]
+        assert sorted(r3) == ["rare-candy", "rare-candy", "ultra-ball"], r3
+        assert sum(p[0] == "item" and p[5] == "h" for m in ad["maps"] for p in m["pins"]) == 147
+        rooms = collections.Counter(m.get("roomLabel") for m in ad["maps"] if m["name"] == "Striaton City")
+        assert rooms["Pokémon Center"] == rooms["Gym"] == 1 and rooms["Part 7"] == 1, rooms
     else:
         nb = pin("T20")
         assert nb["name"] == "New Bark Town" and nb["region"] == "Johto", nb
