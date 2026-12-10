@@ -131,12 +131,12 @@ const scenes = [
   ['heading-map', 'Jump', 'Heading to map', 'Tap a heading, land on the place', 'The map opened at Route 9 from a checklist heading.'],
   ['dex-list', 'Pokédex', 'Pokédex list', '720 Pokémon with sprites and types', "The PokeMMO guide's Pokédex list with sprites and type chips."],
   ['dex-carousel', 'Swipe', 'Carousel', 'Big cards, one swipe at a time', 'The Pokédex carousel with large Pokémon cards.'],
-  ['entry-locations', 'Find', 'Where it lives', 'Levels, seasons, odds by time of day', 'A Pokémon entry listing where it is found.'],
-  ['entry-catch', 'Catch', 'Catch rates', 'Odds for every ball', 'A catch-rate table for every ball.'],
+  ['entry-locations', 'Find', 'Locations', 'Levels, seasons, odds by time of day', 'A Pokémon entry listing where it is found.'],
+  ['entry-catch', 'Catch', 'Catch odds', 'Odds for every ball', 'A catch odds table for every ball.'],
   ['show-on-map', 'Explore', 'Region map', 'Tap a route for what lives there', "The Kanto map with Route 12's Pokémon listed beside it."],
   ['filters', 'Filter', 'Show or hide', 'One tap shows only, two taps hide', 'The filters screen with show-only and hidden chips.'],
   ['hunt', 'Hunt', 'Top-screen layout', "Map and a route's Pokémon side by side", "The Hunt layout with the map and a route's Pokémon."],
-  ['compare', 'Compare', 'Top-screen layout', 'Catch rates beside locations', 'The Compare layout with catch rates beside locations.'],
+  ['compare', 'Compare', 'Top-screen layout', 'Locations beside catch odds', 'The Compare layout with locations beside catch odds.'],
 ].map(([file, word, title, line, alt]) => ({ word, title, line, alt, src: `/shots/${file}.jpg` /* from the root: the lens pills use it in CSS from vendor/ */, light: false }));
 
 const gallery = document.querySelector('.gallery');
