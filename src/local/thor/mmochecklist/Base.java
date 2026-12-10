@@ -117,7 +117,9 @@ abstract class Base extends Activity {
     public boolean dispatchTouchEvent(android.view.MotionEvent e) {
         // a dialog that refuses key focus isn't modal: a tap outside it closes it (ACTION_OUTSIDE, in the dialog) and
         // must not also press what's underneath
-        if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) swallowing = openDialog();
+        // (the dialog gets the tap first, as ACTION_OUTSIDE, and is already closed when it reaches this window)
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN)
+            swallowing = openDialog() || Math.abs(outsideDown - e.getDownTime()) < 100;
         if (swallowing) return true;
         if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && keepPad()) {
             boolean text = textAt(getWindow().getDecorView(), (int) e.getRawX(), (int) e.getRawY());
@@ -143,6 +145,7 @@ abstract class Base extends Activity {
     }
 
     boolean takesPad = true, swallowing;
+    long outsideDown; // the down time of the last tap outside a dialog, which the dialog saw first
     final List<android.app.Dialog> dialogs = new ArrayList<>(); // this window's dialogs: they follow Keep controls too
 
     /** A dialog takes key focus only when this window would (or it has a text box), so tapping it leaves the controller
@@ -578,12 +581,25 @@ abstract class Base extends Activity {
 
         Look(Base a) { super(a); this.a = a; }
 
+        android.content.DialogInterface.OnCancelListener cancel; // the caller's, called after noting the time
+
+        @Override public Look setOnCancelListener(android.content.DialogInterface.OnCancelListener l) { cancel = l; return this; }
+
         @Override public android.app.AlertDialog create() {
             android.app.AlertDialog d = super.create();
             d.getWindow().setBackgroundDrawable(a.rounded(MainActivity.PANE, 8));
             a.openDialog(); // drops closed ones
             a.dialogs.add(d);
             a.padFlags(d); // before it shows: a tap on it must already leave the controller on the game
+            if (cancel != null) d.setOnCancelListener(cancel);
+            // note a tap outside as the dialog gets it (ACTION_OUTSIDE): it closes before the window under it sees the tap
+            android.view.Window.Callback cb = d.getWindow().getCallback();
+            d.getWindow().setCallback((android.view.Window.Callback) java.lang.reflect.Proxy.newProxyInstance(Base.class.getClassLoader(),
+                    new Class<?>[]{android.view.Window.Callback.class}, (p, m, args) -> {
+                        if (m.getName().equals("dispatchTouchEvent") && ((android.view.MotionEvent) args[0]).getActionMasked() == android.view.MotionEvent.ACTION_OUTSIDE)
+                            a.outsideDown = ((android.view.MotionEvent) args[0]).getDownTime();
+                        try { return m.invoke(cb, args); } catch (java.lang.reflect.InvocationTargetException t) { throw t.getCause(); }
+                    }));
             d.setOnKeyListener((x, k, e) -> a.keepPad() && (android.view.KeyEvent.isGamepadButton(k)
                     || k >= android.view.KeyEvent.KEYCODE_DPAD_UP && k <= android.view.KeyEvent.KEYCODE_DPAD_CENTER)); // as in the window
             d.setOnShowListener(x -> {
