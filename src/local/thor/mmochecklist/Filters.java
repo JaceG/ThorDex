@@ -89,7 +89,7 @@ public final class Filters {
     public Filters(List<String> shown, String[] methods, String[] types, String[] times) {
         type = new Group("type", "Type", shown.contains("type"), types);
         rarity = new Group("rarity", "Rarity", false);
-        method = new Group("method", "Where it appears", shown.contains("method"), methods);
+        method = new Group("method", "Method", shown.contains("method"), methods);
         time = new Group("time", "Time of day", shown.contains("time") && times.length > 0, times);
         season = new Group("season", "Season", false, SEASONS);
         hordeSize = new Group("hordeSize", "Horde size", false);

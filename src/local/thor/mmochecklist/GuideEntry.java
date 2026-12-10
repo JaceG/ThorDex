@@ -222,7 +222,7 @@ final class GuideEntry {
             col.addView(screen.catchRates(m));
         }
 
-        col.addView(title("WHERE TO FIND IT"));
+        col.addView(title("LOCATIONS"));
         places(col, m, in);
         return scroll;
     }
@@ -421,7 +421,7 @@ final class GuideEntry {
 
     /** What a move does, from the guide's move list. */
     static void showMove(Base a, Dex.Move mv) {
-        new AlertDialog.Builder(a).setTitle(mv.name)
+        new Base.Look(a).setTitle(mv.name)
                 .setMessage(mv.description + (mv.effect == null || mv.effect.isEmpty() ? "" : "\n\n" + mv.effect))
                 .setPositiveButton("OK", null).show();
     }

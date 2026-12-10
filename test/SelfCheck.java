@@ -1,3 +1,4 @@
+import local.thor.mmochecklist.AtlasScreen;
 import local.thor.mmochecklist.Catch;
 import local.thor.mmochecklist.Dex;
 import local.thor.mmochecklist.Filters;
@@ -83,7 +84,7 @@ public class SelfCheck {
         check(Dex.percent(50).equals("50%") && Dex.percent(33.3).equals("33.3%"), "percent text");
         check(Dex.levels(17, 17).equals("17") && Dex.levels(2, 5).equals("2-5"), "level text");
         check(Dex.number(16).equals("#016"), "dex number text");
-        check(Dex.dexLine(10, new int[]{10, 24, 0, 0, 208}).equals("National #10 · Kanto #10 · Johto #24 · Unova #208"), "regional dex line");
+        check(Dex.dexLine(10, new int[]{10, 24, 0, 0, 208}).equals("National #010 · Kanto #010 · Johto #024 · Unova #208"), "regional dex line");
 
         check(Dex.clean("MT. MOON").equals("mt moon") && Dex.clean("Route 24").equals(Dex.clean("ROUTE 24")), "place names compare alike");
 
@@ -279,6 +280,11 @@ public class SelfCheck {
         check(Packs.why(new java.net.UnknownHostException("dl.getthordex.com")).equals("no connection"), "offline says no connection");
         check(Packs.why(new java.io.IOException("download answered 404")).equals("download answered 404"), "our own words stay");
         check(Packs.why(new IllegalStateException()).equals("IllegalStateException"), "an error with no text is never empty");
+
+        // Atlas "Other areas": a map is listed under the regions of its own game (PokeMMO's atlas.json "packs")
+        List<Object[]> packs = Arrays.asList(new Object[]{0, "mmo-kanto"}, new Object[]{392, "mmo-hoenn"});
+        check("mmo-kanto".equals(AtlasScreen.blockOf(packs, 2)) && "mmo-hoenn".equals(AtlasScreen.blockOf(packs, 392)), "a map's game by its id");
+        check(AtlasScreen.blockOf(new java.util.ArrayList<>(), 5) == null, "a guide without packs lists all its other areas");
 
         // the maps offer after an update, launch by launch (MainActivity: updated = an earlier version ran here)
         check(Regions.afterUpdate(false, false, true, true, false) == Regions.SPENT, "a new install's first launch spends the offer");

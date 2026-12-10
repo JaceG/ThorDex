@@ -129,7 +129,7 @@ public final class Stats {
 
     /** The question, from the launch sequence (once, not on the very first run) or from Options. */
     static void ask(Base a, Runnable then) {
-        new AlertDialog.Builder(a)
+        new Base.Look(a)
                 .setTitle("Help improve ThorDex?")
                 .setMessage(ABOUT)
                 .setPositiveButton("Share", (d, w) -> set(a, true))

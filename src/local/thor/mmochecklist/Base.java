@@ -69,7 +69,36 @@ abstract class Base extends Activity {
     /** Keep the controller on the game: Option "Keep controls on the game", on unless turned off. */
     static boolean keepPad() { return prefs.getBoolean("keepPad", true); }
 
-    @Override protected void onResume() { super.onResume(); setTakesPad(!keepPad()); Saves.watch(); }
+    /**
+     * Keep the controller on the game: ThorDex's windows refuse key focus, so a tap on them leaves it on the game. But a
+     * window that Android has just focused (a launch, a search box) must keep taking keys until it loses focus to the
+     * game, or Android keeps its screen "focused" with nothing to send keys to, and a controller button then raises
+     * "ThorDex isn't responding" (seen on the Thor, 2026-12-09). So: focusable while ThorDex is the top resumed app (on
+     * the focused screen: a launch, a search box), and not focusable from the moment another screen's app is. Window
+     * focus can't tell: Android keeps each screen's window focused, whichever screen has the controller (measured).
+     */
+    @Override protected void onResume() {
+        super.onResume();
+        setTakesPad(true);
+        if (keepPad()) getWindow().getDecorView().postDelayed(() -> { if (!topResumed && keepPad()) setTakesPad(false); }, 1000);
+        Saves.watch();
+    }
+
+    boolean topResumed; // on the screen that has the controller, as Android last said
+
+    @Override public void onTopResumedActivityChanged(boolean top) {
+        super.onTopResumedActivityChanged(top);
+        topResumed = top;
+        if (keepPad()) setTakesPad(top); // the game (or anything else) has the keys now: taps here won't take them
+    }
+
+    /** While ThorDex holds key focus with the controller kept for the game, its buttons and D-pad do nothing here. */
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        int k = e.getKeyCode();
+        boolean pad = android.view.KeyEvent.isGamepadButton(k) || (k >= android.view.KeyEvent.KEYCODE_DPAD_UP && k <= android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+        if (pad && keepPad() && !(getCurrentFocus() instanceof android.widget.EditText)) return true;
+        return super.dispatchKeyEvent(e);
+    }
 
     @Override
     protected void onActivityResult(int request, int result, android.content.Intent data) {
@@ -87,9 +116,16 @@ abstract class Base extends Activity {
     public boolean dispatchTouchEvent(android.view.MotionEvent e) {
         if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && keepPad()) {
             boolean text = textAt(getWindow().getDecorView(), (int) e.getRawX(), (int) e.getRawY());
-            if (!text) ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
-                    .hideSoftInputFromWindow(getWindow().getDecorView().getWindowToken(), 0);
-            setTakesPad(text);
+            if (!text) {
+                ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                        .hideSoftInputFromWindow(getWindow().getDecorView().getWindowToken(), 0);
+                if (getCurrentFocus() instanceof android.widget.EditText) { // or Android shows the keyboard again on its own
+                    android.view.View root = getWindow().getDecorView();
+                    root.setFocusableInTouchMode(true);
+                    root.requestFocus();
+                }
+            }
+            if (text) setTakesPad(true); // giving it up waits for the focus to go: see onResume
         }
         return super.dispatchTouchEvent(e);
     }
@@ -500,4 +536,26 @@ abstract class Base extends Activity {
     }
 
     void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+
+    /** Android's dialog in ThorDex's own look: the sheets' rounded dark panel, and sentence-case accent buttons. */
+    static final class Look extends android.app.AlertDialog.Builder {
+        final Base a;
+
+        Look(Base a) { super(a); this.a = a; }
+
+        @Override public android.app.AlertDialog create() {
+            android.app.AlertDialog d = super.create();
+            d.getWindow().setBackgroundDrawable(a.rounded(MainActivity.PANE, 8));
+            d.setOnShowListener(x -> {
+                for (int which : new int[]{android.app.AlertDialog.BUTTON_POSITIVE, android.app.AlertDialog.BUTTON_NEGATIVE, android.app.AlertDialog.BUTTON_NEUTRAL}) {
+                    Button b = d.getButton(which);
+                    if (b == null) continue;
+                    b.setAllCaps(false);
+                    b.setTextColor(MainActivity.ACCENT);
+                    b.setDefaultFocusHighlightEnabled(false); // no grey block behind the main button
+                }
+            });
+            return d;
+        }
+    }
 }

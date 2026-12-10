@@ -86,7 +86,7 @@ final class Saves {
         int[] nums;
         try { nums = SaveFile.caught(read(a, uri), maxNum(a.dex())); } catch (Exception e) { nums = null; }
         if (nums == null) {
-            new AlertDialog.Builder(a).setTitle("No Pokédex found")
+            new Base.Look(a).setTitle("No Pokédex found")
                     .setMessage("ThorDex didn't find a Pokédex in " + file + ".\n\nPick the .sav or .srm file your emulator keeps for "
                             + Base.game.name + ", after saving in the game with at least one Pokémon caught.\n\n"
                             + "Some hacks keep their Pokédex somewhere else in the save. ThorDex can't read those yet.")
@@ -102,7 +102,7 @@ final class Saves {
         }
         if (mons.size() > 8) names.append(", and ").append(mons.size() - 8).append(" more");
         String what = add.isEmpty() ? "They're all ticked already." : "ThorDex will add " + add.size() + (add.size() == 1 ? " tick" : " ticks") + ". It never takes ticks away.";
-        new AlertDialog.Builder(a).setTitle("Your save has " + mons.size() + " caught")
+        new Base.Look(a).setTitle("Your save has " + mons.size() + " caught")
                 .setMessage(names + ".\n\n" + what + "\n\nFrom now on ThorDex reads " + file + " whenever your emulator saves it.")
                 .setPositiveButton(add.isEmpty() ? "Link it" : "Add ticks", (d, w) -> {
                     a.getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);

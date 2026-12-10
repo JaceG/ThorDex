@@ -30,7 +30,7 @@ final class OptionsScreen {
         bar.setPadding(a.dp(16), a.dp(6), a.dp(8), a.dp(6));
         bar.setBackgroundColor(MainActivity.BAR);
         bar.addView(a.label("Options", 20, true, 0), new LinearLayout.LayoutParams(0, WRAP, 1));
-        bar.setMinimumHeight(a.dp(52)); // as tall as the other tabs' bars, which hold buttons
+        bar.setMinimumHeight(a.dp(60)); // as tall as the other tabs' bars, which hold buttons (138px on the Thor)
         root.addView(bar);
         ScrollView scroll = new ScrollView(a);
         body = a.vbox();
@@ -69,13 +69,13 @@ final class OptionsScreen {
         body.addView(title("SWAP SCREENS WITH"));
         String pkg = Base.swapApp();
         body.addView(row(pkg == null ? "Not picked yet" : appName(pkg), "Swap screens trades places with this app while " + Base.game.name
-                + " is open. Pick the emulator, not a launcher: the game runs inside the emulator.", "Change", false, this::pickApp));
+                + " is open. Pick the emulator, not a launcher: the game runs inside the emulator.", pkg == null ? "Choose" : "Change", false, this::pickApp));
 
         body.addView(title("CONTROLLER"));
-        body.addView(row("Keep controls on the game", "Tapping ThorDex leaves the controller on your game. A search box still takes it "
-                + "while you type: tap the game once to get it back.", Base.keepPad() ? "On" : "Off", false, () -> {
+        body.addView(row("Keep controls on the game", "Tapping ThorDex leaves the controller on your game. Right after ThorDex opens, or while you "
+                + "type in a search box, ThorDex has it, and its buttons do nothing: tap the game once to get it back.", Base.keepPad() ? "On" : "Off", false, () -> {
             Base.prefs.edit().putBoolean("keepPad", !Base.keepPad()).apply();
-            for (Base w : new Base[]{Base.main, Base.top}) if (w != null) w.setTakesPad(!Base.keepPad());
+            for (Base w : new Base[]{Base.main, Base.top}) if (w != null) w.setTakesPad(!Base.keepPad() || w.topResumed); // the focused screen's window lets go when focus does
             refresh();
         }));
 
@@ -159,7 +159,7 @@ final class OptionsScreen {
         apps.sort((x, y) -> x[0].compareToIgnoreCase(y[0]));
         String[] names = new String[apps.size()];
         for (int i = 0; i < names.length; i++) names[i] = apps.get(i)[0];
-        new AlertDialog.Builder(a)
+        new Base.Look(a)
                 .setTitle("Swap screens with")
                 .setItems(names, (d, i) -> {
                     Base.prefs.edit().putString("swapApp:" + Base.game.id, apps.get(i)[1]).apply();
@@ -185,7 +185,7 @@ final class OptionsScreen {
         String[] names = new String[maps.size() + packs.size()];
         for (int i = 0; i < maps.size(); i++) names[i] = "PokeMMO maps: " + maps.get(i).name + " (" + Packs.size(maps.get(i).size) + ")";
         for (int i = 0; i < packs.size(); i++) names[maps.size() + i] = packs.get(i).name;
-        new AlertDialog.Builder(a)
+        new Base.Look(a)
                 .setTitle("Remove a guide")
                 .setItems(names, (d, i) -> { if (i < maps.size()) confirmRemove(maps.get(i)); else confirmRemove(packs.get(i - maps.size())); })
                 .setNegativeButton("Cancel", null)
@@ -193,9 +193,9 @@ final class OptionsScreen {
     }
 
     void confirmRemove(Regions.Region r) {
-        new AlertDialog.Builder(a)
+        new Base.Look(a)
                 .setTitle("Remove the " + r.name + " maps?")
-                .setMessage("Their pictures are deleted to free " + Packs.size(r.size) + ". The Atlas and Map tab offer to download them again.")
+                .setMessage("This frees " + Packs.size(r.size) + ". You can download them again from the Atlas or the Map tab.")
                 .setPositiveButton("Remove", (d, w) -> {
                     Packs.delete(Regions.dir(a, r.id));
                     a.toast(r.name + " maps removed");
@@ -206,7 +206,7 @@ final class OptionsScreen {
     }
 
     void confirmRemove(Game g) {
-        new AlertDialog.Builder(a)
+        new Base.Look(a)
                 .setTitle("Remove " + g.name + "?")
                 .setMessage("Its downloaded files and its settings here (filters, game version, Swap screens app) are deleted. "
                         + "You can download it again from Add a guide.")
@@ -230,7 +230,7 @@ final class OptionsScreen {
 
     /** Asks once per pick: with usage access, Swap screens finds the game in any emulator; without it, ThorDex guesses. */
     void offerUsageAccess() {
-        new AlertDialog.Builder(a)
+        new Base.Look(a)
                 .setTitle("Find your game in the emulator?")
                 .setMessage("For Swap screens to bring your running game across, ThorDex needs to see which screen of the emulator "
                         + "it's on. Android calls this Usage access: turn it on for ThorDex on the next screen.\n\n"

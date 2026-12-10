@@ -80,7 +80,10 @@ final class DexScreen {
     GuideEntry guide;    // a guide's entry, when the game has full entries
     static final String[] SORTS = {"Dex number", "Name", "Total (BST)", "HP", "Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed"};
     static int sort;         // a guide's list order: an index into SORTS
-    static boolean sortDown; // 9 → 1
+    static boolean sortDown; // high to low (Z to A for names)
+
+    /** The sort direction button: "A → Z" / "Z → A" by name, else "Low → high" / "High → low". */
+    String direction() { return SORTS[sort].equals("Name") ? (sortDown ? "Z → A" : "A → Z") : sortDown ? "High → low" : "Low → high"; }
     Button sortBtn, sortDir;
 
     final int columns;
@@ -103,7 +106,7 @@ final class DexScreen {
         scopeTitle.setVisibility(View.VISIBLE);
         search.setVisibility(View.GONE);
         for (View v : new View[]{listBtn, carouselBtn, grid, carouselCol, sortBtn, sortDir}) if (v != null) v.setVisibility(View.GONE); // sorts: a guide's
-        empty.setText(locKey == null ? "No wild Pokémon are listed for this place." : "No Pokémon here match your filters.");
+        empty.setText(locKey == null ? "No wild Pokémon here." : "Nothing here matches your filters.");
         refresh();
     }
 
@@ -141,7 +144,7 @@ final class DexScreen {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(a.dp(16), a.dp(6), a.dp(8), a.dp(6));
         bar.setBackgroundColor(MainActivity.BAR);
-        search.setHint(dex.hasInfo() ? "Search by name, type or ability" : "Search name"); // a guide's search covers all three
+        search.setHint(dex.hasInfo() ? "Search by name, type or ability" : "Search by name"); // a guide's search covers all three
         search.setSingleLine();
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         // landscape keyboards otherwise go full-screen and hide the app
@@ -166,20 +169,29 @@ final class DexScreen {
             sortBtn.setOnClickListener(v -> {
                 android.widget.PopupMenu menu = new android.widget.PopupMenu(a, sortBtn);
                 for (int i = 0; i < SORTS.length; i++) menu.getMenu().add(0, i, i, SORTS[i]);
-                menu.setOnMenuItemClickListener(item -> { sort = item.getItemId(); sortBtn.setText("Sort: " + SORTS[sort] + " ▾"); refresh(); return true; });
+                menu.setOnMenuItemClickListener(item -> { sort = item.getItemId(); sortBtn.setText("Sort: " + SORTS[sort] + " ▾"); sortDir.setText(direction()); refresh(); return true; });
                 menu.show();
             });
-            sortDir = a.button(sortDown ? "9 → 1" : "1 → 9");
-            sortDir.setOnClickListener(v -> { sortDown = !sortDown; sortDir.setText(sortDown ? "9 → 1" : "1 → 9"); refresh(); });
-            bar.addView(sortBtn);
-            bar.addView(sortDir);
+            sortDir = a.button(direction());
+            sortDir.setOnClickListener(v -> { sortDown = !sortDown; sortDir.setText(direction()); refresh(); });
         }
         listBtn = a.button("List");
         carouselBtn = a.button("Carousel");
         listBtn.setOnClickListener(v -> setCarousel(false));
         carouselBtn.setOnClickListener(v -> setCarousel(true));
-        bar.addView(listBtn);
-        bar.addView(carouselBtn);
+        if (sortBtn != null) { // four buttons: they scroll sideways, as the Atlas bar's do, so the search box keeps its room
+            LinearLayout tools = a.hbox();
+            for (Button b : new Button[]{sortBtn, sortDir, listBtn, carouselBtn}) tools.addView(b);
+            android.widget.HorizontalScrollView toolsScroll = new android.widget.HorizontalScrollView(a);
+            toolsScroll.setHorizontalScrollBarEnabled(false);
+            toolsScroll.setHorizontalFadingEdgeEnabled(true);
+            toolsScroll.setFadingEdgeLength(a.dp(24));
+            toolsScroll.addView(tools);
+            bar.addView(toolsScroll, new LinearLayout.LayoutParams(0, WRAP, 1.2f));
+        } else {
+            bar.addView(listBtn);
+            bar.addView(carouselBtn);
+        }
         a.addPaneButtons(bar, this);
         col.addView(bar);
 
@@ -479,7 +491,7 @@ final class DexScreen {
             LinearLayout both = a.hbox();
             LinearLayout left = a.vbox();
             LinearLayout right = a.vbox();
-            left.addView(halfTitle("CATCH RATES"));
+            left.addView(halfTitle("CATCH ODDS"));
             left.addView(catchRates(m));
             right.addView(halfTitle("LOCATIONS"));
             right.addView(guide != null ? guide.places(m) : locations(m), new LinearLayout.LayoutParams(MATCH, 0, 1));
@@ -491,7 +503,7 @@ final class DexScreen {
         } else {
             LinearLayout tabs = a.hbox();
             tabs.setPadding(a.dp(12), 0, a.dp(12), 0);
-            Button loc = a.button("Locations"), rates = a.button("Catch rates");
+            Button loc = a.button("Locations"), rates = a.button("Catch odds");
             a.toggle(loc, !catchTab);
             a.toggle(rates, catchTab);
             loc.setOnClickListener(v -> { catchTab = false; openEntry(open); });
@@ -553,8 +565,8 @@ final class DexScreen {
         boolean showSeason = picked != 1;
         float[] w = showSeason ? new float[]{1.8f, 1.3f, 2.5f, 1.2f, 1.7f, 1.45f, 1f, 1f}
                 : new float[]{1.9f, 1.4f, 3.2f, 1.3f, 1.5f, 1.05f, 1.05f};
-        String[] heads = showSeason ? new String[]{"Type", "Region", "Location", "Levels", "Season", "Morning", "Day", "Night"}
-                : new String[]{"Type", "Region", "Location", "Levels", "Morning", "Day", "Night"};
+        String[] heads = showSeason ? new String[]{"Method", "Region", "Location", "Lv.", "Season", "Morning", "Day", "Night"}
+                : new String[]{"Method", "Region", "Location", "Lv.", "Morning", "Day", "Night"};
         col.addView(row(w, true, heads));
         ListView list = new ListView(a);
         entryList = list;
@@ -607,7 +619,7 @@ final class DexScreen {
                     odds(engine, b, m, true, true), oneHp ? odds(engine, b, m, false, true) : "–"));
         }
         TextView note = dim(a.label("Catch rate " + m.catchRate + ". Worked out the way "
-                + (Base.game.builtIn() ? "PokeMMO Hub's pokedex does." : Catch.NOTE[engine]), 13, false, 0));
+                + (Base.game.builtIn() ? "PokeMMO Hub's Pokédex does." : Catch.NOTE[engine]), 13, false, 0));
         note.setPadding(a.dp(12), a.dp(10), a.dp(12), 0);
         col.addView(note);
         return col;

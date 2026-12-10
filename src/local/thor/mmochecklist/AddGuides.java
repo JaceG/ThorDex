@@ -78,9 +78,9 @@ final class AddGuides {
             a.runOnUiThread(() -> {
                 MainActivity m = Base.main; // the live window: switching guides recreates it while this runs
                 if (m == null || m.isFinishing()) return;
-                new AlertDialog.Builder(m)
-                        .setTitle("Guide updates: " + String.join(", ", names))
-                        .setMessage("Newer versions of " + (ids.size() == 1 ? "this guide are" : "these guides are") + " ready to download. Your settings for them are kept.")
+                new Base.Look(m)
+                        .setTitle("Updates ready")
+                        .setMessage(String.join(", ", names) + "\n\n" + (ids.size() == 1 ? "A newer version is" : "Newer versions are") + " ready to download. Your settings are kept.")
                         .setPositiveButton("Update", (d, w) -> new AddGuides(m, false, ids))
                         .setNegativeButton("Later", null)
                         .show();
@@ -99,12 +99,16 @@ final class AddGuides {
         for (String id : updateNow) maps &= Regions.byId(a, id) != null;
         TextView title = a.label(firstLaunch ? "WHICH GUIDES DO YOU WANT?" : updateNow.isEmpty() ? "ADD A GUIDE" : maps ? "DOWNLOADING MAPS" : "UPDATING GUIDES", 15, true, 0);
         title.setTextColor(MainActivity.ACCENT);
+        title.setPadding(0, 0, 0, a.dp(8));
         sheet.addView(title);
         if (firstLaunch) sheet.addView(dim(a.label("PokeMMO is built in, and its maps download a region at a time. Tick what you want; you can add more later in Options.", 13, false, 4)));
-        ScrollView scroll = new ScrollView(a);
+        ScrollView scroll = new ScrollView(a) { // a long list scrolls, at most 300dp tall, so the sheet keeps clear of the screen's edges
+            @Override protected void onMeasure(int w, int h) { super.onMeasure(w, MeasureSpec.makeMeasureSpec(a.dp(300), MeasureSpec.AT_MOST)); }
+        };
+        scroll.setDefaultFocusHighlightEnabled(false); // no grey box over the list when a download starts by itself
         list = a.vbox();
         scroll.addView(list);
-        sheet.addView(scroll, new LinearLayout.LayoutParams(MATCH, WRAP, 1)); // a long list scrolls; the buttons stay
+        sheet.addView(scroll, new LinearLayout.LayoutParams(MATCH, WRAP));
         status = dim(a.label("Loading the list of guides…", 13, false, 8));
         sheet.addView(status);
         bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
@@ -112,7 +116,7 @@ final class AddGuides {
         bar.setVisibility(View.GONE);
         sheet.addView(bar);
         LinearLayout actions = a.hbox();
-        install = a.button("Install");
+        install = a.button("Download");
         close = a.button(firstLaunch ? "Not now" : "Close");
         a.toggle(install, true);
         canInstall(false);
@@ -158,8 +162,9 @@ final class AddGuides {
             int have = p.region ? Regions.installed(a, p.id) : 0;
             boolean got = have > 0;
             for (Game g : installed) if (!p.region && g.id.equals(p.id)) { got = true; have = g.version; }
-            String state = !got ? "" : have < p.version ? " · update available" : " · installed";
+            String state = !got ? "" : have < p.version ? " · update available" : " · downloaded";
             CheckBox box = new CheckBox(a);
+            box.setDefaultFocusHighlightEnabled(false);
             box.setText(p.name);
             box.setTextSize(16);
             box.setEnabled(!got || have < p.version || p.id.equals(testInstall) || updateNow.contains(p.id)); // a map's panel: again
@@ -167,6 +172,7 @@ final class AddGuides {
             box.setOnCheckedChangeListener((b, on) -> canInstall(anyTicked()));
             LinearLayout row = a.hbox();
             row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, 0, a.dp(10), 0); // the sizes clear of the scrollbar
             row.addView(box, new LinearLayout.LayoutParams(0, WRAP, 1));
             row.addView(dim(a.label((p.platform.isEmpty() ? "" : p.platform.toUpperCase(java.util.Locale.US) + " · ") + Packs.size(p.size) + state, 13, false, 0)));
             list.addView(row);
@@ -224,13 +230,14 @@ final class AddGuides {
         if (maps) Regions.changed(); // the windows alive now, whichever started the download
         if (a.isDestroyed()) return; // this sheet's window was closed or rebuilt while it downloaded: nothing left to update
         bar.setVisibility(View.GONE);
+        install.setVisibility(View.GONE); // nothing left to download from this sheet
         close.setEnabled(true);
         close.setText("Done");
         dialog.setCancelable(true);
         int ok = todo.size() - failed.size();
         if (maps && !games && failed.isEmpty()) { dialog.dismiss(); testInstall = null; a.toast("Maps downloaded"); return; } // straight back to them
-        status.setText((ok > 0 ? ok + (ok == 1 ? " guide" : " guides") + " installed." + (games ? " Switch games in Options → Game." : "") : "")
-                + (failed.isEmpty() ? "" : (ok > 0 ? "\n" : "") + "Couldn't install " + String.join("; ", failed)));
+        status.setText((ok > 0 ? ok + (ok == 1 ? " download" : " downloads") + " finished." + (games ? " Switch games in Options → Game." : "") : "")
+                + (failed.isEmpty() ? "" : (ok > 0 ? "\n" : "") + "Couldn't download " + String.join("; ", failed)));
         // a guide that was open when it was updated reopens on its new files
         for (Packs.Pack p : todo) if ((p.id.equals(Base.game.id) || p.id.equals(testInstall)) && !failedIds.contains(p.id)) {
             testInstall = null;

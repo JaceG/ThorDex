@@ -105,7 +105,7 @@ public class TopActivity extends Base {
             leftView = wild.root; leftScreen = wild;
         } else if (name.equals("Browse")) {
             dexRight = new DexScreen(this, dex(), 2);
-            dexRight.setEntryOnly("Pick a Pokémon on the left.");
+            dexRight.setEntryOnly("Tap a Pokémon on the left.");
             dexLeft = new DexScreen(this, dex(), 2);
             dexLeft.target = m -> dexRight.openMon(m, null);
             dexRight.onOpened = dexLeft::mark; // also when the entry steps to the next Pokémon

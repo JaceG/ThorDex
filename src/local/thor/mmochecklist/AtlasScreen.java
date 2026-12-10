@@ -35,7 +35,7 @@ import java.util.Map;
  * region (Kanto, the Sevii Islands, Hoenn) or one indoor scene, with the guide's pins in the guide's layers. Search
  * covers map names, wild Pokémon and every marker. Data: atlas/atlas.json, from tools/import_romdocs.py.
  */
-final class AtlasScreen {
+public final class AtlasScreen {
     static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
     /** The guide's marker layers: kind, glyph, name. */
     static final String[][] LAYERS = {{"warp", "↗", "Entrances"}, {"item", "●", "Items"}, {"tm", "T", "TMs / HMs"},
@@ -67,8 +67,8 @@ final class AtlasScreen {
         List<String> places() { return areas.isEmpty() ? java.util.Collections.singletonList(name) : areas; }
 
         /** As the guide names a map: "Route 21 · North", or "Cave · part 2". */
-        String title() { return name + (roomLabel != null ? " · " + roomLabel : part > 0 ? (name.equals("Day Care Fields") ? " · Section " : " · part ") + part : ""); }
-        String subtitle() { return roomLabel != null ? roomLabel : world == null ? "Area map" : "Region map"; }
+        String title() { return name + (roomLabel != null ? " · " + roomLabel : part > 0 ? (name.equals("Day Care Fields") ? " · Section " : " · Part ") + part : ""); }
+        String subtitle() { return roomLabel != null ? null : world == null ? "Area map" : "Region map"; } // a room's label is in its title already
     }
 
     final Base a;
@@ -101,6 +101,7 @@ final class AtlasScreen {
     String[] pics; // PokeMMO's: each picture's file name (atlas.json "pics")
     final List<Object[]> packs = new ArrayList<>(); // PokeMMO's: {first map id, region guide id}, by id (atlas.json "packs")
     Regions.Offer offer; // over the map when its region's pictures aren't downloaded
+    ScrollView side; // the panel's scroller: a newly opened map or region starts at its top
     byte[] flags; // as last read
     RogueRun.State run; // Emerald Rogue: the run as Follow last read it (null: none, or no such guide)
     AMap youOn; int youX, youY; // where Follow last saw you
@@ -118,7 +119,7 @@ final class AtlasScreen {
         bar.setPadding(a.dp(16), a.dp(6), a.dp(8), a.dp(6));
         bar.setBackgroundColor(MainActivity.BAR);
         search = new EditText(a);
-        search.setHint(trainers.length() > 0 ? "Find a map, item, or trainer" : "Find a map or item"); // PokeMMO's has no trainers
+        search.setHint("Search the Atlas"); // maps, items and, in a guide, trainers: short, as the bar is narrow
         search.setSingleLine();
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         // landscape keyboards otherwise go full-screen and hide the app
@@ -136,6 +137,8 @@ final class AtlasScreen {
         // the places to go scroll sideways, so a guide with many regions (or Follow) doesn't squeeze them
         HorizontalScrollView placesScroll = new HorizontalScrollView(a);
         placesScroll.setHorizontalScrollBarEnabled(false);
+        placesScroll.setHorizontalFadingEdgeEnabled(true); // a fading right edge says there is more
+        placesScroll.setFadingEdgeLength(a.dp(24));
         LinearLayout places = a.hbox();
         placesScroll.addView(places);
         if (!byRom.isEmpty()) {
@@ -176,7 +179,7 @@ final class AtlasScreen {
         root.addView(chipScroll);
 
         LinearLayout body = a.hbox();
-        ScrollView side = new ScrollView(a);
+        side = new ScrollView(a);
         panel = a.vbox();
         panel.setPadding(a.dp(12), a.dp(4), a.dp(12), a.dp(16));
         side.addView(panel);
@@ -527,6 +530,7 @@ final class AtlasScreen {
 
     /** The whole region, nothing selected. */
     void showRegion() {
+        if (side != null) side.scrollTo(0, 0);
         List<AtlasView.Placed> ps = new ArrayList<>();
         for (AMap m : maps) if (m.world != null && region != null && region.equals(m.region)) ps.add(new AtlasView.Placed(m, m.world[0], m.world[1]));
         map.show(ps, null, null, false);
@@ -537,6 +541,7 @@ final class AtlasScreen {
 
     /** One map: on its region's world, or (indoors) alone or with the rest of its scene. */
     void openMap(AMap m, int[] point) {
+        if (side != null) side.scrollTo(0, 0);
         selected = m;
         if (m.region != null) region = m.region;
         List<AtlasView.Placed> ps = new ArrayList<>();
@@ -577,9 +582,15 @@ final class AtlasScreen {
 
     /** The region guide with this map's picture, or null (another game, or the pictures are built in). */
     Regions.Region packOf(AMap m) {
-        String id = null;
-        for (Object[] p : packs) if ((int) p[0] <= m.id) id = (String) p[1];
+        String id = blockOf(packs, m.id);
         return id == null || !Base.game.builtIn() ? null : Regions.byId(a, id);
+    }
+
+    /** PokeMMO: the game a map id comes from, by atlas.json "packs" ({first id, guide id}, by id); null without them. */
+    public static String blockOf(List<Object[]> packs, int id) {
+        String b = null;
+        for (Object[] p : packs) if ((int) p[0] <= id) b = (String) p[1];
+        return b;
     }
 
     /** A region was downloaded or removed: offer it, or show its pictures. */
@@ -623,11 +634,17 @@ final class AtlasScreen {
         if (clear != null) clear.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
         if (!q.isEmpty()) { renderSearch(q); return; }
         if (selected == null) {
-            title(REGION_NAMES.getOrDefault(region, region == null ? "Atlas" : region), "Select a map to see its encounters");
-            for (AMap m : sorted) if ((m.world != null || pages) && region != null && region.equals(m.region)) row(m.title(), m.subtitle(), "›", () -> { remember(); openMap(m, null); });
-            if (!other.isEmpty()) {
+            title(REGION_NAMES.getOrDefault(region, region == null ? "Atlas" : region), "Tap a map to see its Pokémon");
+            String here = null; // PokeMMO: which game's maps this region is among, so Other areas lists only its own
+            for (AMap m : sorted) if ((m.world != null || pages) && region != null && region.equals(m.region)) {
+                row(m.title(), pages ? m.subtitle() : null, "›", () -> { remember(); openMap(m, null); }); // every one is a region map: no subtitle
+                if (here == null) here = blockOf(packs, m.id);
+            }
+            List<AMap> others = new ArrayList<>();
+            for (int[] id : other) if (here == null || here.equals(blockOf(packs, id[0]))) others.add(maps.get(id[0]));
+            if (!others.isEmpty()) {
                 heading("Other areas");
-                for (int[] id : other) { AMap m = maps.get(id[0]); row(m.name, "Reached by a scripted trip", "›", () -> { remember(); openMap(m, null); }); }
+                for (AMap m : others) row(m.title(), "Not on the region map", "›", () -> { remember(); openMap(m, null); }); // title: "Underwater · Route 129"
             }
             return;
         }
@@ -637,7 +654,7 @@ final class AtlasScreen {
         if (inRun) runSection(m);
         if (m.place != null) placeTiles(m); // PokeMMO: its own encounters, PokeMMO Hub's rows for the place
         else {
-            if (m.wild.isEmpty() && !inRun) panel.addView(GuideEntry.dimmed(a.label("No regular wild encounters in this area.", 14, false, 6)));
+            if (m.wild.isEmpty() && !inRun) panel.addView(GuideEntry.dimmed(a.label("No wild Pokémon here.", 14, false, 6)));
             if (a.listsPlaceMons()) for (Object[] w : m.wild) encounterCard((String) w[0], (JSONArray) w[1]); // tiles beside, in room
             else wildTiles(m);
         }
@@ -734,7 +751,7 @@ final class AtlasScreen {
     void openCluster(List<AtlasView.Placed> ms, List<Pin> ps) {
         String[] names = new String[ps.size()];
         for (int i = 0; i < names.length; i++) names[i] = glyph(ps.get(i).k) + "  " + ps.get(i).t + "  ·  " + layerName(ps.get(i).k);
-        new AlertDialog.Builder(a).setTitle(ps.size() + " nearby markers")
+        new Base.Look(a).setTitle(ps.size() + " nearby markers")
                 .setItems(names, (d, i) -> openPin(ms.get(i).m, ps.get(i)))
                 .setNegativeButton("Close", null).show();
     }
@@ -753,7 +770,7 @@ final class AtlasScreen {
         }
         JSONObject t = p.trainer >= 0 ? trainers.optJSONObject(p.trainer) : null;
         if (t != null) trainerCard(box, t);
-        AlertDialog.Builder d = new AlertDialog.Builder(a).setTitle(p.t).setPositiveButton("OK", null);
+        AlertDialog.Builder d = new Base.Look(a).setTitle(p.t).setPositiveButton("OK", null);
         if (p.to != null && p.to.length > 0 && p.to[0] < maps.size()) d.setNeutralButton("Open destination ↗", (x, w) -> jump(p.to));
         ScrollView scroll = new ScrollView(a);
         scroll.addView(box);
@@ -959,19 +976,22 @@ final class AtlasScreen {
         TextView h = a.label(method, 15, true, 10);
         h.setTextColor(DexScreen.WHITE);
         panel.addView(h);
-        float[] w = {3f, 1.4f, 1.2f};
-        panel.addView(headRow(w, "Pokémon", "Level", "Rate"));
+        float[] w = {2.4f, 1.7f, 1.5f}; // fits Hunt's narrow pane (about 166dp) without wrapping inside a cell
+        panel.addView(headRow(w, "Pokémon", "Lv.", "Chance"));
         for (int i = 0; i < rows.length(); i++) {
             JSONArray r = rows.optJSONArray(i);
             LinearLayout line = a.hbox();
             line.setPadding(a.dp(8), a.dp(4), a.dp(8), a.dp(4));
             line.setBackground(new DexScreen.RowRule(a.dp(8), a.dp(1)));
-            TextView mon = a.label(r.optString(0), 15, false, 0);
+            TextView mon = a.label(r.optString(0), 14, false, 0);
             Dex.Mon m = monNamed(r.optString(0));
             if (m != null) { mon.setTextColor(MainActivity.ACCENT); mon.setOnClickListener(v -> a.openEntry(m, null)); }
             line.addView(mon, new LinearLayout.LayoutParams(0, WRAP, w[0]));
-            line.addView(a.label(r.optString(2), 15, false, 0), new LinearLayout.LayoutParams(0, WRAP, w[1]));
-            line.addView(a.label(GuideEntry.trim(r.optDouble(1)) + "%", 15, false, 0), new LinearLayout.LayoutParams(0, WRAP, w[2]));
+            TextView lv = a.label(r.optString(2), 14, false, 0), chance = a.label(GuideEntry.trim(r.optDouble(1)) + "%", 14, false, 0);
+            lv.setSingleLine();
+            chance.setSingleLine();
+            line.addView(lv, new LinearLayout.LayoutParams(0, WRAP, w[1]));
+            line.addView(chance, new LinearLayout.LayoutParams(0, WRAP, w[2]));
             panel.addView(line);
         }
     }

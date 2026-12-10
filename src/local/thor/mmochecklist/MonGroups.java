@@ -87,7 +87,7 @@ public final class MonGroups extends BaseAdapter {
             min = Math.min(min, r.min);
             max = Math.max(max, r.max);
         }
-        return String.join(", ", how) + " · Lv " + Dex.levels(min, max);
+        return String.join(", ", how) + " · Lv. " + Dex.levels(min, max);
     }
 
     public int getCount() { return lines.size(); }
@@ -119,7 +119,7 @@ public final class MonGroups extends BaseAdapter {
         TextView toggle = (TextView) t[4];
         int id = g.get(0).mon;
         boolean several = !way && g.size() > 1, opened = several && open.contains(id);
-        toggle.setVisibility(several ? View.VISIBLE : View.INVISIBLE); // invisible: the columns stay lined up
+        toggle.setVisibility(several ? View.VISIBLE : compact ? View.GONE : View.INVISIBLE); // invisible: the columns stay lined up; a narrow tile has none and needs the room
         toggle.setText((opened ? "▾ " : "▸ ") + g.size());
         toggle.setContentDescription((opened ? "Hide " : "Show ") + g.size() + " ways to find " + m.name);
         toggle.setOnClickListener(v -> { if (!open.remove(id)) open.add(id); regroup(); });
