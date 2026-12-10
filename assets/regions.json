@@ -15,7 +15,7 @@
    "regions": [
     "Johto"
    ],
-   "size": 11421221
+   "size": 11328527
   },
   {
    "id": "mmo-hoenn",
@@ -31,7 +31,7 @@
    "regions": [
     "Sinnoh"
    ],
-   "size": 18125010
+   "size": 17729205
   },
   {
    "id": "mmo-unova",
@@ -39,7 +39,7 @@
    "regions": [
     "Unova"
    ],
-   "size": 12416337
+   "size": 11801098
   }
  ]
 }
