@@ -457,7 +457,7 @@ public class MainActivity extends Base {
     void showScreensSheet() {
         LinearLayout sheet = vbox();
         sheet.setPadding(dp(12), dp(12), dp(12), dp(12));
-        AlertDialog dialog = new AlertDialog.Builder(this).setView(sheet).create();
+        AlertDialog dialog = new Base.Look(this).setView(sheet).create();
         TextView title = label("TOP-SCREEN LAYOUT", 15, true, 0);
         title.setTextColor(ACCENT);
         sheet.addView(title);

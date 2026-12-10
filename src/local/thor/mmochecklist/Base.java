@@ -115,6 +115,12 @@ abstract class Base extends Activity {
      */
     @Override
     public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        // a dialog that refuses key focus isn't modal: a tap outside it closes it (ACTION_OUTSIDE, in the dialog) and
+        // must not also press what's underneath
+        // (the dialog gets the tap first, as ACTION_OUTSIDE, and is already closed when it reaches this window)
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN)
+            swallowing = openDialog() || Math.abs(outsideDown - e.getDownTime()) < 100;
+        if (swallowing) return true;
         if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && keepPad()) {
             boolean text = textAt(getWindow().getDecorView(), (int) e.getRawX(), (int) e.getRawY());
             if (!text) {
@@ -134,6 +140,38 @@ abstract class Base extends Activity {
     void setTakesPad(boolean takes) {
         int f = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         getWindow().setFlags(takes ? 0 : f, f);
+        takesPad = takes;
+        for (android.app.Dialog d : dialogs) if (d.isShowing()) padFlags(d);
+    }
+
+    boolean takesPad = true, swallowing;
+    long outsideDown; // the down time of the last tap outside a dialog, which the dialog saw first
+    final List<android.app.Dialog> dialogs = new ArrayList<>(); // this window's dialogs: they follow Keep controls too
+
+    /** A dialog takes key focus only when this window would (or it has a text box), so tapping it leaves the controller
+     *  on the game; it still closes on a tap outside it. */
+    void padFlags(android.app.Dialog d) {
+        android.view.Window w = d.getWindow();
+        int f = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        w.setFlags(takesPad || textIn(w.peekDecorView()) ? 0 : f, f);
+        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);
+    }
+
+    boolean openDialog() {
+        dialogs.removeIf(d -> !d.isShowing());
+        return !dialogs.isEmpty();
+    }
+
+    static boolean textIn(android.view.View v) {
+        if (v instanceof android.widget.EditText) return true;
+        if (v instanceof android.view.ViewGroup)
+            for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) if (textIn(((android.view.ViewGroup) v).getChildAt(i))) return true;
+        return false;
+    }
+
+    /** A pick list in a dialog, since a PopupMenu's window always takes key focus: the item picked, by its index. */
+    void pick(String title, List<String> items, java.util.function.IntConsumer picked) {
+        new Look(this).setTitle(title).setItems(items.toArray(new String[0]), (d, i) -> picked.accept(i)).setNegativeButton("Cancel", null).show();
     }
 
     /** Is there a shown text box under this point of the screen? */
@@ -543,10 +581,29 @@ abstract class Base extends Activity {
 
         Look(Base a) { super(a); this.a = a; }
 
+        android.content.DialogInterface.OnCancelListener cancel; // the caller's, called after noting the time
+
+        @Override public Look setOnCancelListener(android.content.DialogInterface.OnCancelListener l) { cancel = l; return this; }
+
         @Override public android.app.AlertDialog create() {
             android.app.AlertDialog d = super.create();
             d.getWindow().setBackgroundDrawable(a.rounded(MainActivity.PANE, 8));
+            a.openDialog(); // drops closed ones
+            a.dialogs.add(d);
+            a.padFlags(d); // before it shows: a tap on it must already leave the controller on the game
+            if (cancel != null) d.setOnCancelListener(cancel);
+            // note a tap outside as the dialog gets it (ACTION_OUTSIDE): it closes before the window under it sees the tap
+            android.view.Window.Callback cb = d.getWindow().getCallback();
+            d.getWindow().setCallback((android.view.Window.Callback) java.lang.reflect.Proxy.newProxyInstance(Base.class.getClassLoader(),
+                    new Class<?>[]{android.view.Window.Callback.class}, (p, m, args) -> {
+                        if (m.getName().equals("dispatchTouchEvent") && ((android.view.MotionEvent) args[0]).getActionMasked() == android.view.MotionEvent.ACTION_OUTSIDE)
+                            a.outsideDown = ((android.view.MotionEvent) args[0]).getDownTime();
+                        try { return m.invoke(cb, args); } catch (java.lang.reflect.InvocationTargetException t) { throw t.getCause(); }
+                    }));
+            d.setOnKeyListener((x, k, e) -> a.keepPad() && (android.view.KeyEvent.isGamepadButton(k)
+                    || k >= android.view.KeyEvent.KEYCODE_DPAD_UP && k <= android.view.KeyEvent.KEYCODE_DPAD_CENTER)); // as in the window
             d.setOnShowListener(x -> {
+                a.padFlags(d); // again, now its views are there: a text box lets it take focus
                 for (int which : new int[]{android.app.AlertDialog.BUTTON_POSITIVE, android.app.AlertDialog.BUTTON_NEGATIVE, android.app.AlertDialog.BUTTON_NEUTRAL}) {
                     Button b = d.getButton(which);
                     if (b == null) continue;

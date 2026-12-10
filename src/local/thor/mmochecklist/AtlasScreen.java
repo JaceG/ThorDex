@@ -492,7 +492,7 @@ public final class AtlasScreen {
     }
 
     void followHelp() {
-        new android.app.AlertDialog.Builder(a)
+        new Base.Look(a)
                 .setTitle("Follow your game in RetroArch")
                 .setMessage("The Atlas opens the map you're on and shows your spot, as you play.\n\n"
                         + "1. Play in RetroArch Nightly (1.22.2 or newer). RetroArch's normal version doesn't answer other apps yet.\n\n"
