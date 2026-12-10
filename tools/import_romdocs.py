@@ -85,8 +85,8 @@ GUIDE = {
     # the contest is held in the National Park, which has no map of its own for it here: the park shows both
     # Mystic Crystal's towers and dungeons have no drawn insides, only a pin on their town's map (Jace, 2026-12-02: put
     # their tables there); each town lists its own area too, to keep its tables
-    # rev 2: its towers' and dungeons' own maps, drawn from the ROM (tools/import_romgaps.py: add_maps)
-    "mystic-crystal": {"rev": 2, "areas": {
+    # rev 2: its towers' and dungeons' own maps, drawn from the ROM (tools/import_romgaps.py: add_maps); 3: its rooms'
+    "mystic-crystal": {"rev": 3, "areas": {
         "National Park": ["3-15"], "Bug Catching Contest": ["3-15"],
         "Ecruteak City": ["4-9"], "Tin Tower": ["4-9"], "Burned Tower": ["4-9"],
         "Violet City": ["10-5"], "Sprout Tower": ["10-5"],
@@ -250,12 +250,12 @@ def add_maps(ad, imgs, slug):
         for p in m["pins"]:
             if p[0] == "warp" and p[4] and isinstance(p[4][0], str):  # a door out to one of the page's maps
                 home = by_key.get(p[4][0])
-                p[4] = [home["id"], p[4][1], p[4][2]] if home else []
-                for q in home["pins"] if home else []:
+                p[4] = [home["id"]] + p[4][1:] if home else []  # ([map] alone: no spot to land on)
+                for q in home["pins"] if home and len(p[4]) == 3 else []:
                     if q[0] in ("indoor", "building", "warp") and (q[1], q[2]) == (p[4][1], p[4][2]) and not q[4]:
                         q[4] = [m["id"], p[1], p[2]]
             elif p[0] == "warp" and p[4]:
-                p[4] = [p[4][0] + mo, p[4][1], p[4][2]]
+                p[4] = [p[4][0] + mo] + p[4][1:]
             elif p[0] == "trainer":
                 p[6] += to
         ad["maps"].append(m)
