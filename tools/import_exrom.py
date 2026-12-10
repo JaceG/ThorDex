@@ -36,7 +36,7 @@ HACKS = {
     "heartandsoul": {"slug": "heart-and-soul", "name": "Pokémon Heart & Soul", "sha1": "79ee6df0869c1773c8c6a5f764afc1f8d833d8bb",
                      "credit": "Pokédex, encounters, items, maps and sprites read from the Pokémon Heart & Soul ROM (by "
                                "lildill01 and the PokemonHnS team), using pokeemerald-expansion 1.15's source for its formats.",
-                     "date": "2026-12-04", "region": "Johto", "regions": [("Kanto", [(19, 63)]), ("Alola", [(9, 19)])]},
+                     "date": "2026-12-04", "rev": 1, "region": "Johto", "regions": [("Kanto", [(19, 63)]), ("Alola", [(9, 19)])]},  # rev 1: hidden items
     # its routes are drawn at random on every run, so its guide is a Pokédex alone (no Atlas, no wild tables)
     "emeraldrogue": {"slug": "emerald-rogue", "name": "Emerald Rogue", "sha1": "7600af1fe08444c850c3c1227fd7dfd81336ae8e",
                      "credit": "Pokédex and items read from the Emerald Rogue ROM (v2.2.1a, by Pokabbie), using its source "
