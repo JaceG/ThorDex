@@ -73,19 +73,23 @@ abstract class Base extends Activity {
      * Keep the controller on the game: ThorDex's windows refuse key focus, so a tap on them leaves it on the game. But a
      * window that Android has just focused (a launch, a search box) must keep taking keys until it loses focus to the
      * game, or Android keeps its screen "focused" with nothing to send keys to, and a controller button then raises
-     * "ThorDex isn't responding" (seen on the Thor, 2026-12-09). So: focusable on resume and while typing, and not
-     * focusable from the moment focus goes elsewhere; a window that never got focus becomes not focusable soon after.
+     * "ThorDex isn't responding" (seen on the Thor, 2026-12-09). So: focusable while ThorDex is the top resumed app (on
+     * the focused screen: a launch, a search box), and not focusable from the moment another screen's app is. Window
+     * focus can't tell: Android keeps each screen's window focused, whichever screen has the controller (measured).
      */
     @Override protected void onResume() {
         super.onResume();
         setTakesPad(true);
-        if (keepPad()) getWindow().getDecorView().postDelayed(() -> { if (!hasWindowFocus() && keepPad()) setTakesPad(false); }, 1000);
+        if (keepPad()) getWindow().getDecorView().postDelayed(() -> { if (!topResumed && keepPad()) setTakesPad(false); }, 1000);
         Saves.watch();
     }
 
-    @Override public void onWindowFocusChanged(boolean has) {
-        super.onWindowFocusChanged(has);
-        if (!has && keepPad()) setTakesPad(false); // the game (or anything else) has the keys now: taps here won't take them
+    boolean topResumed; // on the screen that has the controller, as Android last said
+
+    @Override public void onTopResumedActivityChanged(boolean top) {
+        super.onTopResumedActivityChanged(top);
+        topResumed = top;
+        if (keepPad()) setTakesPad(top); // the game (or anything else) has the keys now: taps here won't take them
     }
 
     /** While ThorDex holds key focus with the controller kept for the game, its buttons and D-pad do nothing here. */
@@ -112,8 +116,15 @@ abstract class Base extends Activity {
     public boolean dispatchTouchEvent(android.view.MotionEvent e) {
         if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && keepPad()) {
             boolean text = textAt(getWindow().getDecorView(), (int) e.getRawX(), (int) e.getRawY());
-            if (!text) ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
-                    .hideSoftInputFromWindow(getWindow().getDecorView().getWindowToken(), 0);
+            if (!text) {
+                ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                        .hideSoftInputFromWindow(getWindow().getDecorView().getWindowToken(), 0);
+                if (getCurrentFocus() instanceof android.widget.EditText) { // or Android shows the keyboard again on its own
+                    android.view.View root = getWindow().getDecorView();
+                    root.setFocusableInTouchMode(true);
+                    root.requestFocus();
+                }
+            }
             if (text) setTakesPad(true); // giving it up waits for the focus to go: see onResume
         }
         return super.dispatchTouchEvent(e);

@@ -75,7 +75,7 @@ final class OptionsScreen {
         body.addView(row("Keep controls on the game", "Tapping ThorDex leaves the controller on your game. Right after ThorDex opens, or while you "
                 + "type in a search box, ThorDex has it, and its buttons do nothing: tap the game once to get it back.", Base.keepPad() ? "On" : "Off", false, () -> {
             Base.prefs.edit().putBoolean("keepPad", !Base.keepPad()).apply();
-            for (Base w : new Base[]{Base.main, Base.top}) if (w != null) w.setTakesPad(!Base.keepPad() || w.hasWindowFocus()); // a focused window lets go when focus does
+            for (Base w : new Base[]{Base.main, Base.top}) if (w != null) w.setTakesPad(!Base.keepPad() || w.topResumed); // the focused screen's window lets go when focus does
             refresh();
         }));
 
