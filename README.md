@@ -12,7 +12,7 @@ app itself is about 4 MB.
 
 ![The Hunt layout in the Emerald Imperium guide: Route 101 with a dot where you're standing, beside the Pokémon that live there](docs/screenshots-dex/atlas-map.jpg)
 
-**[▶ Watch a ROM hack guide in 43 seconds](https://getthordex.com/media/atlas.mp4)** (Crystal Legacy: Add a guide, the Atlas, a door, a trainer's team, Swap screens)
+**[▶ Watch a ROM hack guide in 43 seconds](https://getthordex.com/media/atlas.mp4)** (Add a guide, Crystal Legacy's Atlas and a door, Follow and item pins in Emerald Imperium, Emerald Rogue's This run, Swap screens)
 
 ## What's in a guide
 
