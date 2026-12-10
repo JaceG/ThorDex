@@ -545,6 +545,13 @@ def versions(html, slug=""):
     return [["" if i == 0 else v, label] for i, (v, label) in enumerate(found)]
 
 
+def hidden_areas(slug):
+    """The guide's areas whose maps tools/import_romatlas.py left out as the base game's leftovers ("hide": Ceruleum's
+    Altering Cave, Battle Pike and Battle Pyramid, with Emerald's own tables): their lists aren't the hack's."""
+    path = os.path.join(ROMATLAS, slug + ".json")
+    return set(json.load(open(path))["ATLASDATA"].get("hide", [])) if os.path.isfile(path) else set()
+
+
 def import_guide(slug, names, ver="", page=None):
     """ver: a game version's folder ("f"): only its dex.db and sprites are built there, beside the default version's.
     page: (html, const) for a guide that isn't a ROMDocs page (tools/import_pc.py): const(name) gives the same data a
@@ -557,6 +564,8 @@ def import_guide(slug, names, ver="", page=None):
     if not isinstance(DATA, list) or not isinstance(DX, list):
         print(f"{slug}: skipped, its encounters or Pokédex aren't plain data")
         return False
+    if not raw:
+        DATA = [a for a in DATA if a["name"] not in hidden_areas(slug)]
     name = names.get(slug) or const("HACKNAME") or slug
     region = const("REGION") or name
 

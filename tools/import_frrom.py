@@ -82,7 +82,11 @@ HACKS = {
     "rocketedition": {"slug": "rocket-edition", "name": "Fire Red Rocket Edition", "sha1": "033d05374ae34eb84fae62c693ca8f3da23dd1bd",
                       "credit": "Pokédex, encounters, items, maps and sprites read from the Fire Red Rocket Edition ROM (by colonelsalt), "
                                 "using the pret FireRed decompilation for its formats.",
-                      "date": "2020-08-29", "rev": 1, "connected_first": True},  # v1.02's own date unconfirmed: the hack's source release on GitHub
+                      "date": "2020-08-29", "rev": 1, "connected_first": True,  # v1.02's own date unconfirmed: the hack's source release on GitHub
+                      # FireRed's Six Island, untouched (layout, people, doors), in the section the hack renamed "Courtroom"
+                      # for its own room 1.119. No script in the ROM warps to it or to its four rooms; the reader walked in
+                      # from Water Path, off the connection FireRed's Ruin Valley left on the hack's Cerulean Cave (3.61)
+                      "leftover": [(3, 18)]},
     "ultraviolet": {"slug": "ultra-violet", "name": "Ultra Violet", "sha1": "3b6c51d8fb6b513bdd01b7bda3ed8965bc985d58",
                     "credit": "Pokédex, encounters, items, maps and sprites read from the Ultra Violet ROM (by LocksmithArmy), "
                               "using the pret FireRed decompilation for its formats.",
@@ -713,7 +717,7 @@ def base_game(game):
 
 
 def leftovers(r, maps, reach, place):
-    """(leftovers, inherited, old): the base game's maps a hack on a new region left in its ROM, among those reached.
+    """(leftovers, inherited, old, base): the base game's maps a hack on a new region left in its ROM, among those reached.
 
     Such a hack builds its region in new map slots and renames the base game's map sections for its own places, so
     each untouched map left in a section takes the new place's name: Petalburg City's map as Ceruleum's "Pastoral
@@ -721,7 +725,7 @@ def leftovers(r, maps, reach, place):
     trainers and items. inherited: every map with the base game's layout in the base game's slot under a name that
     isn't the base game's for that slot (place: {map section: name} as the hack's ROM has them); leftovers: those
     that were towns or routes there; old: every town and route of the base game still in its slot with its layout,
-    whatever it is called. A room among the inherited may be one the hack uses (its new town's door into Emerald's
+    whatever it is called; base: every such map, rooms too. A room among the inherited may be one the hack uses (its new town's door into Emerald's
     Pokémon Center, a ship boarded in a cutscene), so which rooms go with the leftovers is the caller's reach.
 
     Only in a hack whose region isn't the base game's: where at least half the towns and routes reached are still
@@ -729,7 +733,7 @@ def leftovers(r, maps, reach, place):
     (Ashes Journey calls Viridian City "Auora Springs"; Rocket Edition's courtroom hangs off Six Island's map)."""
     if not os.path.isfile(os.path.join(ROMS, BASE_ROMS[r.game])):  # (FireRed's is optional: main()'s vanilla check)
         print("  the base game's ROM isn't in data-src/roms: its leftover maps aren't looked for")
-        return set(), set(), set()
+        return set(), set(), set(), set()
     br, bmaps, bplace = base_game(r.game)
 
     def is_base(c):  # the base game's layout in the base game's slot
@@ -740,15 +744,16 @@ def leftovers(r, maps, reach, place):
     def named_as_base(c):
         return c in bmaps and key_of(place.get(maps[c]["mapsec"]) or "?") == key_of(bplace.get(bmaps[c]["mapsec"]) or "")
     open_air = lambda m: m["type"] in (1, 2, 3, 6)  # town, city, route, ocean route
-    inherited = {c for c in maps if is_base(c) and place.get(maps[c]["mapsec"]) and bplace.get(bmaps[c]["mapsec"]) and not named_as_base(c)}
-    old = {c for c in maps if is_base(c) and open_air(bmaps[c])}
+    base = {c for c in maps if is_base(c)}
+    inherited = {c for c in base if place.get(maps[c]["mapsec"]) and bplace.get(bmaps[c]["mapsec"]) and not named_as_base(c)}
+    old = {c for c in base if open_air(bmaps[c])}
     left = inherited & reach & old
     roads = [c for c in reach if open_air(maps[c]) or maps[c]["conns"]]  # (a hack may not keep map types: Crestfall's are all 0)
     kept = sum(named_as_base(c) for c in roads)
     if left:
         print(f"  {len(left)} towns and routes are the base game's maps under new names; {kept} of {len(roads)} are the base game's "
               f"places in their slots: " + ("the base region is the game's, so they stay" if 2 * kept >= len(roads) else "leftovers"))
-    return (left, inherited, old) if 2 * kept < len(roads) else (set(), set(), set())
+    return (left, inherited, old, base) if 2 * kept < len(roads) else (set(), set(), set(), set())
 
 
 def reachable(r, maps, ferry=False, block=()):
@@ -1245,8 +1250,15 @@ def prim_split(r, prim):
     with FireRed's for its Kanto maps (Brisk Emerald, Heart and Soul), so in one that kept Emerald's sizes each primary
     has its own: more than 512 tiles is FireRed's 640 / 640 / 7, else Emerald's 512 / 512 / 6 (one split for the whole
     game drew the other kind in stripes and magenta). A hack that grew the metatiles (R.O.W.E.'s 2048) keeps its own."""
-    if r.game == "fr" or r.NMETA > 640 or prim is None or r.ptr(prim + 4) is None or not r.d[prim]:
+    if r.NMETA > 640 or prim is None or r.ptr(prim + 4) is None or not r.d[prim]:
         return r.NMETA, r.NTILE, r.NPAL
+    if r.game == "fr":
+        # a FireRed hack whose primaries are Emerald's size, 512 tiles of picture and 512 metatiles before their
+        # attributes (GS Chronicles): its secondary's start there, with FireRed's 7 palettes. Read as 640, the
+        # secondary's first 128 tiles and metatiles came out blank: dark patches over its towns.
+        small = len(r.tile_data(prim)) <= 32 * 512 and None not in (r.ptr(prim + 12), r.ptr(prim + 20)) \
+            and r.ptr(prim + 20) - r.ptr(prim + 12) == 512 * r.MTSIZE
+        return (512, 512, r.NPAL) if small else (r.NMETA, r.NTILE, r.NPAL)
     return (640, 640, 7) if len(r.tile_data(prim)) > 32 * 512 else (512, 512, 6)
 
 
@@ -1272,7 +1284,7 @@ def world(r, place, name_of, ikey, atlas=True, connected_first=False, ferry=Fals
         if gaps and gaps.most_common(1)[0][0] == 640 * 24:
             r.MTSIZE = 24
     start, reach = reachable(r, maps, ferry)
-    left = leftovers(r, maps, reach, place)[0]
+    left = leftovers(r, maps, reach, place)[0] | getattr(r, "leftover", set()) & reach  # (and HACKS' own: Rocket Edition's)
     if left:  # without them, and without what only they lead to
         was, reach = reach, reachable(r, maps, ferry, left)[1]
         print(f"  left out with them: {len(was - reach - left)} maps only they lead to")
@@ -1637,6 +1649,7 @@ def main(args):
         r.at["map_groups"], r.group_xor = hack["map_groups"]
     r.at.update(hack.get("at", {}))
     r.fairy, r.nmoves, r.body_colors, r.skip = hack.get("fairy"), hack.get("nmoves"), hack.get("colors", True), hack.get("skip", ())
+    r.leftover = set(hack.get("leftover", ()))
     if "mapsecs" in hack:  # map sections named past FireRed's (Crystal Advance's to 0xF3)
         r.MAPSECS = hack["mapsecs"]
     c = build(r, sevii=hack.get("sevii", "Sevii Islands"), names=hack.get("names"), connected_first=hack.get("connected_first", False),

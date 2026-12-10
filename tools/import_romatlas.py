@@ -55,8 +55,10 @@ GAMES = {
     "ceruleum": {"rom": "ceruleum.gba", "regions": [(0x100, "Ceruleum")],  # one new region, on Hoenn's and Kanto's sections
                  "trainers": {"anchor": "CALVIN", "stride": 48, "party": -15, "size": 13, "class": -3, "pic": -1, "mon": (36, 20, 26)},
                  "portraits": {"pics": 0x6796B4, "pals": 0x6796BC, "stride": 32},
-                 # (its "Altering Cave" is Emerald's, with Emerald's tables, its one door on Emerald's Route 103: no map)
-                 "areas": {"Blackstone Rd. West": ["0.121"], "Blackstone Rd. East": ["0.123"]}},
+                 # Altering Cave, Battle Pike and Battle Pyramid are Emerald's, with Emerald's own tables (the cave's one
+                 # door is on Emerald's Route 103): leftovers, named here so read() lists them as lists to hide
+                 "areas": {"Altering Cave": ["24.106"], "Battle Pike": ["26.39"], "Battle Pyramid": ["26.26"],
+                           "Blackstone Rd. West": ["0.121"], "Blackstone Rd. East": ["0.123"]}},
     "classic": {"rom": "classic.gba"},
     "crestfall": {"rom": "crestfall.gba", "regions": [(0x100, "Crestfall")],  # one new region, on Hoenn's and Kanto's sections
                   "trainers": {"anchor": "Calvin", "stride": 52, "party": -24, "size": (-2, 3), "class": -4, "pic": -1,
@@ -167,7 +169,16 @@ def tileset_format(r, maps):
     prims = {m["ts"][0] for m in maps.values() if m["ts"][0] is not None}
     gap = max((r.ptr(t + 16) - r.ptr(t + 12) for t in prims if r.ptr(t + 12) is not None and r.ptr(t + 16) is not None
                and r.ptr(t + 16) > r.ptr(t + 12)), default=0)
-    nmeta, size = next(((n, z) for n in (512, 640, 1024, 2048) for z in (16, 24) if n * z == gap), (512, 16))
+    nmeta, size = next(((n, z) for n in (512, 640, 1024, 2048) for z in (16, 24) if n * z == gap), (None, 16))
+    if nmeta is None:
+        # a primary of a length of its own (Elite Redux's 600 metatiles): the map cells say how wide the metatile is.
+        # Bit 11 is the top of Emerald's collision and never set there; where many cells set it, it is the secondary's
+        # bit of a 12-bit metatile. Read as 10 bits, each secondary metatile drew as the primary's of the same
+        # number: Elite Redux's towns in stripes, its rooms with black holes.
+        cells = [r.u16(m["grid"] + 2 * j) for m in list(maps.values())[::5] for j in range(0, m["w"] * m["h"], 3)]
+        nmeta = 2048 if 5 * sum(c >> 11 & 1 for c in cells) > len(cells) else 512
+        if nmeta == 2048:
+            print("  map cells hold 12 bits of metatile: 2048 to a primary tileset")
     mask = {512: 0x3FF, 640: 0x3FF, 1024: 0x7FF, 2048: 0xFFF}[nmeta]  # the metatiles, primary and secondary
 
     def tiles(ts):
@@ -480,6 +491,9 @@ def read(slug, game):
     scripts = lambda m: [o["script"] for o in m["objects"]] + [x["script"] for x in m["coords"]] \
         + [b["script"] for b in m["bgs"] if b["kind"] < 5] + F.map_scripts(r, m)
 
+    F.PRET = os.path.join(ROOT, "data-src", "pokefirered" if r.game == "fr" else "pokeemerald")  # (for pret_labels())
+    via = {}  # map -> the map whose door, connection or script first led to it
+
     def flood(seeds, block=()):
         reach, todo = set(seeds), list(seeds)
         while todo:
@@ -496,10 +510,14 @@ def read(slug, game):
                     continue
                 reach.add(t)
                 todo.append(t)
+                via.setdefault(t, c)
         return {c for c in reach if c[0] < 0xFF and maps[c]["mapsec"] in place}
     reach = flood(seeds)
     # the base game's towns and routes left in the ROM under the hack's names for their sections (F.leftovers()) aren't
-    # drawn. Nor is a map of the base game's under a new name the guide's area by that name alone. It is drawn where
+    # drawn. Nor is a map of the base game's the guide's area by its name alone, new or old (ROMDocs lists every table
+    # the ROM holds: RiverTeal's two "Victory Road" maps are Emerald's, with Emerald's trainers), unless under its own
+    # old name the guide lists Pokémon there the base game doesn't have: then the hack gave it encounters of its own
+    # and uses it, by a way not seen here (Crestfall's Safari Zone: Emerald's maps, Pikipek and Glimmet). It is drawn where
     # the hack's own maps lead to it, by a door (a Pokémon Center it reuses) or a script's warp; with a door on an old
     # town or route it is that one's house or cave (Ceruleum's "Bammobo" rooms off Petalburg City; Crestfall's
     # "Whitecaps", the Cave of Origin, off Sootopolis). One that stands apart is drawn if a kept map's script sends the
@@ -507,9 +525,13 @@ def read(slug, game):
     # in it (people, doors, signs: it uses the room, by a way not seen here), or if it is all the guide's area has
     # (Elysium's Jade Cave, Navel Rock's rooms with the hack's own encounters); one just as the base game has it, that
     # nothing reaches, is left out (Emerald's moving truck as Ceruleum's "Xatu's Nest", the S.S. Anne's cabins in Elysium).
-    left, inherited, old = F.leftovers(r, maps, reach, place_raw)
+    left, inherited, old, base_maps = F.leftovers(r, maps, reach, place_raw)
     if left:
-        own = flood([c for c in seeds if c not in inherited or f"{c[0]}.{c[1]}" in game.get("seeds", [])], left)
+        known = {F.key_of(n) for n in name_list(F.base_game(r.game)[0], "BULBASAUR", "IVYSAUR", 1).values()}
+        new_mons = {a["name"] for a in DATA for row in a["rows"] for t in R.by_part(row).values() for _, e in R.flat(t)
+                    if F.key_of(e[0]) not in known}  # areas whose lists hold a Pokémon the base game lacks
+        own = flood([c for c in seeds if c not in base_maps or f"{c[0]}.{c[1]}" in game.get("seeds", [])
+                     or c not in inherited and place[maps[c]["mapsec"]] in new_mons], left)
         gone = lambda c: c in left or c in old and c not in own
         was, reach, seen, apart = reach, set(own), set(), []
         for c in seeds:
@@ -531,16 +553,37 @@ def read(slug, game):
         changed = [p for p in apart if any(k not in base or events(maps[k]) != events(base[k]) for k in p)]
         reach |= set().union(*changed)
         named = lambda cs: {place[maps[k]["mapsec"]] for k in cs if maps[k]["mapsec"] in place} & set(areas)
-        only = [p for p in apart if p not in changed and named(p) - named(reach)]
+        only = [p for p in apart if p not in changed and named(p & inherited) - named(reach)]  # (a place of the hack's own naming)
         reach |= set().union(*only)
         print(f"  left out: {len(left)} of them and {len(was - reach - left)} maps off them or that nothing reaches; of the base game's "
               f"rooms under new names, {len(own & inherited)} are reached by a door or a warp, {n} by a scripted trip, "
               f"{len(set().union(*changed) & inherited)} are kept because the hack changed them, "
               f"{len(set().union(*only) & inherited)} because they are all an area of the guide's has: {sorted(set().union(*map(named, only)))}")
+        # a room of the base game's still under the base game's place name, which isn't a place of the guide's (the
+        # Pokémon Center 2F Crestfall's Veldtmoor City reuses, in a section it left as "Sootopolis City"): it is part
+        # of the place whose door leads to it, so the base game's name doesn't show. Its label is pret's all the same.
+        # Not a cave: the game itself shows that name on entering one (Ceruleum's Terra Cave).
+        bplace, labels = F.base_game(r.game)[2], F.pret_labels(maps, place)
+        stray = lambda c: c in base and place.get(maps[c]["mapsec"]) and place[maps[c]["mapsec"]] not in areas and inside(maps[c]) \
+            and F.key_of(place_raw[maps[c]["mapsec"]]) == F.key_of(bplace.get(base[c]["mapsec"]) or "")
+        moved = {}
+        for c in sorted(reach):
+            k = c
+            while stray(k) and k in via:
+                k = via[k]
+            if stray(c) and not stray(k):
+                moved[c] = maps[k]["mapsec"]
+        if moved:
+            print(f"  {len(moved)} rooms under the base game's place names, named for the place that leads to them: "
+                  + ", ".join(sorted({f"{place[maps[c]['mapsec']]} -> {place[sec]}" for c, sec in moved.items()})))
+        lost = named(was) - named(reach)  # the guide's areas that were on a map and are on none now
+        for c, sec in moved.items():
+            maps[c]["mapsec"] = sec
+    else:
+        labels, lost = F.pret_labels(maps, place), None
     print(f"  {len(maps)} maps, {len(reach)} reachable from {len(seeds)} in the guide's areas")
 
-    F.PRET = os.path.join(ROOT, "data-src", "pokefirered" if r.game == "fr" else "pokeemerald")
-    room = F.room_labels(maps, reach, place, F.pret_labels(maps, place), True, floors=r.game == "fr")
+    room = F.room_labels(maps, reach, place, labels, True, floors=r.game == "fr")
     room.update({tuple(map(int, k.split("."))): v for k, v in game.get("labels", {}).items()})
 
     # tables: what it finds, it uses
@@ -594,7 +637,17 @@ def read(slug, game):
         mine = [s for s in dict.fromkeys(subs.get(e["name"], [])) if e.get("roomLabel") and bare(s) == bare(e["roomLabel"])]
         if e["wl"] and mine:
             e["ws"] = mine
-    R.alias_areas(ad["maps"], game.get("areas"))
+    # an area whose maps the leftover rule left out whole (by its name, or the maps GAMES "areas" gives it) was the
+    # base game's: its list is the base game's too, and import_romdocs leaves it out ("hide")
+    table, drawn = game.get("areas") or {}, {e["key"] for e in ad["maps"]}
+    if lost is not None:
+        lost |= {a for a, w in table.items() if not drawn & set(w)}
+        table = {a: {k: v for k, v in w.items() if k in drawn} if isinstance(w, dict) else [k for k in w if k in drawn]
+                 for a, w in table.items() if a not in lost}
+        ad["hide"] = sorted(lost - {e["name"] for e in ad["maps"]} - set(table))
+        if ad["hide"]:
+            print(f"  lists to hide, their places left out as the base game's: {', '.join(ad['hide'])}")
+    R.alias_areas(ad["maps"], table)
     unnamed = sorted({e["name"] for e in ad["maps"]} - set(areas))
     print(f"  areas with maps: {len({e['name'] for e in ad['maps']} & set(areas))} of {len(areas)}; "
           f"places not among the guide's areas: {len(unnamed)}")
@@ -627,6 +680,9 @@ def merge(parts):
         out["portraits"] += ad["portraits"]
         out["other"] += [i + mo for i in ad["other"]]
         imgs += im
+    # (a list is hidden only if no part of the game has a map for it)
+    out["hide"] = sorted(set().union(*(ad.get("hide", []) for ad, _ in parts))
+                         - {n for e in out["maps"] for n in [e["name"]] + [a[0] for a in e.get("areas", [])]})
     return out, imgs
 
 
