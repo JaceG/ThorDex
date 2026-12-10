@@ -10,8 +10,11 @@ NEW (or those named):
 - each DIR: what differs, part by part: pack.json fields, dex.db tables (rows added, removed, changed), the Atlas (maps,
   pins by kind, wild tables, overview placement and regions), pictures and sprites.
 Exits 1 if any id changed or a version doesn't match its content; differences from the DIRs are for reading.
+
+--set-versions first writes each NEW pack's version by one rule: the live version if its content is the same as
+live, else one above the highest of live and every DIR's version for it (builds made elsewhere for testing).
 """
-import argparse, hashlib, io, json, os, sqlite3, sys, tempfile, urllib.request, zipfile
+import argparse, hashlib, io, json, os, re, sqlite3, sys, tempfile, urllib.request, zipfile
 
 FEED = "https://dl.getthordex.com/packs/"
 
@@ -116,12 +119,22 @@ def explain(slug, new, old, label):
     return out
 
 
+def set_version(pack_dir, version):
+    """Writes pack.json's version, leaving every other byte as it was."""
+    p = os.path.join(pack_dir, "pack.json")
+    text = open(p, encoding="utf-8").read()
+    new, n = re.subn(r'("version":\s*)\d+', lambda m: m[1] + str(version), text, count=1)
+    assert n == 1 and json.loads(new)["version"] == version, p
+    open(p, "w", encoding="utf-8").write(new)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("new")
     ap.add_argument("slugs", nargs="*")
     ap.add_argument("--against", action="append", default=[])
     ap.add_argument("--cache", default=os.path.join(tempfile.gettempdir(), "thordex-live-packs"))
+    ap.add_argument("--set-versions", action="store_true")
     a = ap.parse_args()
     os.makedirs(a.cache, exist_ok=True)
     live = {p["id"]: p for p in json.load(urllib.request.urlopen(FEED + "packs.json"))["packs"]}
@@ -131,11 +144,25 @@ def main():
         new = files(os.path.join(a.new, slug))
         version = json.loads(new["pack.json"])["version"]
         lines = []
+        old = None
         if slug in live:
             z = os.path.join(a.cache, live[slug]["url"])
             if not os.path.isfile(z):
                 urllib.request.urlretrieve(FEED + live[slug]["url"], z)
             old = files(z)
+        if a.set_versions:
+            others = [json.load(open(os.path.join(d, slug, "pack.json")))["version"] for d in a.against
+                      if os.path.isfile(os.path.join(d, slug, "pack.json"))]
+            if old and content(new) == content(old):
+                want = live[slug]["version"]
+            else:
+                want = max(others + ([live[slug]["version"]] if old else []), default=version - 1) + 1
+            if want != version:
+                set_version(os.path.join(a.new, slug), want)
+                lines.append(f"version set: {version} -> {want}")
+                new = files(os.path.join(a.new, slug))
+                version = want
+        if old:
             tn, to = tables(new["dex.db"]), tables(old["dex.db"])
             for t in ("pokemon", "item"):
                 moved = [(k, v, ids(tn, t).get(k)) for k, v in ids(to, t).items() if ids(tn, t).get(k) != v]
