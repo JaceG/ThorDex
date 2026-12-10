@@ -166,7 +166,8 @@ HACKS = {
     "gschronicles": {"slug": "gs-chronicles", "name": "GS Chronicles", "sha1": "25f8840ecb58e584edf18ffde35f845e94f3f17c",
                      "credit": "Pokédex, encounters, items, maps and sprites read from the GS Chronicles ROM, "
                                "using the pret FireRed decompilation and CFRU's source for its formats.",
-                     "date": "2026-06-30", "rev": 0, "connected_first": True,  # the Thor file's date: the ROM shows no version
+                     "date": "2026-06-30", "rev": 1, "connected_first": True,  # the Thor file's date: the ROM shows no version
+                     # rev 1: without FireRed's maps left under its names (leftovers(): Seven Island as "Pewter City")
                      "kanto": "Johto", "sevii": "Kanto",  # its map sections after Johto's: Pewter City, Routes 3-6
                      "evos": EVOS_CFRU, "tutors": False,  # CFRU on FireRed 1.0
                      "nmoves": 938,  # its last move, Rapid Flow (937), then "F-"
@@ -684,10 +685,73 @@ def map_scripts(r, m):
     return out
 
 
-def reachable(r, maps, ferry=False):
+def place_names(r):
+    """{map section: name}, from the game's own table."""
+    if r.game == "fr":
+        # MAPSECS: a hack that names sections before Kanto's or after FireRed's (Anime Version's Orange Islands)
+        return {s: tidy(r.text(r.ptr(r.at["map_names"] + 4 * (s - KANTO_MAPSEC)))) for s in range(*getattr(r, "MAPSECS", (KANTO_MAPSEC, MAPSEC_NONE)))}
+    if getattr(r, "place", None):  # a reader that read them itself (tools/import_emdecomp.py: past a gap, past 0xFF)
+        return r.place
+    rm, place = r.at["region_map"], {}  # Emerald's and Ruby's region map entries: x, y, width, height, the name
+    while len(place) < 0xFF and r.ptr(rm + 8 * len(place) + 4) is not None:
+        place[len(place)] = tidy(r.text(r.ptr(rm + 8 * len(place) + 4)))
+    return place
+
+
+BASE_ROMS = {"fr": "firered.gba", "e": "emerald.gba", "r": "ruby.gba"}
+
+
+@functools.lru_cache(maxsize=None)
+def base_game(game):
+    """(ROM, maps, place names) of the game a hack is built on: data-src/roms/firered.gba, emerald.gba or ruby.gba."""
+    r = Rom(os.path.join(ROMS, BASE_ROMS[game]))
+    return r, read_maps(r), place_names(r)
+
+
+def leftovers(r, maps, reach, place):
+    """(leftovers, inherited, old): the base game's maps a hack on a new region left in its ROM, among those reached.
+
+    Such a hack builds its region in new map slots and renames the base game's map sections for its own places, so
+    each untouched map left in a section takes the new place's name: Petalburg City's map as Ceruleum's "Pastoral
+    Rd.", Seven Island's as GS Chronicles' "Pewter City", in front of the real one, with FireRed's or Emerald's
+    trainers and items. inherited: every map with the base game's layout in the base game's slot under a name that
+    isn't the base game's for that slot (place: {map section: name} as the hack's ROM has them); leftovers: those
+    that were towns or routes there; old: every town and route of the base game still in its slot with its layout,
+    whatever it is called. A room among the inherited may be one the hack uses (its new town's door into Emerald's
+    Pokémon Center, a ship boarded in a cutscene), so which rooms go with the leftovers is the caller's reach.
+
+    Only in a hack whose region isn't the base game's: where at least half the towns and routes reached are still
+    the base game's place in its slot, the base region is the game's, and a renamed map is that game's own
+    (Ashes Journey calls Viridian City "Auora Springs"; Rocket Edition's courtroom hangs off Six Island's map)."""
+    if not os.path.isfile(os.path.join(ROMS, BASE_ROMS[r.game])):  # (FireRed's is optional: main()'s vanilla check)
+        print("  the base game's ROM isn't in data-src/roms: its leftover maps aren't looked for")
+        return set(), set(), set()
+    br, bmaps, bplace = base_game(r.game)
+
+    def is_base(c):  # the base game's layout in the base game's slot
+        m, b = maps[c], bmaps.get(c)
+        return b is not None and (m["w"], m["h"]) == (b["w"], b["h"]) \
+            and r.d[m["grid"]:m["grid"] + 2 * m["w"] * m["h"]] == br.d[b["grid"]:b["grid"] + 2 * b["w"] * b["h"]]
+
+    def named_as_base(c):
+        return c in bmaps and key_of(place.get(maps[c]["mapsec"]) or "?") == key_of(bplace.get(bmaps[c]["mapsec"]) or "")
+    open_air = lambda m: m["type"] in (1, 2, 3, 6)  # town, city, route, ocean route
+    inherited = {c for c in maps if is_base(c) and place.get(maps[c]["mapsec"]) and bplace.get(bmaps[c]["mapsec"]) and not named_as_base(c)}
+    old = {c for c in maps if is_base(c) and open_air(bmaps[c])}
+    left = inherited & reach & old
+    roads = [c for c in reach if open_air(maps[c]) or maps[c]["conns"]]  # (a hack may not keep map types: Crestfall's are all 0)
+    kept = sum(named_as_base(c) for c in roads)
+    if left:
+        print(f"  {len(left)} towns and routes are the base game's maps under new names; {kept} of {len(roads)} are the base game's "
+              f"places in their slots: " + ("the base region is the game's, so they stay" if 2 * kept >= len(roads) else "leftovers"))
+    return (left, inherited, old) if 2 * kept < len(roads) else (set(), set(), set())
+
+
+def reachable(r, maps, ferry=False, block=()):
     """The maps a new game reaches from its first map by warps, connections and the warps its scripts make. ferry: a
     script starting the Seagallop ferry reaches its docks too (Vermilion, One to Seven Island, Cinnabar; not Navel Rock
-    or Birth Island, which take event tickets): Ultra Violet's 4-Points Isle is a ride from One Island's harbor."""
+    or Birth Island, which take event tickets): Ultra Violet's 4-Points Isle is a ride from One Island's harbor.
+    block: maps never entered (leftovers())."""
     start = getattr(r, "start", None)  # (tools/import_frdecomp.py finds it in the code itself)
     if start is None:
         site = r.start_site
@@ -707,7 +771,7 @@ def reachable(r, maps, ferry=False):
         if ferry and "ferry" in to:
             to += [tuple(r.d[r.at["ferry"] + 4 * i:r.at["ferry"] + 4 * i + 2]) for i in range(9)]
         for t in to:
-            if t in maps and t not in seen:
+            if t in maps and t not in seen and t not in block:
                 seen.add(t)
                 todo.append(t)
     return start, seen
@@ -863,15 +927,7 @@ def build(r, atlas=True, sprites=True, sevii="Sevii Islands", names=None, connec
     names, evos = names or {}, evos or {}
     for k, v in r.at.items():
         print(f"  {k:20s} {v + 0x08000000:#09x}" if isinstance(v, int) else f"  {k:20s} {len(v)} entries")  # ({class: name}: import_emdecomp)
-    if r.game == "fr":
-        # MAPSECS: a hack that names sections before Kanto's or after FireRed's (Anime Version's Orange Islands)
-        place = {s: tidy(r.text(r.ptr(r.at["map_names"] + 4 * (s - KANTO_MAPSEC)))) for s in range(*getattr(r, "MAPSECS", (KANTO_MAPSEC, MAPSEC_NONE)))}
-    elif getattr(r, "place", None):  # a reader that read them itself (tools/import_emdecomp.py: past a gap, past 0xFF)
-        place = r.place
-    else:  # Emerald's and Ruby's region map entries: x, y, width, height, the name
-        rm, place = r.at["region_map"], {}
-        while len(place) < 0xFF and r.ptr(rm + 8 * len(place) + 4) is not None:
-            place[len(place)] = tidy(r.text(r.ptr(rm + 8 * len(place) + 4)))
+    place = place_names(r)
 
     # ---------- moves ----------
     mv, MV = r.at["moves"], {}
@@ -1189,6 +1245,10 @@ def world(r, place, name_of, ikey, atlas=True, connected_first=False, ferry=Fals
         if gaps and gaps.most_common(1)[0][0] == 640 * 24:
             r.MTSIZE = 24
     start, reach = reachable(r, maps, ferry)
+    left = leftovers(r, maps, reach, place)[0]
+    if left:  # without them, and without what only they lead to
+        was, reach = reach, reachable(r, maps, ferry, left)[1]
+        print(f"  left out with them: {len(was - reach - left)} maps only they lead to")
     labels = pret_labels(maps, place)
     print(f"  {len(maps)} maps, {len(reach)} reachable from {start}")
     if r.game == "fr":
@@ -1907,7 +1967,9 @@ def check_radicalred(c):
 
 
 def check_gschronicles(c):
-    """GS Chronicles (CFRU on FireRed 1.0, a Gold and Silver remake): Johto first, a few Kanto routes, no junk species."""
+    """GS Chronicles (CFRU on FireRed 1.0, a Gold and Silver remake): Johto, no junk species. Its "Kanto" (Pewter
+    City, Routes 3-6, Routes 27 and 28, Tohjo Falls) is FireRed's Sevii Islands and Routes 21-23 under those names:
+    leftovers() leaves them out."""
     common_checks(c)
     dx = {e["k"]: e for e in c["DX"]}
     assert len(dx) == len(c["DX"]) == 1252 and c["start"] == (0, 4) and c["split"] and len(c["MV"]) == 937
@@ -1920,7 +1982,8 @@ def check_gschronicles(c):
     r29 = next(a for a in c["DATA"] if a["name"] == "Route 29")
     assert [x["d"][:2] for x in r29["rows"] if x["m"] == "Walk" and not x["sub"]] == [[["Sentret", 25, "L2-3"], ["Hoothoot", 25, "L2-3"]]]
     assert {"New Bark Town", "Ruins of Alph", "Sprout Tower", "Lake of Rage"} <= {a["name"] for a in c["DATA"]}
-    assert {m.get("region") for m in c["ATLASDATA"]["maps"]} == {None, "Johto", "Kanto"}
+    assert {m.get("region") for m in c["ATLASDATA"]["maps"]} == {None, "Johto"}
+    assert not {"Pewter City", "Route 27", "Tohjo Falls"} & {m["name"] for m in c["ATLASDATA"]["maps"]}  # Seven Island, Route 21, Route 22
     assert not any(re.search(r"[ËÌÒÙŒ]|Free Space|Dont Use", i["n"]) for i in c["ITEMS"])
     print("  GS Chronicles checks passed")
 
