@@ -1250,8 +1250,15 @@ def prim_split(r, prim):
     with FireRed's for its Kanto maps (Brisk Emerald, Heart and Soul), so in one that kept Emerald's sizes each primary
     has its own: more than 512 tiles is FireRed's 640 / 640 / 7, else Emerald's 512 / 512 / 6 (one split for the whole
     game drew the other kind in stripes and magenta). A hack that grew the metatiles (R.O.W.E.'s 2048) keeps its own."""
-    if r.game == "fr" or r.NMETA > 640 or prim is None or r.ptr(prim + 4) is None or not r.d[prim]:
+    if r.NMETA > 640 or prim is None or r.ptr(prim + 4) is None or not r.d[prim]:
         return r.NMETA, r.NTILE, r.NPAL
+    if r.game == "fr":
+        # a FireRed hack whose primaries are Emerald's size, 512 tiles of picture and 512 metatiles before their
+        # attributes (GS Chronicles): its secondary's start there, with FireRed's 7 palettes. Read as 640, the
+        # secondary's first 128 tiles and metatiles came out blank: dark patches over its towns.
+        small = len(r.tile_data(prim)) <= 32 * 512 and None not in (r.ptr(prim + 12), r.ptr(prim + 20)) \
+            and r.ptr(prim + 20) - r.ptr(prim + 12) == 512 * r.MTSIZE
+        return (512, 512, r.NPAL) if small else (r.NMETA, r.NTILE, r.NPAL)
     return (640, 640, 7) if len(r.tile_data(prim)) > 32 * 512 else (512, 512, 6)
 
 
