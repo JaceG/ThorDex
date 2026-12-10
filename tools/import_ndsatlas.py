@@ -580,17 +580,27 @@ def draw(r, G, Z, todo, maps, path, mpath, ask=()):
     with tempfile.TemporaryDirectory() as tmp:
         glb = {}
 
-        def convert(key, model, texset):  # one model -> one .glb (apicula names its files by the model's own name)
+        def convert(key, model, texset, spare=None):  # one model -> one .glb (apicula names its files by the model's own name)
             if key not in glb:
                 d = os.path.join(tmp, "-".join(map(str, key)))
                 os.makedirs(d)
                 open(os.path.join(d, "m.nsbmd"), "wb").write(model)
                 open(os.path.join(d, "t.nsbtx"), "wb").write(texset)
-                subprocess.run([exe, "convert", "m.nsbmd", "t.nsbtx", "-f", "glb", "-o", "out"], cwd=d, check=True, capture_output=True)
+                run = [exe, "convert", "m.nsbmd", "t.nsbtx", "-f", "glb", "-o", "out"]
+                told = subprocess.run(run, cwd=d, check=True, capture_output=True)
+                if spare and b"couldn't be found" in told.stdout + told.stderr:  # textures its own set lacks: the spare set's
+                    open(os.path.join(d, "s.nsbtx"), "wb").write(spare)
+                    shutil.rmtree(os.path.join(d, "out"))
+                    subprocess.run(run[:3] + ["s.nsbtx"] + run[3:], cwd=d, check=True, capture_output=True)
                 out = [f for f in os.listdir(os.path.join(d, "out")) if f.endswith(".glb")]
                 assert len(out) == 1, (key, out)
                 glb[key] = os.path.join(d, "out", out[0])
             return glb[key]
+
+        # a room may be built of its town's outdoor textures (the shore beside P2 Laboratory, a hall in Eterna City):
+        # what its own set lacks is looked for in the set of the outdoor map of its name
+        outside = {z["name"]: struct.unpack_from("<2H", A[z["area"]])[1] for z in Z.values() if z["outdoor"]}
+        town = {(c[2], z["area"]): outside[z["name"]] for z in Z.values() if not z["outdoor"] and z["name"] in outside for c in z["cells"]}
 
         def piece(land, area):  # a piece's model, and its buildings [model, x, y, z, yaw] from the piece's middle
             bld_set, tex_set = struct.unpack_from("<2H", A[area])
@@ -610,7 +620,7 @@ def draw(r, G, Z, todo, maps, path, mpath, ask=()):
                 model = d[base + ps + bs:base + ps + bs + ms]
                 blds = [(mid, models[mid], x, y, z, 0) for mid, x, y, z in (struct.unpack_from("<I3i", d, base + ps + 48 * k) for k in range(bs // 48))
                         if mid < len(models) and models[mid][:4] == b"BMD0"]  # Gen 4's are all unrotated (checked 2026-12-09)
-            return convert(("land", land, tex_set), model, MT[tex_set]), [
+            return convert(("land", land, tex_set), model, MT[tex_set], MT[town[land, area]] if (land, area) in town else None), [
                 [convert((kind, mid, bld_set), m, btex[bld_set]), x / 4096, y / 4096, z / 4096, yaw * 360 / 65536] for mid, m, x, y, z, yaw in blds]
 
         jobs = []
