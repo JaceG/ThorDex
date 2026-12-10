@@ -65,7 +65,7 @@ def main():
         first[region] = sum(len(a["maps"]) for a, _ in parts)
         parts.append((d["ATLASDATA"], d["ATLASIMGS"]))
     ad, imgs = A.merge(parts)
-    ad["regions"] = ["Kanto", "Johto", "Hoenn", "Sevii Islands", "Sinnoh", "Unova"]  # the Atlas opens on the first: Kanto, as before
+    ad["regions"] = ["Kanto", "Sevii Islands", "Johto", "Hoenn", "Sinnoh", "Unova"]  # as the app lists them, Sevii with Kanto; Kanto first
     shutil.rmtree(os.path.join(DEST, "atlas"), ignore_errors=True)
     for i in items:
         i["loc"] = []  # the games' item lists aren't PokeMMO's: only the pins on the maps are kept
