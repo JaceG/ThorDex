@@ -28,15 +28,15 @@ HACKS = {
     "imperium": {"slug": "emerald-imperium", "name": "Emerald Imperium", "sha1": "1d20091c4d936f5eb122db8780554dd0829ffb63",
                  "credit": "Pokédex, encounters, items, maps and sprites read from the Emerald Imperium ROM (by Yakkie), "
                            "using pokeemerald-expansion 1.10's source for its formats.",
-                 "date": "2026-12-03", "region": "Hoenn", "rev": 1},  # rev 1: no Mega-to-Mega links, no empty TMs
+                 "date": "2026-12-03", "region": "Hoenn", "rev": 2},  # rev 1: no Mega-to-Mega links, no empty TMs; 2: item balls
     "valiant": {"slug": "valiant", "name": "Pokémon Valiant", "sha1": "4153c9741076810b8e2ff9673bd18b1580c747fe",
                 "credit": "Pokédex, encounters, items, maps and sprites read from the Pokémon Valiant ROM (by Shahar), "
                           "using pokeemerald-expansion 1.16's source for its formats.",
-                "date": "2026-12-04", "region": "Lavan", "sections": (210, 0x10000)},
+                "date": "2026-12-04", "region": "Lavan", "sections": (210, 0x10000), "rev": 1},  # rev 1: item balls, hidden items
     "heartandsoul": {"slug": "heart-and-soul", "name": "Pokémon Heart & Soul", "sha1": "79ee6df0869c1773c8c6a5f764afc1f8d833d8bb",
                      "credit": "Pokédex, encounters, items, maps and sprites read from the Pokémon Heart & Soul ROM (by "
                                "lildill01 and the PokemonHnS team), using pokeemerald-expansion 1.15's source for its formats.",
-                     "date": "2026-12-04", "region": "Johto", "regions": [("Kanto", [(19, 63)]), ("Alola", [(9, 19)])]},
+                     "date": "2026-12-04", "rev": 1, "region": "Johto", "regions": [("Kanto", [(19, 63)]), ("Alola", [(9, 19)])]},  # rev 1: hidden items
     # its routes are drawn at random on every run, so its guide is a Pokédex alone (no Atlas, no wild tables)
     "emeraldrogue": {"slug": "emerald-rogue", "name": "Emerald Rogue", "sha1": "7600af1fe08444c850c3c1227fd7dfd81336ae8e",
                      "credit": "Pokédex and items read from the Emerald Rogue ROM (v2.2.1a, by Pokabbie), using its source "

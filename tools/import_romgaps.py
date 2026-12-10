@@ -325,10 +325,13 @@ def hidden_flags(slug, game, const, html):
         return out, R.FLAGS_AT.get(slug)
     rom = A.Rom(os.path.join(A.ROMS, game["flags"]["rom"]))
     rom.at["map_groups"] = A.find_map_groups(rom)
-    for (g, n), m in F.read_maps(rom).items():
+    maps = F.read_maps(rom)
+    args = [b["arg"] for m in maps.values() for b in m["bgs"] if b["kind"] == 7]
+    packed = rom.game == "e" and sum(a & 0xFFFF > 0x7FF for a in args) > len(args) / 2  # as F.map_facts tells them
+    for (g, n), m in maps.items():
         for b in m["bgs"]:
             if b["kind"] == 7:  # BG_EVENT_HIDDEN_ITEM
-                out.setdefault(f"{g}.{n}", []).append([b["x"], b["y"], F.hidden_flag(rom, b["arg"])])
+                out.setdefault(f"{g}.{n}", []).append([b["x"], b["y"], F.hidden_item(rom, b["arg"], packed)[3]])
     return out, F.flags_at(rom)
 
 
@@ -345,6 +348,19 @@ def atlas_maps(slug, game, const, html, review):
                                                for x in rom["maps"]))
     assert same >= 0.9 * len(pk), f"only {same} of the page's {len(pk)} maps are the ROM's: not its version"
     pick = [m for m in rom["maps"] if m["name"] in game["add"] and m["key"] not in pk]
+    # and the rooms (houses, marts, gyms, gates...) the page's maps and those show only as a pin: the maps their doors
+    # lead into, and theirs on (a Pokémon Center's 2F); a map with no door of its own (an elevator) is left out
+    rk, rooms = {m["key"]: m for m in rom["maps"]}, []
+    warps = lambda m: [p for p in m["pins"] if p[0] == "warp" and p[4]]
+    known, todo = set(pk) | {m["key"] for m in pick}, [k for k in list(pk) + [m["key"] for m in pick] if k in rk]
+    while todo:
+        for p in warps(rk[todo.pop(0)]):
+            t = rom["maps"][p[4][0]]
+            if t["key"] not in known and warps(t) and t["name"] != "Special":  # (the link rooms: Colosseum...)
+                known.add(t["key"])
+                rooms.append(t)
+                todo.append(t["key"])
+    pick += rooms
     local = {m["id"]: i for i, m in enumerate(pick)}
     alnum = lambda n: re.sub(r"[^a-z0-9]", "", n.lower())
     items = {}
@@ -368,15 +384,24 @@ def atlas_maps(slug, game, const, html, review):
         own = F.key_of(m["name"]).upper().replace("-", "_") + "_"
         if pc.get(m["key"], "").startswith(own):  # TIN_TOWER_3F: "3F", TIN_TOWER_ROOF: "Roof"
             e["roomLabel"] = " ".join(w if re.fullmatch(r"B?\d+F", w) else w.capitalize() for w in pc[m["key"]][len(own):].split("_"))
+        elif m in rooms and re.fullmatch(r"(Inside|Part)( \d+)?", e.get("roomLabel") or "") and pc.get(m["key"]):
+            # a room the reader numbers ("Inside 3"): pokecrystal's name, less its town's (ECRUTEAK_ITEMFINDER_HOUSE)
+            town = F.key_of(m["name"]).upper().replace("-", "_").removesuffix("_CITY").removesuffix("_TOWN") + "_"
+            words = pc[m["key"]].removeprefix(town).split("_")
+            e["roomLabel"] = " ".join(w if re.fullmatch(r"B?\d+F", w) else w.capitalize() for w in words).replace("Pokecenter", "Pokémon Center").replace("Pokemon", "Pokémon")
+        if e.get("roomLabel"):  # pokecrystal's names, as the reader takes them ("Earls Pokemon Academy")
+            e["roomLabel"] = e["roomLabel"].replace("Pokemon", "Pokémon")
         out_imgs.append(imgs[m["im"]])
         for p in m["pins"]:
             p = list(p)
             if p[0] == "warp":
                 t = p[4]
-                if t and t[0] in local:
-                    p[4] = [local[t[0]], t[1], t[2]]
+                if t and t[0] in local:  # (a door into an elevator's last stop has no spot: [map])
+                    p[4] = [local[t[0]]] + t[1:]
                 elif t and rom["maps"][t[0]]["key"] in pk:
-                    p[4] = [pk[rom["maps"][t[0]]["key"]]["key"], t[1], t[2]]
+                    p[4] = [pk[rom["maps"][t[0]]["key"]]["key"]] + t[1:]
+                elif m in rooms:
+                    continue  # a room's way to a map not drawn (a Pokémon Center's link rooms upstairs)
                 else:
                     p[4] = []
             elif p[0] == "item":
@@ -387,9 +412,17 @@ def atlas_maps(slug, game, const, html, review):
                 p[6] = len(trainers) - 1
             e["pins"].append(p)
         maps.append(e)
-    review.append(f"- Atlas: {len(maps)} maps drawn from the ROM for areas its Atlas has none of: "
-                  + ", ".join(f"{n} ({sum(m['name'] == n for m in maps)})" for n in dict.fromkeys(m["name"] for m in maps)))
-    return {"maps": maps, "imgs": out_imgs, "trainers": trainers}
+    title = lambda m: m["name"] + (" · " + m["roomLabel"] if m.get("roomLabel") else "")
+    doors = []  # the page's maps' doors into the rooms, for its pin there or a new one
+    for k in pk:
+        for p in warps(rk[k]) if k in rk else []:
+            if p[4][0] in local and len(p[4]) == 3:
+                t = maps[local[p[4][0]]]
+                doors.append([pk[k]["key"], p[1], p[2], title(t), t["id"], p[4][1], p[4][2]])
+    review.append(f"- Atlas: {len(maps) - len(rooms)} maps drawn from the ROM for areas its Atlas has none of: "
+                  + ", ".join(f"{n} ({sum(m['name'] == n for m in maps[:len(maps) - len(rooms)])})" for n in dict.fromkeys(m["name"] for m in maps[:len(maps) - len(rooms)]))
+                  + f"; {len(rooms)} rooms (only pins on their town's map before), {len(doors)} doors into them")
+    return {"maps": maps, "imgs": out_imgs, "trainers": trainers, "doors": doors}
 
 
 def atlas_rooms(slug, game, const, html, review):
@@ -526,6 +559,10 @@ def check_mystic_crystal(g):
     assert [m.get("roomLabel") for m in tin] == ["1F", "2F", "3F", "4F", "5F", "6F", "7F", "8F", "9F", "Roof"], [m.get("roomLabel") for m in tin]
     assert any(p[0] == "warp" and p[4] and p[4][0] == "4-9" for m in tin for p in m["pins"]), "Tin Tower's door to Ecruteak City"
     assert len(a["imgs"]) == len(a["maps"]) and all(isinstance(p[6], int) for m in a["maps"] for p in m["pins"] if p[0] == "trainer")
+    # its rooms: Violet City's door into its Pokémon Center, and the Center's way back out
+    pc = next(d for d in a["doors"] if d[0] == "10-5" and d[3] == "Violet City · Pokémon Center 1F")
+    assert any(p[0] == "warp" and p[4] and p[4][0] == "10-5" for p in a["maps"][pc[4]]["pins"]), a["maps"][pc[4]]
+    assert len(a["maps"]) > 300, len(a["maps"])
 
 
 def held(g, k):
