@@ -74,7 +74,7 @@ GUIDE = {
     "brisk-emerald": {"rev": 3}, "heart-and-soul": {"rev": 1},  # Brisk rev 2: wild held items from its ROM (with_gaps)
     # Brisk rev 3: its item balls and hidden items on the Atlas (pokeemerald-expansion's, import_frrom.map_facts)
     # rev 1: wild held items from their ROMs (with_gaps)
-    "bills-secret-garden-dx": {"rev": 1}, "classic": {"rev": 1}, "crestfall": {"rev": 1},
+    "bills-secret-garden-dx": {"rev": 1}, "classic": {"rev": 1}, "crestfall": {"rev": 2},  # Crestfall rev 2: item balls, hidden items
     "crystal-inheritance": {"rev": 1},  # rev 1: trainer portraits in its Atlas, wild held items (with_gaps)
     "elysium": {"rev": 1},  # rev 1: items, tutor moves, held items and move effects from its ROMs (with_gaps)
     "ceruleum": {"rev": 1},  # rev 1: its 29 Pokémon missing from ROMDocs' Pokédex, move descriptions, held items (with_gaps)
