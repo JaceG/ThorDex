@@ -71,7 +71,8 @@ GUIDE = {
     "aesthetic-red": {"rev": 2, "no_wild": ["10-16", "7-5", "12-0", "11-3", "9-6", "5-1", "4-3"]},
     # their Atlases redrawn with each primary tileset's own split (import_frrom.prim_split): Kanto's FireRed tilesets
     # among Emerald's came out in stripes and magenta
-    "brisk-emerald": {"rev": 2}, "heart-and-soul": {"rev": 1},  # Brisk rev 2: wild held items from its ROM (with_gaps)
+    "brisk-emerald": {"rev": 3}, "heart-and-soul": {"rev": 1},  # Brisk rev 2: wild held items from its ROM (with_gaps)
+    # Brisk rev 3: its item balls and hidden items on the Atlas (pokeemerald-expansion's, import_frrom.map_facts)
     # rev 1: wild held items from their ROMs (with_gaps)
     "bills-secret-garden-dx": {"rev": 1}, "classic": {"rev": 1}, "crestfall": {"rev": 1},
     "crystal-inheritance": {"rev": 1},  # rev 1: trainer portraits in its Atlas, wild held items (with_gaps)
