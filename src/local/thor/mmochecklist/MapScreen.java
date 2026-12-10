@@ -29,6 +29,7 @@ final class MapScreen {
     String part; // one part of the selected place ("Mt. Moon (B1F)") whose Pokémon are listed, or null for all
     List<Dex.Shape> shapes = new ArrayList<>();
     Dex.Mon spot; // the Pokémon whose places are lit up after "Show on map", or null
+    final Regions.Offer offer; // over the map when its region's pictures aren't downloaded
 
     MapScreen(Base a, Dex dex) {
         this.a = a;
@@ -57,7 +58,11 @@ final class MapScreen {
         LinearLayout body = a.hbox();
         map = new MapView(a);
         map.listener = this::tapped;
-        body.addView(map, new LinearLayout.LayoutParams(0, MATCH, 1));
+        android.widget.FrameLayout stack = new android.widget.FrameLayout(a);
+        stack.addView(map);
+        offer = new Regions.Offer(a);
+        stack.addView(offer.root);
+        body.addView(stack, new LinearLayout.LayoutParams(0, MATCH, 1));
         panel = a.vbox();
         panel.setBackgroundColor(MainActivity.PANE);
         panel.setPadding(a.dp(8), a.dp(8), a.dp(8), 0);
@@ -94,7 +99,16 @@ final class MapScreen {
         // shortcut: decoded on the main thread (about a quarter of a second for the largest map); move it to a
         // background thread if switching maps ever feels sticky
         shapes = dex.shapes(m.id);
-        map.setMap(dex.mapImage(m), m.width, m.height, shapes, dex.markers(m.id));
+        map.setMap(dex.mapImage(m), m.width, m.height, shapes, dex.markers(m.id)); // no image until its region is downloaded
+        offer.show(Regions.of(a, m.region));
+        refresh();
+    }
+
+    /** A region was downloaded or removed: its picture, or the offer to download it. */
+    void regionsChanged() {
+        Dex.Shape keep = selected;
+        show(current);
+        selected = keep;
         refresh();
     }
 

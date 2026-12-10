@@ -37,6 +37,7 @@ final class AtlasView extends View {
     static final class Placed { AtlasScreen.AMap m; float x, y; Placed(AtlasScreen.AMap m, float x, float y) { this.m = m; this.x = x; this.y = y; } }
 
     final Dex dex;
+    String[] pics; // PokeMMO's picture files by number (atlas.json "pics"), named by content; null: <number>.webp
     final List<Placed> placed = new ArrayList<>();
     final Set<String> layers = new HashSet<>(); // the pin kinds shown
     Listener listener;
@@ -299,7 +300,7 @@ final class AtlasView extends View {
         for (int s = 1; s <= 16; s *= 2) { Bitmap other = cache.get(im + "/" + s); if (other != null) b = other; } // any size while the right one loads
         if (loading.add(key)) decoder.execute(() -> {
             Bitmap got = null;
-            try (InputStream in = dex.assets.open("atlas/" + im + ".webp")) {
+            try (InputStream in = dex.assets.open("atlas/" + (pics != null && im < pics.length ? pics[im] : String.valueOf(im)) + ".webp")) {
                 BitmapFactory.Options o = new BitmapFactory.Options();
                 o.inSampleSize = sample;
                 o.inPreferredConfig = Bitmap.Config.RGB_565; // the maps are opaque: half the memory

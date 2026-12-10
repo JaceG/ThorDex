@@ -19,13 +19,14 @@ import java.util.zip.ZipInputStream;
 /**
  * Downloadable guides. packs.json lists every pack ({"packs": [{"id", "name", "platform", "version", "size", "sha256",
  * "url"}]}); a url may be relative to packs.json, so the packs can move host together with it. A pack is a zip of
- * pack.json, dex.db and its images, unpacked into files/packs/<id>/.
+ * pack.json, dex.db and its images, unpacked into files/packs/<id>/. packs.json's "regions" lists PokeMMO's map pictures
+ * the same way, one pack per region (see Regions), unpacked into files/regions/<id>/; versions before 1.2.3 don't read it.
  */
 public final class Packs {
     // shortcut: the manifest's home is fixed here; move it by publishing a packs.json there that points elsewhere
     static final String FEED = "https://dl.getthordex.com/packs/packs.json";
 
-    public static final class Pack { String id, name, platform, url, sha256; int version; long size; }
+    public static final class Pack { String id, name, platform, url, sha256; int version; long size; boolean region; }
 
     private Packs() { }
 
@@ -36,17 +37,27 @@ public final class Packs {
         HttpURLConnection c = open(feed);
         if (c.getResponseCode() == 404) return new ArrayList<>(); // nothing published yet
         if (c.getResponseCode() != 200) throw new IOException("the guide list answered " + c.getResponseCode());
-        JSONArray a = new JSONObject(Updater.read(c.getInputStream())).getJSONArray("packs");
+        JSONObject all = new JSONObject(Updater.read(c.getInputStream()));
         List<Pack> out = new ArrayList<>();
+        JSONArray regions = all.optJSONArray("regions"), a = all.getJSONArray("packs");
+        for (int i = 0; regions != null && i < regions.length(); i++) {
+            Pack p = parse(feed, regions.getJSONObject(i));
+            p.region = true;
+            if (p.id.matches("mmo-[a-z0-9-]+")) out.add(p);
+        }
         for (int i = 0; i < a.length(); i++) {
-            JSONObject j = a.getJSONObject(i);
-            Pack p = new Pack();
-            p.id = j.getString("id"); p.name = j.getString("name"); p.platform = j.optString("platform", "");
-            p.version = j.getInt("version"); p.size = j.getLong("size"); p.sha256 = j.getString("sha256");
-            p.url = new URL(new URL(feed), j.getString("url")).toString();
+            Pack p = parse(feed, a.getJSONObject(i));
             if (p.id.matches("[a-z0-9-]+") && !p.id.equals(Game.BUILT_IN)) out.add(p);
         }
         return out;
+    }
+
+    private static Pack parse(String feed, JSONObject j) throws Exception {
+        Pack p = new Pack();
+        p.id = j.getString("id"); p.name = j.getString("name"); p.platform = j.optString("platform", "");
+        p.version = j.getInt("version"); p.size = j.getLong("size"); p.sha256 = j.getString("sha256");
+        p.url = new URL(new URL(feed), j.getString("url")).toString();
+        return p;
     }
 
     /** The feed's ids (in its order) whose installed copy is older: id -> version, installed and offered. */
@@ -66,12 +77,17 @@ public final class Packs {
         File zip = new File(cacheDir, "pack-" + p.id + ".zip");
         try {
             download(p, zip, progress);
-            File packs = new File(filesDir, "packs"), tmp = new File(packs, ".new-" + p.id), dest = new File(packs, p.id);
+            File packs = new File(filesDir, p.region ? "regions" : "packs"), tmp = new File(packs, ".new-" + p.id), dest = new File(packs, p.id);
             delete(tmp);
             unzip(zip, tmp);
-            Game g = Game.parse(Updater.read(new java.io.FileInputStream(new File(tmp, "pack.json"))), dest);
-            if (!g.id.equals(p.id)) throw new IOException("the download is a different guide");
-            if (!new File(tmp, "dex.db").isFile()) throw new IOException("the guide has no data");
+            String meta = Updater.read(new java.io.FileInputStream(new File(tmp, "pack.json")));
+            if (p.region) { // pictures only: the data is built in
+                if (!new JSONObject(meta).getString("id").equals(p.id)) throw new IOException("the download is a different guide");
+            } else {
+                Game g = Game.parse(meta, dest);
+                if (!g.id.equals(p.id)) throw new IOException("the download is a different guide");
+                if (!new File(tmp, "dex.db").isFile()) throw new IOException("the guide has no data");
+            }
             delete(dest); // an open game keeps reading its old files until it is reopened
             if (!tmp.renameTo(dest)) throw new IOException("couldn't put the guide in place");
         } finally {

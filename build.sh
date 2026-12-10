@@ -15,6 +15,8 @@ VERSION_CODE=$(( V1 * 10000 + V2 * 100 + V3 ))
 # same key, or installed copies can't update: keep a backup of signing/ somewhere safe.
 KS_PASS=$(cat signing/password)
 
+# PokeMMO's map pictures are downloads, one per region (regions/): an import that put them back needs tools/split_regions.py
+[[ ! -d assets/maps && -z "$(find assets/atlas -name '*.webp' -print -quit)" ]] || { echo "map pictures in assets/: run python3 tools/split_regions.py"; exit 1; }
 rm -rf build && mkdir -p build/classes build/test
 "$JH/bin/javac" -source 17 -target 17 -Xlint:-options -classpath "$AJ" -d build/classes $(find src -name '*.java')
 "$JH/bin/javac" -classpath "build/classes:$AJ" -d build/test test/SelfCheck.java

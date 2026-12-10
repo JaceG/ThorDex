@@ -32,7 +32,7 @@ if (( BUILD )); then
 fi
 
 rm -rf $OUT && mkdir -p $OUT
-for d in data-src/packs/*/; do
+for d in data-src/packs/*/ regions/*/; do  # regions/: PokeMMO's map pictures, one guide per region (tools/split_regions.py)
   [[ -f $d/pack.json ]] && python3 -I tools/make_pack.py $d $OUT
 done
 count=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1]))['packs']))" $OUT/packs.json)

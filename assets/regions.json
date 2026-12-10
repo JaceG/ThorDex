@@ -1,0 +1,45 @@
+{
+ "regions": [
+  {
+   "id": "mmo-kanto",
+   "name": "Kanto & Sevii Islands",
+   "regions": [
+    "Kanto",
+    "Sevii Islands"
+   ],
+   "size": 15193858
+  },
+  {
+   "id": "mmo-johto",
+   "name": "Johto",
+   "regions": [
+    "Johto"
+   ],
+   "size": 17644819
+  },
+  {
+   "id": "mmo-hoenn",
+   "name": "Hoenn",
+   "regions": [
+    "Hoenn"
+   ],
+   "size": 9590911
+  },
+  {
+   "id": "mmo-sinnoh",
+   "name": "Sinnoh",
+   "regions": [
+    "Sinnoh"
+   ],
+   "size": 23497869
+  },
+  {
+   "id": "mmo-unova",
+   "name": "Unova",
+   "regions": [
+    "Unova"
+   ],
+   "size": 16448992
+  }
+ ]
+}

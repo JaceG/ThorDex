@@ -116,7 +116,9 @@ public class MainActivity extends Base {
         // one offer at a time: what's new after an update, the usage stats question, then a new app version, then guide updates
         boolean firstRun = !prefs.contains("whatsNewSeen");
         Runnable checks = () -> updater.check(false, () -> AddGuides.checkUpdates(this));
-        if (state == null) WhatsNew.onLaunch(this, () -> Stats.askOnce(this, firstRun, checks)); else checks.run();
+        boolean updated = !firstRun || prefs.getBoolean("guidesOffered", false); // an earlier version ran here
+        Runnable offers = () -> { Regions.offerAfterUpdate(this, updated); checks.run(); };
+        if (state == null) WhatsNew.onLaunch(this, () -> Stats.askOnce(this, firstRun, offers)); else checks.run();
         if (state == null) Stats.send(this);
         if (state == null) AddGuides.offerOnce(this);
         if (AddGuides.testInstall != null) new AddGuides(this, false);
@@ -163,6 +165,12 @@ public class MainActivity extends Base {
         if (infoScreen != null) infoScreen.root.setVisibility(tab == TAB_INFO ? View.VISIBLE : View.GONE);
         if (atlasScreen != null) atlasScreen.root.setVisibility(tab == TAB_ATLAS ? View.VISIBLE : View.GONE);
         drawRail();
+    }
+
+    @Override void regionsChanged() {
+        if (mapScreen != null) mapScreen.regionsChanged();
+        if (atlasScreen != null) atlasScreen.regionsChanged();
+        if (optionsScreen != null) optionsScreen.refresh();
     }
 
     void refreshTab() {

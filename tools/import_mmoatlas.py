@@ -5,6 +5,7 @@ own roms folder, 2026-12-07 and 2026-12-09). Writes assets/atlas/.
 
   python3 tools/import_ndsatlas.py      # first, once: draws Sinnoh and Johto -> data-src/ndsatlas/<game>.json
   python3 tools/import_mmoatlas.py      # data-src/roms/firered.gba, emerald.gba + those -> assets/atlas/
+  python3 tools/split_regions.py        # then: the pictures move to regions/, one downloadable guide per region
 
 Sinnoh's and Johto's maps are drawn by tools/import_ndsatlas.py (DS maps are 3D models), with doors, item balls and
 hidden items.
@@ -91,6 +92,8 @@ def main():
             if p["k"] == "warp" and p["to"] and p["to"][0] in cable:
                 p["t"] = "Cable Club" + p["t"]
     assert len(cable) == 7, cable
+    # which region guide holds each map's picture: [first map id, guide id], by ROM (Sevii's maps are FireRed's: Kanto's)
+    out["packs"] = sorted([s, "mmo-" + r.lower()] for r, s in first.items())
     json.dump(out, open(path, "w"), ensure_ascii=False)
     print(f"{len(out['maps'])} maps, {len(imgs)} pictures; {len(matched)} of {len(names)} places named as a PokeMMO Hub place")
     print("not matched:", ", ".join(n for n in names if n not in matched))

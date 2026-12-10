@@ -16,13 +16,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The sheet that lists the guides in packs.json and installs the ticked ones. It opens by itself on first launch, and
- * from Options → Add a guide.
+ * The sheet that lists the guides in packs.json and installs the ticked ones: PokeMMO's region maps first, then the other
+ * games. It opens by itself on first launch, from Options → Add a guide, and from a map's Download button.
  */
 final class AddGuides {
     static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
-    final MainActivity a;
+    final Base a;
     final AlertDialog dialog;
     final LinearLayout list;
     final TextView status;
@@ -68,6 +68,7 @@ final class AddGuides {
             Base.prefs.edit().putLong("packsChecked", now).apply();
             java.util.Map<String, Integer> have = new java.util.HashMap<>(), offered = new java.util.LinkedHashMap<>();
             for (Game g : Game.installed(a.getFilesDir())) have.put(g.id, g.version);
+            for (Regions.Region r : Regions.all(a)) if (Regions.has(a, r)) have.put(r.id, Regions.installed(a, r.id));
             for (Packs.Pack p : found) offered.put(p.id, p.version);
             List<String> ids = Packs.updates(have, offered), names = new ArrayList<>();
             if (ids.isEmpty()) return;
@@ -85,17 +86,17 @@ final class AddGuides {
         }).start();
     }
 
-    AddGuides(MainActivity a, boolean firstLaunch) { this(a, firstLaunch, new ArrayList<>()); }
+    AddGuides(Base a, boolean firstLaunch) { this(a, firstLaunch, new ArrayList<>()); }
 
-    AddGuides(MainActivity a, boolean firstLaunch, List<String> updateNow) {
+    AddGuides(Base a, boolean firstLaunch, List<String> updateNow) {
         this.a = a;
         this.updateNow = updateNow;
         LinearLayout sheet = a.vbox();
         sheet.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12));
-        TextView title = a.label(firstLaunch ? "WHICH GUIDES DO YOU WANT?" : updateNow.isEmpty() ? "ADD A GUIDE" : "UPDATE GUIDES", 15, true, 0);
+        TextView title = a.label(firstLaunch ? "WHICH GUIDES DO YOU WANT?" : updateNow.isEmpty() ? "ADD A GUIDE" : "DOWNLOAD GUIDES", 15, true, 0);
         title.setTextColor(MainActivity.ACCENT);
         sheet.addView(title);
-        if (firstLaunch) sheet.addView(dim(a.label("PokeMMO is built in. Tick any others to download them; you can add more later in Options.", 13, false, 4)));
+        if (firstLaunch) sheet.addView(dim(a.label("PokeMMO is built in, and its maps download a region at a time. Tick what you want; you can add more later in Options.", 13, false, 4)));
         ScrollView scroll = new ScrollView(a);
         list = a.vbox();
         scroll.addView(list);
@@ -143,13 +144,15 @@ final class AddGuides {
     void show(List<Packs.Pack> packs) {
         List<Game> installed = Game.installed(a.getFilesDir());
         for (Packs.Pack p : packs) {
-            Game have = null;
-            for (Game g : installed) if (g.id.equals(p.id)) have = g;
-            String state = have == null ? "" : have.version < p.version ? " · update available" : " · installed";
+            if (p.region && Regions.byId(a, p.id) == null) continue; // a region this version has no data for
+            int have = p.region ? Regions.installed(a, p.id) : 0;
+            boolean got = have > 0;
+            for (Game g : installed) if (!p.region && g.id.equals(p.id)) { got = true; have = g.version; }
+            String state = !got ? "" : have < p.version ? " · update available" : " · installed";
             CheckBox box = new CheckBox(a);
             box.setText(p.name);
             box.setTextSize(16);
-            box.setEnabled(have == null || have.version < p.version || p.id.equals(testInstall));
+            box.setEnabled(!got || have < p.version || p.id.equals(testInstall));
             if (p.id.equals(testInstall) || (updateNow.contains(p.id) && box.isEnabled())) box.setChecked(true);
             box.setOnCheckedChangeListener((b, on) -> canInstall(anyTicked()));
             LinearLayout row = a.hbox();
@@ -163,6 +166,7 @@ final class AddGuides {
         status.setText(packs.isEmpty() ? "No guides to add yet." : "");
         status.setVisibility(packs.isEmpty() ? View.VISIBLE : View.GONE);
         if ((testInstall != null || !updateNow.isEmpty()) && anyTicked()) installTicked();
+        else if (!updateNow.isEmpty()) { status.setText("That download isn't ready yet. Try again later."); status.setVisibility(View.VISIBLE); }
     }
 
     /** Disabled, the accent fill would still look pressable, so it fades too. */
@@ -209,7 +213,11 @@ final class AddGuides {
         close.setText("Done");
         dialog.setCancelable(true);
         int ok = todo.size() - failed.size();
-        status.setText((ok > 0 ? ok + (ok == 1 ? " guide" : " guides") + " installed. Switch games in Options → Game." : "")
+        boolean maps = false, games = false; // a region's pictures arrived: the open maps show them
+        for (Packs.Pack p : todo) if (!failedIds.contains(p.id)) { maps |= p.region; games |= !p.region; }
+        if (maps) Regions.changed();
+        if (maps && !games && failed.isEmpty()) { dialog.dismiss(); testInstall = null; a.toast("Maps downloaded"); return; } // straight back to them
+        status.setText((ok > 0 ? ok + (ok == 1 ? " guide" : " guides") + " installed." + (games ? " Switch games in Options → Game." : "") : "")
                 + (failed.isEmpty() ? "" : (ok > 0 ? "\n" : "") + "Couldn't install " + String.join("; ", failed)));
         // a guide that was open when it was updated reopens on its new files
         for (Packs.Pack p : todo) if ((p.id.equals(Base.game.id) || p.id.equals(testInstall)) && !failedIds.contains(p.id)) {
@@ -218,7 +226,7 @@ final class AddGuides {
             a.switchGame(Game.find(Game.installed(a.getFilesDir()), p.id));
             return;
         }
-        a.refreshTab(); // Options lists the new guides
+        if (a instanceof MainActivity) ((MainActivity) a).refreshTab(); // Options lists the new guides
     }
 
     TextView dim(TextView t) { t.setAlpha(0.6f); return t; }

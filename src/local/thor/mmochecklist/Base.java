@@ -127,7 +127,7 @@ abstract class Base extends Activity {
         if (dex == null) {
             if (game.builtIn()) {
                 File db = copyDb("dex.db", "dex.db", readAsset("dex.version"));
-                dex = new Dex(SQLiteDatabase.openDatabase(db.getPath(), null, SQLiteDatabase.OPEN_READONLY), getApplicationContext().getAssets()::open);
+                dex = new Dex(SQLiteDatabase.openDatabase(db.getPath(), null, SQLiteDatabase.OPEN_READONLY), path -> Regions.open(getApplicationContext(), path));
             } else {
                 File dir = game.dir, ver = new File(dir, version()); // a version holds its own dex.db, and sprites if they differ
                 File sprites = new File(ver, "sprites").isDirectory() ? ver : dir;
@@ -258,6 +258,9 @@ abstract class Base extends Activity {
 
     /** Something shared changed. own is true in the window where the change was made. */
     abstract void onShared(boolean checklist, boolean own);
+
+    /** A PokeMMO region's maps were downloaded or removed (Regions.changed): the maps on show look again. */
+    abstract void regionsChanged();
 
     /**
      * The map asks this when a place is tapped (null when it is cleared). Return true if another pane lists that

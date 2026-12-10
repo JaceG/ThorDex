@@ -50,8 +50,8 @@ final class OptionsScreen {
                     on, () -> { if (!on) a.switchGame(g); }));
         }
         body.addView(row("Add a guide", "Download guides for more games", null, false, () -> new AddGuides(a, false)));
-        if (Game.installed(a.getFilesDir()).size() > 1)
-            body.addView(row("Remove a guide", "Delete a downloaded guide and its settings", null, false, this::pickRemove));
+        if (Game.installed(a.getFilesDir()).size() > 1 || !downloadedMaps().isEmpty())
+            body.addView(row("Remove a guide", "Delete a downloaded guide or region's maps to free space", null, false, this::pickRemove));
 
         if (Base.game.versions.size() > 1) {
             body.addView(title(Base.game.versionsTitle.toUpperCase(java.util.Locale.US)));
@@ -170,15 +170,37 @@ final class OptionsScreen {
                 .show();
     }
 
-    /** Every downloaded guide by name (PokeMMO is built in and stays); picking one asks before removing it. */
+    List<Regions.Region> downloadedMaps() {
+        List<Regions.Region> out = new ArrayList<>();
+        for (Regions.Region r : Regions.all(a)) if (Regions.has(a, r)) out.add(r);
+        return out;
+    }
+
+    /** PokeMMO's downloaded region maps, then every downloaded guide by name (PokeMMO is built in and stays); picking one asks
+     *  before removing it. */
     void pickRemove() {
+        List<Regions.Region> maps = downloadedMaps();
         List<Game> packs = Game.installed(a.getFilesDir());
         packs.remove(0); // the built-in game
-        String[] names = new String[packs.size()];
-        for (int i = 0; i < names.length; i++) names[i] = packs.get(i).name;
+        String[] names = new String[maps.size() + packs.size()];
+        for (int i = 0; i < maps.size(); i++) names[i] = "PokeMMO maps: " + Regions.label(maps.get(i));
+        for (int i = 0; i < packs.size(); i++) names[maps.size() + i] = packs.get(i).name;
         new AlertDialog.Builder(a)
                 .setTitle("Remove a guide")
-                .setItems(names, (d, i) -> confirmRemove(packs.get(i)))
+                .setItems(names, (d, i) -> { if (i < maps.size()) confirmRemove(maps.get(i)); else confirmRemove(packs.get(i - maps.size())); })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    void confirmRemove(Regions.Region r) {
+        new AlertDialog.Builder(a)
+                .setTitle("Remove the " + r.name + " maps?")
+                .setMessage("Their pictures are deleted to free " + Packs.size(r.size) + ". The Atlas and Map tab offer to download them again.")
+                .setPositiveButton("Remove", (d, w) -> {
+                    Packs.delete(Regions.dir(a, r.id));
+                    a.toast(r.name + " maps removed");
+                    Regions.changed(); // the maps on show offer the download, and this list redraws
+                })
                 .setNegativeButton("Cancel", null)
                 .show();
     }

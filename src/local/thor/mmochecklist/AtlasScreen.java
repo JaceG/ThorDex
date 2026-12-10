@@ -97,6 +97,9 @@ final class AtlasScreen {
     Button finderButton; // the item finder, beside Follow
     ItemFinder finder;
     int flagsAt; // where the game keeps its flags (atlas.json "flagsAt"): hidden items picked up; 0 if unknown
+    String[] pics; // PokeMMO's: each picture's file name (atlas.json "pics")
+    final List<Object[]> packs = new ArrayList<>(); // PokeMMO's: {first map id, region guide id}, by id (atlas.json "packs")
+    Regions.Offer offer; // over the map when its region's pictures aren't downloaded
     byte[] flags; // as last read
     AMap youOn; int youX, youY; // where Follow last saw you
 
@@ -104,7 +107,8 @@ final class AtlasScreen {
         this.a = a;
         this.dex = dex;
         load();
-        region = regions.isEmpty() ? null : regions.get(0);
+        String last = Base.game.builtIn() ? Regions.lastRegion(a) : null; // where the player was, so its maps offer themselves first
+        region = regions.contains(last) ? last : regions.isEmpty() ? null : regions.get(0);
 
         root = a.vbox();
         LinearLayout bar = a.hbox();
@@ -181,13 +185,18 @@ final class AtlasScreen {
         crumb.setPadding(a.dp(10), a.dp(4), a.dp(10), a.dp(4));
         right.addView(crumb);
         map = new AtlasView(a, dex);
+        map.pics = pics;
         for (String[] l : LAYERS) map.layers.add(l[0]);
         map.listener = new AtlasView.Listener() {
             public void tappedPin(AMap m, Pin p) { openPin(m, p); }
             public void tappedCluster(List<AtlasView.Placed> ms, List<Pin> ps) { openCluster(ms, ps); }
             public void tappedMap(AMap m) { if (m != selected) { remember(); openMap(m, null); } }
         };
-        right.addView(map, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        android.widget.FrameLayout stack = new android.widget.FrameLayout(a);
+        stack.addView(map);
+        offer = new Regions.Offer(a);
+        stack.addView(offer.root);
+        right.addView(stack, new LinearLayout.LayoutParams(MATCH, 0, 1));
         body.addView(right, new LinearLayout.LayoutParams(0, MATCH, 3));
         root.addView(body, new LinearLayout.LayoutParams(MATCH, 0, 1));
         drawChips();
@@ -223,6 +232,10 @@ final class AtlasScreen {
             flagsAt = j.optInt("flagsAt", 0);
             JSONArray rs = j.optJSONArray("regions");
             for (int i = 0; rs != null && i < rs.length(); i++) regions.add(rs.getString(i));
+            JSONArray ps = j.optJSONArray("pics");
+            if (ps != null) { pics = new String[ps.length()]; for (int i = 0; i < pics.length; i++) pics[i] = ps.getString(i); }
+            JSONArray ks = j.optJSONArray("packs");
+            for (int i = 0; ks != null && i < ks.length(); i++) packs.add(new Object[]{ks.getJSONArray(i).getInt(0), ks.getJSONArray(i).getString(1)});
         } catch (Exception e) {
             a.toast("Couldn't read this guide's atlas: " + e.getMessage());
         }
@@ -524,7 +537,22 @@ final class AtlasScreen {
         openMap(maps.get(to[0]), to.length >= 3 ? new int[]{to[1], to[2]} : null);
     }
 
+    /** The region guide with this map's picture, or null (another game, or the pictures are built in). */
+    Regions.Region packOf(AMap m) {
+        String id = null;
+        for (Object[] p : packs) if ((int) p[0] <= m.id) id = (String) p[1];
+        return id == null || !Base.game.builtIn() ? null : Regions.byId(a, id);
+    }
+
+    /** A region was downloaded or removed: offer it, or show its pictures. */
+    void regionsChanged() {
+        syncBar();
+        map.invalidate();
+    }
+
     void syncBar() {
+        offer.show(selected != null ? packOf(selected) : Regions.of(a, region));
+        if (Base.game.builtIn() && region != null) Base.prefs.edit().putString("atlasRegion", region).apply();
         for (int i = 0; i < regionButtons.size(); i++) a.toggle(regionButtons.get(i), selected == null && regions.get(i).equals(region));
         overview.setEnabled(selected != null);
         back.setEnabled(!nav.isEmpty());

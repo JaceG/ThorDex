@@ -307,6 +307,11 @@ public class TopActivity extends Base {
         if (dexRight != null) dexRight.refresh();
     }
 
+    @Override void regionsChanged() {
+        if (map != null) map.regionsChanged();
+        if (atlas != null) atlas.regionsChanged();
+    }
+
     // ---------- the two screens ----------
 
     /** Swap screens, from the strip: the bottom screen changes between the game and this app's tabs. */
