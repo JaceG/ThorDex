@@ -143,6 +143,7 @@ public final class AtlasScreen {
     }
 
     void build() {
+        String open = Base.prefs.getString(openKey(), ""); // read before showRegion() below saves "nothing open"
         String last = Base.game.builtIn() ? Regions.lastRegion(a) : null; // where the player was, so its maps offer themselves first
         region = regions.contains(last) ? last : regions.isEmpty() ? null : regions.get(0);
 
@@ -239,6 +240,10 @@ public final class AtlasScreen {
         root.addView(body, new LinearLayout.LayoutParams(MATCH, 0, 1));
         drawChips();
         showRegion();
+        List<String> keys = new ArrayList<>();
+        for (AMap m : maps) keys.add(mapKey(m));
+        int reopen = savedIndex(keys, open);
+        if (reopen >= 0) openMap(maps.get(reopen), null); // the map open when ThorDex last closed, or Android killed it
         map.shown = on -> {
             if (on == null) { stopReader(); stopFinder(); } // gone for good: its screen was closed
             else {
@@ -602,6 +607,27 @@ public final class AtlasScreen {
         if (id < 0 || id >= maps.size()) { selected = null; showRegion(); } else openMap(maps.get(id), null);
     }
 
+    /** Where the open map is kept, per guide, so it comes back after Android kills ThorDex in the background. */
+    static String openKey() { return "atlasOpen:" + Base.game.id; }
+
+    /** What finds a map again after its guide is updated: its title and region (its number can move). */
+    static String mapKey(AMap m) { return m.title() + "\t" + (m.region == null ? "" : m.region); }
+
+    /**
+     * The saved map ("number\ttitle\tregion") among maps given by their keys: by its number if that's still the same
+     * map, else the first with its title and region; -1 if none (a guide update removed it) or nothing was saved.
+     */
+    public static int savedIndex(List<String> keys, String saved) {
+        int tab = saved == null ? -1 : saved.indexOf('\t');
+        if (tab < 0) return -1;
+        String key = saved.substring(tab + 1);
+        try {
+            int id = Integer.parseInt(saved.substring(0, tab));
+            if (id >= 0 && id < keys.size() && keys.get(id).equals(key)) return id;
+        } catch (NumberFormatException ignored) { }
+        return keys.indexOf(key);
+    }
+
     /** The whole region, nothing selected. */
     void showRegion() {
         if (side != null) side.scrollTo(0, 0);
@@ -683,6 +709,7 @@ public final class AtlasScreen {
     }
 
     void syncBar() {
+        Base.prefs.edit().putString(openKey(), selected == null ? "" : selected.id + "\t" + mapKey(selected)).apply();
         offer.show(selected != null ? packOf(selected) : Regions.of(a, region));
         if (Base.game.builtIn() && region != null) Base.prefs.edit().putString("atlasRegion", region).apply();
         for (int i = 0; i < regionButtons.size(); i++) a.toggle(regionButtons.get(i), selected == null && regions.get(i).equals(region));
