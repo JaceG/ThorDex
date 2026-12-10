@@ -10,7 +10,7 @@ app itself is about 4 MB.
 **[⬇ Download the latest APK](https://dl.getthordex.com/ThorDex.apk)** ·
 **[🌐 getthordex.com](https://getthordex.com)**
 
-![The Atlas: Azalea Town's map with its doors and items, and the Pokémon in its trees](docs/screenshots-dex/atlas-map.jpg)
+![The Hunt layout in the Emerald Imperium guide: Route 101 with a dot where you're standing, beside the Pokémon that live there](docs/screenshots-dex/atlas-map.jpg)
 
 **[▶ Watch a ROM hack guide in 43 seconds](https://getthordex.com/media/atlas.mp4)** (Crystal Legacy: Add a guide, the Atlas, a door, a trainer's team, Swap screens)
 
@@ -39,7 +39,9 @@ and its chance in each part of the day where the game has a clock.
   through to where they lead), items, hidden items, trainers and their teams, and gift Pokémon. Pick a map to see what
   lives there. All 56 downloadable guides have one, and so does PokeMMO.
 
-![Info](docs/screenshots-dex/info.jpg)
+| | |
+|---|---|
+| ![Info: a guide's features and changes](docs/screenshots-dex/info.jpg) | ![The Atlas: Petalburg Woods with pins for its items, doors and a trainer](docs/screenshots-dex/atlas-items.jpg) |
 
 ### Filters
 Filter the Pokédex and encounters by type, how you meet a Pokémon, time of day and EV yield.
@@ -66,6 +68,10 @@ These three are for the downloadable guides, and each is off until you turn it o
 - **Save file:** link your emulator's save under Options → Save file and ThorDex ticks the Pokémon you've caught each
   time you save in the game. It works for games that keep the original games' Pokédex in their save; Options says so
   for the ones that don't.
+
+| | |
+|---|---|
+| ![Follow on Route 101: a dot marks where you stand](docs/screenshots-dex/atlas-follow.jpg) | ![Emerald Rogue's This run: the wild Pokémon this run rolled for the route you're on](docs/screenshots-dex/atlas-run.jpg) |
 
 ## The guides
 
@@ -102,6 +108,8 @@ work without them.
 |---|---|
 | ![Story checklist](docs/screenshots/checklist.jpg) | ![Region map](docs/screenshots/show-on-map.jpg) |
 | ![Pokédex list](docs/screenshots/dex-list.jpg) | ![Where a Pokémon lives](docs/screenshots/entry-locations.jpg) |
+| ![The Atlas of Johto](docs/screenshots/atlas.jpg) | ![Route 34 in the Atlas, with its Pokémon and pins](docs/screenshots/atlas-map.jpg) |
+| ![Searching the Atlas: each Victory Road with its region](docs/screenshots/atlas-search.jpg) | ![Unova's maps, waiting to be downloaded](docs/screenshots/atlas-download.jpg) |
 
 ## How it's different
 
