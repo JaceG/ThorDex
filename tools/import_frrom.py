@@ -82,7 +82,11 @@ HACKS = {
     "rocketedition": {"slug": "rocket-edition", "name": "Fire Red Rocket Edition", "sha1": "033d05374ae34eb84fae62c693ca8f3da23dd1bd",
                       "credit": "Pokédex, encounters, items, maps and sprites read from the Fire Red Rocket Edition ROM (by colonelsalt), "
                                 "using the pret FireRed decompilation for its formats.",
-                      "date": "2020-08-29", "rev": 1, "connected_first": True},  # v1.02's own date unconfirmed: the hack's source release on GitHub
+                      "date": "2020-08-29", "rev": 1, "connected_first": True,  # v1.02's own date unconfirmed: the hack's source release on GitHub
+                      # FireRed's Six Island, untouched (layout, people, doors), in the section the hack renamed "Courtroom"
+                      # for its own room 1.119. No script in the ROM warps to it or to its four rooms; the reader walked in
+                      # from Water Path, off the connection FireRed's Ruin Valley left on the hack's Cerulean Cave (3.61)
+                      "leftover": [(3, 18)]},
     "ultraviolet": {"slug": "ultra-violet", "name": "Ultra Violet", "sha1": "3b6c51d8fb6b513bdd01b7bda3ed8965bc985d58",
                     "credit": "Pokédex, encounters, items, maps and sprites read from the Ultra Violet ROM (by LocksmithArmy), "
                               "using the pret FireRed decompilation for its formats.",
@@ -1273,7 +1277,7 @@ def world(r, place, name_of, ikey, atlas=True, connected_first=False, ferry=Fals
         if gaps and gaps.most_common(1)[0][0] == 640 * 24:
             r.MTSIZE = 24
     start, reach = reachable(r, maps, ferry)
-    left = leftovers(r, maps, reach, place)[0]
+    left = leftovers(r, maps, reach, place)[0] | getattr(r, "leftover", set()) & reach  # (and HACKS' own: Rocket Edition's)
     if left:  # without them, and without what only they lead to
         was, reach = reach, reachable(r, maps, ferry, left)[1]
         print(f"  left out with them: {len(was - reach - left)} maps only they lead to")
@@ -1638,6 +1642,7 @@ def main(args):
         r.at["map_groups"], r.group_xor = hack["map_groups"]
     r.at.update(hack.get("at", {}))
     r.fairy, r.nmoves, r.body_colors, r.skip = hack.get("fairy"), hack.get("nmoves"), hack.get("colors", True), hack.get("skip", ())
+    r.leftover = set(hack.get("leftover", ()))
     if "mapsecs" in hack:  # map sections named past FireRed's (Crystal Advance's to 0xF3)
         r.MAPSECS = hack["mapsecs"]
     c = build(r, sevii=hack.get("sevii", "Sevii Islands"), names=hack.get("names"), connected_first=hack.get("connected_first", False),
