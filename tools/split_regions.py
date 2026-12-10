@@ -9,7 +9,9 @@ Map tab's (dex.db) stay built in, so search, Follow and the item finder work bef
                                         "regions" in packs.json, which app versions before 1.2.3 don't read
   regions/<id>/atlas/<hash>.webp        an Atlas picture, named by its content: atlas.json "pics" names each "im"
                                         that way, so a pack and an app whose numbering differs still find theirs
-  regions/<id>/maps/<region>/<f>.png    the Map tab's pictures, at the paths dex.db names
+  regions/<id>/maps/<region>/<f>.webp   the Map tab's pictures, turned from PNG into WebP (lossy, quality 95: a tenth
+                                        of the size, and at 3x zoom no different from the PNG; lossless saved a third),
+                                        same pixel size; dex.db's paths and dex.version follow
   assets/regions.json                   the region guides the app offers: id, name, the Atlas and Map tab regions
                                         each covers, and its size
 
@@ -19,6 +21,9 @@ import hashlib
 import json
 import os
 import shutil
+import sqlite3
+import subprocess
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS, OUT = os.path.join(ROOT, "assets"), os.path.join(ROOT, "regions")
@@ -39,12 +44,22 @@ def files_of(d):
     return out
 
 
+def webp(png):
+    """A Map tab picture as WebP: lossy, quality 95, its pixel size kept (the map's shapes are in its coordinates)."""
+    with tempfile.TemporaryDirectory() as t:
+        src, out = os.path.join(t, "in.png"), os.path.join(t, "out.webp")
+        open(src, "wb").write(png)
+        subprocess.run(["cwebp", "-quiet", "-q", "95", "-m", "6", "-sharp_yuv", "-metadata", "none", src, "-o", out], check=True)
+        return open(out, "rb").read()
+
+
 def main():
     atlas_path = os.path.join(ASSETS, "atlas", "atlas.json")
     atlas = json.load(open(atlas_path))
     webps = [f for f in os.listdir(os.path.join(ASSETS, "atlas")) if f.endswith(".webp")]
     maps_dir = os.path.join(ASSETS, "maps")
-    if not webps and not os.path.isdir(maps_dir):
+    pngs = [k for i in [r[0] for r in REGIONS] for k in files_of(os.path.join(OUT, i)) if k.endswith(".png")]
+    if not webps and not os.path.isdir(maps_dir) and not pngs:
         print("nothing to move: the pictures are already in regions/")
         return
     ids = [r[0] for r in REGIONS]
@@ -78,6 +93,20 @@ def main():
     else:
         for i in ids:
             new[i].update({k: v for k, v in files_of(os.path.join(OUT, i)).items() if k.startswith("maps/")})
+    for i in ids:  # the Map tab's PNGs become WebP
+        for k in [k for k in new[i] if k.startswith("maps/") and k.endswith(".png")]:
+            new[i][k[:-4] + ".webp"] = webp(new[i].pop(k))
+    db_path = os.path.join(ASSETS, "dex.db")
+    db = sqlite3.connect(db_path)
+    if db.execute("UPDATE map SET image = substr(image, 1, length(image) - 4) || '.webp' WHERE image LIKE 'maps/%.png'").rowcount:
+        db.commit()
+        db.close()  # as tools/import_data.py versions it, so installed copies take the new paths
+        open(os.path.join(ASSETS, "dex.version"), "w").write(hashlib.sha1(open(db_path, "rb").read()).hexdigest()[:12])
+    else:
+        db.close()
+    shipped = {k for i in ids for k in new[i]}
+    for (image,) in sqlite3.connect(db_path).execute("SELECT image FROM map"):
+        assert image in shipped, f"dex.db names {image}, which no region guide has"
 
     listed = []
     for pid, name, regions in REGIONS:
