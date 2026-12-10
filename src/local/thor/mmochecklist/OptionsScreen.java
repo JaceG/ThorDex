@@ -30,7 +30,7 @@ final class OptionsScreen {
         bar.setPadding(a.dp(16), a.dp(6), a.dp(8), a.dp(6));
         bar.setBackgroundColor(MainActivity.BAR);
         bar.addView(a.label("Options", 20, true, 0), new LinearLayout.LayoutParams(0, WRAP, 1));
-        bar.setMinimumHeight(a.dp(52)); // as tall as the other tabs' bars, which hold buttons
+        bar.setMinimumHeight(a.dp(60)); // as tall as the other tabs' bars, which hold buttons (138px on the Thor)
         root.addView(bar);
         ScrollView scroll = new ScrollView(a);
         body = a.vbox();

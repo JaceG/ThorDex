@@ -100,6 +100,7 @@ public final class AtlasScreen {
     String[] pics; // PokeMMO's: each picture's file name (atlas.json "pics")
     final List<Object[]> packs = new ArrayList<>(); // PokeMMO's: {first map id, region guide id}, by id (atlas.json "packs")
     Regions.Offer offer; // over the map when its region's pictures aren't downloaded
+    ScrollView side; // the panel's scroller: a newly opened map or region starts at its top
     byte[] flags; // as last read
     AMap youOn; int youX, youY; // where Follow last saw you
 
@@ -134,6 +135,8 @@ public final class AtlasScreen {
         // the places to go scroll sideways, so a guide with many regions (or Follow) doesn't squeeze them
         HorizontalScrollView placesScroll = new HorizontalScrollView(a);
         placesScroll.setHorizontalScrollBarEnabled(false);
+        placesScroll.setHorizontalFadingEdgeEnabled(true); // a fading right edge says there is more
+        placesScroll.setFadingEdgeLength(a.dp(24));
         LinearLayout places = a.hbox();
         placesScroll.addView(places);
         if (!byRom.isEmpty()) {
@@ -174,7 +177,7 @@ public final class AtlasScreen {
         root.addView(chipScroll);
 
         LinearLayout body = a.hbox();
-        ScrollView side = new ScrollView(a);
+        side = new ScrollView(a);
         panel = a.vbox();
         panel.setPadding(a.dp(12), a.dp(4), a.dp(12), a.dp(16));
         side.addView(panel);
@@ -490,6 +493,7 @@ public final class AtlasScreen {
 
     /** The whole region, nothing selected. */
     void showRegion() {
+        if (side != null) side.scrollTo(0, 0);
         List<AtlasView.Placed> ps = new ArrayList<>();
         for (AMap m : maps) if (m.world != null && region != null && region.equals(m.region)) ps.add(new AtlasView.Placed(m, m.world[0], m.world[1]));
         map.show(ps, null, null, false);
@@ -500,6 +504,7 @@ public final class AtlasScreen {
 
     /** One map: on its region's world, or (indoors) alone or with the rest of its scene. */
     void openMap(AMap m, int[] point) {
+        if (side != null) side.scrollTo(0, 0);
         selected = m;
         if (m.region != null) region = m.region;
         List<AtlasView.Placed> ps = new ArrayList<>();
@@ -932,19 +937,22 @@ public final class AtlasScreen {
         TextView h = a.label(method, 15, true, 10);
         h.setTextColor(DexScreen.WHITE);
         panel.addView(h);
-        float[] w = {3f, 1.4f, 1.2f};
+        float[] w = {2.4f, 1.7f, 1.5f}; // fits Hunt's narrow pane (about 166dp) without wrapping inside a cell
         panel.addView(headRow(w, "Pokémon", "Lv.", "Chance"));
         for (int i = 0; i < rows.length(); i++) {
             JSONArray r = rows.optJSONArray(i);
             LinearLayout line = a.hbox();
             line.setPadding(a.dp(8), a.dp(4), a.dp(8), a.dp(4));
             line.setBackground(new DexScreen.RowRule(a.dp(8), a.dp(1)));
-            TextView mon = a.label(r.optString(0), 15, false, 0);
+            TextView mon = a.label(r.optString(0), 14, false, 0);
             Dex.Mon m = monNamed(r.optString(0));
             if (m != null) { mon.setTextColor(MainActivity.ACCENT); mon.setOnClickListener(v -> a.openEntry(m, null)); }
             line.addView(mon, new LinearLayout.LayoutParams(0, WRAP, w[0]));
-            line.addView(a.label(r.optString(2), 15, false, 0), new LinearLayout.LayoutParams(0, WRAP, w[1]));
-            line.addView(a.label(GuideEntry.trim(r.optDouble(1)) + "%", 15, false, 0), new LinearLayout.LayoutParams(0, WRAP, w[2]));
+            TextView lv = a.label(r.optString(2), 14, false, 0), chance = a.label(GuideEntry.trim(r.optDouble(1)) + "%", 14, false, 0);
+            lv.setSingleLine();
+            chance.setSingleLine();
+            line.addView(lv, new LinearLayout.LayoutParams(0, WRAP, w[1]));
+            line.addView(chance, new LinearLayout.LayoutParams(0, WRAP, w[2]));
             panel.addView(line);
         }
     }

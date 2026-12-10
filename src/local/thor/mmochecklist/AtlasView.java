@@ -143,8 +143,8 @@ final class AtlasView extends View {
             line.setStrokeWidth(3 * dp);
             c.drawRect(tx + p.x * scale, ty + p.y * scale, tx + (p.x + p.m.w) * scale, ty + (p.y + p.m.h) * scale, line);
         }
-        drawLabels(c);
         drawPins(c);
+        drawLabels(c); // over the markers, so a map's name is never hidden under a circle
         drawYou(c);
     }
 

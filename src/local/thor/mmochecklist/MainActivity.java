@@ -472,7 +472,7 @@ public class MainActivity extends Base {
             row.setBackground(bg);
             TextView name = label(l[0], 16, true, 0);
             name.setTextColor(DexScreen.WHITE);
-            row.addView(name, new LinearLayout.LayoutParams(dp(74), ViewGroup.LayoutParams.WRAP_CONTENT));
+            row.addView(name, new LinearLayout.LayoutParams(dp(86), ViewGroup.LayoutParams.WRAP_CONTENT)); // "Compare" clear of its description
             TextView what = label(l[1], 13, false, 0);
             what.setAlpha(0.6f);
             row.addView(what, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));

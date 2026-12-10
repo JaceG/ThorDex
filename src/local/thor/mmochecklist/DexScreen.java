@@ -174,15 +174,24 @@ final class DexScreen {
             });
             sortDir = a.button(direction());
             sortDir.setOnClickListener(v -> { sortDown = !sortDown; sortDir.setText(direction()); refresh(); });
-            bar.addView(sortBtn);
-            bar.addView(sortDir);
         }
         listBtn = a.button("List");
         carouselBtn = a.button("Carousel");
         listBtn.setOnClickListener(v -> setCarousel(false));
         carouselBtn.setOnClickListener(v -> setCarousel(true));
-        bar.addView(listBtn);
-        bar.addView(carouselBtn);
+        if (sortBtn != null) { // four buttons: they scroll sideways, as the Atlas bar's do, so the search box keeps its room
+            LinearLayout tools = a.hbox();
+            for (Button b : new Button[]{sortBtn, sortDir, listBtn, carouselBtn}) tools.addView(b);
+            android.widget.HorizontalScrollView toolsScroll = new android.widget.HorizontalScrollView(a);
+            toolsScroll.setHorizontalScrollBarEnabled(false);
+            toolsScroll.setHorizontalFadingEdgeEnabled(true);
+            toolsScroll.setFadingEdgeLength(a.dp(24));
+            toolsScroll.addView(tools);
+            bar.addView(toolsScroll, new LinearLayout.LayoutParams(0, WRAP, 1.2f));
+        } else {
+            bar.addView(listBtn);
+            bar.addView(carouselBtn);
+        }
         a.addPaneButtons(bar, this);
         col.addView(bar);
 
