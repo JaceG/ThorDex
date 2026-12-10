@@ -26,6 +26,7 @@ public class SelfCheck {
         check(MainActivity.tidy("Go north.Talk to Elm.").equals("• Go north\n• Talk to Elm"), "splits sentences");
         check(MainActivity.tidy("Board the S.S. ANNE").equals("• Board the S.S. ANNE"), "keeps S.S. ANNE whole");
         check(MainActivity.tidy("trade your abra for a mr.mime by talking").contains("mr.mime"), "keeps mr.mime whole");
+        check(MainActivity.tidy("Get the Exp. Share.Go north to Mt. Ember.").equals("• Get the Exp. Share\n• Go north to Mt. Ember"), "keeps Exp. Share and Mt. Ember whole");
 
         List<MainActivity.Row> rows = Arrays.asList(
                 new MainActivity.Row(true, -1, "PALLET TOWN"),
