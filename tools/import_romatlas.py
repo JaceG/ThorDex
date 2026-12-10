@@ -169,7 +169,16 @@ def tileset_format(r, maps):
     prims = {m["ts"][0] for m in maps.values() if m["ts"][0] is not None}
     gap = max((r.ptr(t + 16) - r.ptr(t + 12) for t in prims if r.ptr(t + 12) is not None and r.ptr(t + 16) is not None
                and r.ptr(t + 16) > r.ptr(t + 12)), default=0)
-    nmeta, size = next(((n, z) for n in (512, 640, 1024, 2048) for z in (16, 24) if n * z == gap), (512, 16))
+    nmeta, size = next(((n, z) for n in (512, 640, 1024, 2048) for z in (16, 24) if n * z == gap), (None, 16))
+    if nmeta is None:
+        # a primary of a length of its own (Elite Redux's 600 metatiles): the map cells say how wide the metatile is.
+        # Bit 11 is the top of Emerald's collision and never set there; where many cells set it, it is the secondary's
+        # bit of a 12-bit metatile. Read as 10 bits, each secondary metatile drew as the primary's of the same
+        # number: Elite Redux's towns in stripes, its rooms with black holes.
+        cells = [r.u16(m["grid"] + 2 * j) for m in list(maps.values())[::5] for j in range(0, m["w"] * m["h"], 3)]
+        nmeta = 2048 if 5 * sum(c >> 11 & 1 for c in cells) > len(cells) else 512
+        if nmeta == 2048:
+            print("  map cells hold 12 bits of metatile: 2048 to a primary tileset")
     mask = {512: 0x3FF, 640: 0x3FF, 1024: 0x7FF, 2048: 0xFFF}[nmeta]  # the metatiles, primary and secondary
 
     def tiles(ts):
