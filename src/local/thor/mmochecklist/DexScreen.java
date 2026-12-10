@@ -144,7 +144,7 @@ final class DexScreen {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(a.dp(16), a.dp(6), a.dp(8), a.dp(6));
         bar.setBackgroundColor(MainActivity.BAR);
-        search.setHint(dex.hasInfo() ? "Search name, type, ability" : "Search by name"); // fits the bar beside a guide's four buttons // a guide's search covers all three
+        search.setHint(dex.hasInfo() ? "Name, type or ability" : "Search by name"); // fits the bar beside a guide's four buttons (measured on the Thor) // a guide's search covers all three
         search.setSingleLine();
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         // landscape keyboards otherwise go full-screen and hide the app
