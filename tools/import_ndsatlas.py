@@ -497,7 +497,7 @@ def zones(r, G, H, codes, names):
             elif len(z["cells"]) > 1 and "view" not in z:
                 # a room of several pieces is drawn whole too, against one ground: piece by piece, each against its
                 # own, the pieces come out of step and a pit's floor is cut off at their seam (Twist Mountain). deep:
-                # tiles kept beyond the walkable ones, north and south, for ground that leans that far
+                # tiles drawn beyond its pieces, north and south, for ground that leans that far
                 xs, ys, side = [c[0] for c in z["cells"]], [c[1] for c in z["cells"]], CHUNK * TILE
                 z["deep"] = 8
                 z["view"] = (min(xs) * side, min(ys) * side - z["deep"] * TILE, (max(xs) - min(xs) + 1) * side,
@@ -741,9 +741,11 @@ def build(G, Z, pieces, give, names):
                 bw, bh, bx, by = map(int, re.match(r"(\d+)x(\d+)\+(\d+)\+(\d+)", magick(png, "-format", "%@", "info:")).groups())
                 if "walk" in z:  # no further than a tile around the walkable tiles, and 4 above them for the walls
                     wx0, wy0, wx1, wy1 = z["walk"]
-                    deep = z.get("deep", 0) if "view" in z else 0
-                    lo_x, lo_y = (wx0 - 1) * TILE - ox, TOP + (wy0 - 4 - deep) * TILE - oy
-                    hi_x, hi_y = (wx1 + 2) * TILE - ox, TOP + (wy1 + 2 + deep) * TILE - oy
+                    # a room drawn whole also keeps what its doors' and items' ground leans north or south of them
+                    lean = [lift(u["zone"], q[0], q[1], q[4]) or 0 for q in z["warps"] + z["scripts"] if q[0] is not None] if "deep" in z else [0]
+                    north, south = (-(-max([0] + [k * v for v in lean]) // TILE) * TILE for k in (1, -1))
+                    lo_x, lo_y = (wx0 - 1) * TILE - ox, TOP + (wy0 - 4) * TILE - north - oy
+                    hi_x, hi_y = (wx1 + 2) * TILE - ox, TOP + (wy1 + 2) * TILE + south - oy
                     nx, ny = max(bx, lo_x), max(by, lo_y)
                     bw, bh, bx, by = min(bx + bw, hi_x) - nx, min(by + bh, hi_y) - ny, nx, ny
                 # but never without its doors and items, where they are drawn: some stand on wall tiles, or where
