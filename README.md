@@ -4,7 +4,8 @@
 
 Game Boy, Game Boy Color and GBA games only need one of the Thor's screens. ThorDex fills the other with a full guide
 to the game: the Pokédex, what you can catch where, where every item is, and a map of every area with its doors, items
-and trainers. It has guides for 56 fan games and ROM hacks you download as you need them, and PokeMMO built in.
+and trainers. It has guides for 56 fan games and ROM hacks you download as you need them, and PokeMMO built in. The
+app itself is about 4 MB.
 
 **[⬇ Download the latest APK](https://dl.getthordex.com/ThorDex.apk)** ·
 **[🌐 getthordex.com](https://getthordex.com)**
@@ -36,7 +37,7 @@ and its chance in each part of the day where the game has a clock.
 - **Info:** the guide's own notes, where it has them: rewards, tutors, side quests, tips.
 - **Atlas:** every map in the game, drawn from the game itself, joined into region overviews, with pins for doors (tap
   through to where they lead), items, hidden items, trainers and their teams, and gift Pokémon. Pick a map to see what
-  lives there.
+  lives there. All 56 downloadable guides have one, and so does PokeMMO.
 
 ![Info](docs/screenshots-dex/info.jpg)
 
@@ -51,9 +52,25 @@ and Compare layouts (Hunt puts a ROM hack's Atlas beside the Pokémon of the map
 Area, and PokeMMO adds Story. **Swap screens** trades the game and ThorDex between the screens
 in one tap; tell it which emulator you play in under Options → Swap screens with.
 
+**Keep controls on the game** (Options → Controller, on unless you turn it off) leaves the Thor's controller on your
+game when you tap ThorDex, so you can look something up and keep playing.
+
+### Follow, the item finder and your save file
+These three are for the downloadable guides, and each is off until you turn it on.
+
+- **Follow:** play in RetroArch Nightly, tap Follow in the Atlas, and the Atlas opens the map you're on with a dot where
+  you stand. RetroArch needs Network Commands turned on (Settings → Network); the Atlas lists the steps.
+- **Item finder:** with Follow on, the Thor's stick lights pulse faster and redder as you near a hidden item you
+  haven't picked up, then glow red with a buzz when you're next to it. A few guides can't tell which hidden items
+  you've picked up, and point at all of them.
+- **Save file:** link your emulator's save under Options → Save file and ThorDex ticks the Pokémon you've caught each
+  time you save in the game. It works for games that keep the original games' Pokédex in their save; Options says so
+  for the ones that don't.
+
 ## The guides
 
-**Built in:** PokeMMO, with its story checklist, region maps and Pokédex.
+**Built in:** PokeMMO, with its story checklist, Pokédex, region maps and Atlas. Its map pictures download a region at
+a time.
 
 **Download from Options → Add a guide:**
 
@@ -63,11 +80,21 @@ in one tap; tell it which emulator you play in under Options → Swap screens wi
 
 Each guide is made for one version of its game; the guide's credit (Options, at the bottom) says which.
 
+Emerald Rogue builds a new path every run, so its Atlas has no overview: it lists the routes, encounters, bosses and
+legendaries' rooms a run can use. With Follow on, **This run** shows the wild Pokémon your run rolled for the route
+you're on and the rooms ahead.
+
 ### PokeMMO
 
 The built-in PokeMMO guide adds a story checklist (2,867 steps across five regions), catch odds with PokeMMO's balls,
-seasons, and region maps with every route. The downloadable guides have catch odds too, worked out the way each game's
+seasons, and region maps with every route. Its Atlas covers Kanto, the Sevii Islands, Johto, Hoenn, Sinnoh and Unova,
+with their doors, items and hidden items. The downloadable guides have catch odds too, worked out the way each game's
 own code does.
+
+PokeMMO's map pictures aren't in the app: they download a region at a time (Kanto with the Sevii Islands, Johto,
+Hoenn, Sinnoh, Unova; 3 to 18 MB each) from the Atlas, the Map tab or Options → Add a guide. Once downloaded they work
+offline, and Options → Remove a guide deletes a region's maps to free space. The checklist, the Pokédex and search
+work without them.
 
 [![Watch the PokeMMO tour](docs/tour-preview.gif)](https://dl.getthordex.com/media/ThorPokeMMODex-tour.mp4)
 
@@ -79,8 +106,9 @@ own code does.
 ## How it's different
 
 ThorDex is a guide, not a tracker: it tells you what's ahead. It never reads your screen. It reads your game only if you
-turn on Follow in the Atlas and play in RetroArch, and then only the map you're on and your spot on it, or if you link
-your save file in Options, and then only the Pokémon it has caught.
+turn on Follow in the Atlas and play in RetroArch Nightly, and then only the map you're on and your spot on it (plus
+which hidden items you've picked up while the item finder is on, and in Emerald Rogue the run's rooms and wild
+Pokémon), or if you link your save file in Options, and then only the Pokémon it has caught.
 
 - **[PokeDaisy](https://pokedaisy.com)** is an emulator with a live companion: you play inside it, and it shows your
   party, bag and battles as they happen. ThorDex runs beside the emulator you already use and shows every route, item,
@@ -97,6 +125,7 @@ They do different jobs, and they work well together.
 1. On your Thor, download [`ThorDex.apk`](https://dl.getthordex.com/ThorDex.apk).
 2. Open it. Android asks once whether your browser may install apps; allow it, then tap **Install**.
 3. Open ThorDex and tick the guides you want. You can add more, or remove ones you're done with, from Options.
+   PokeMMO's maps are in the same list, a region at a time.
 
 Needs Android 8.0 or newer. It's built for the AYN Thor's two screens; on a one-screen device everything works except
 the top-screen layouts. It has only been tested on the Thor.
@@ -141,10 +170,11 @@ what's new and offers to update; the first time, Android asks you to allow insta
   [pokeemerald-expansion](https://github.com/rh-hideout/pokeemerald-expansion)'s source for their formats.
 - **PokeMMO guide:** story steps from MightyBoxer's PokeMMO storyline guide via BirdKeeperSneg's Story Progress Tracker;
   Pokédex data, encounter tables, items and sprites from [PokeMMO Hub](https://pokemmohub.com); region maps from
-  [Team Synergy](https://synergymmo.com/region-maps/). Used with their permission. The Atlas of Kanto, the Sevii
-  Islands and Hoenn is read from FireRed and Emerald, the games PokeMMO runs on, using the [pret](https://github.com/pret)
-  disassemblies for their formats. Sinnoh's is drawn from Platinum's 3D maps with
-  [apicula](https://github.com/scurest/apicula) and [Blender](https://www.blender.org).
+  [Team Synergy](https://synergymmo.com/region-maps/). Used with their permission. The Atlas is read from the games
+  PokeMMO runs on: Kanto and the Sevii Islands from FireRed and Hoenn from Emerald, using the
+  [pret](https://github.com/pret) disassemblies for their formats; Johto from HeartGold, Sinnoh from Platinum and Unova
+  from Black, whose 3D maps are drawn from above with [apicula](https://github.com/scurest/apicula) and
+  [Blender](https://www.blender.org).
 
 Every game belongs to its makers. Thank you all!
 
@@ -160,9 +190,12 @@ releases.
 
 - `tools/release.sh 1.1.0 "notes"` publishes a new version (notes one change per line; they become What's new) to
   dl.getthordex.com, where the app looks for updates.
-- `tools/publish_packs.sh` rebuilds every guide and publishes them with `packs.json` to dl.getthordex.com/packs. The importers in `tools/` read
+- `tools/publish_packs.sh` rebuilds every guide and publishes them, with PokeMMO's region maps (`regions/`) and
+  `packs.json`, to dl.getthordex.com/packs. The importers in `tools/` read
   [ROMDocs](https://github.com/veturian/pokemon), each game's source code, or a game's own files; none of those sources
   are in this repository.
+- `tools/split_regions.py` moves PokeMMO's map pictures out of `assets/` into `regions/` after an import; `build.sh`
+  won't build while they're in `assets/`.
 - `tools/site_guides.py` refreshes the guide table on the website (`site/`).
 
 ### Version numbers
