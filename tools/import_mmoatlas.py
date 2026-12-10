@@ -111,6 +111,9 @@ def main():
         for k in ("name", "roomLabel"):
             if m.get(k):
                 m[k] = possessive(m[k])
+        for p in m["pins"]:  # a door's label names the map it leads to
+            if p.get("t"):
+                p["t"] = possessive(p["t"])
     # Follow and the item finder read a game's memory in RetroArch, which PokeMMO doesn't run in: drop their fields
     out.pop("flagsAt", None)
     for m in out["maps"]:
