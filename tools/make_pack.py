@@ -3,7 +3,9 @@
 
 <pack-dir> holds pack.json ({"id", "name", "platform", "version"}), dex.db and the images (sprites/, maps/). A
 PokeMMO region's pictures (regions/<id>, from tools/split_regions.py) have "for": "mmo" and no dex.db; they are
-listed under "regions", which app versions before 1.2.3 don't read.
+listed under "regions", which app versions before 1.2.3 don't read. A guide in tools/paused_guides.json ({id: why}) gets
+"paused": why on its entry: 1.2.3 and later grey it out unless installed (installed copies still update); older
+versions don't read the key, so for them it's an ordinary guide. Taking its id out of that file and publishing unpauses it.
 Writes <out-dir>/<id>-<version>.zip and adds or replaces that pack's entry in <out-dir>/packs.json, with a url
 relative to packs.json, so the zips and packs.json are uploaded together. Safe to run again after a data update:
 bump "version" in pack.json so installed copies are offered the update.
@@ -15,6 +17,8 @@ import re
 import sqlite3
 import sys
 import zipfile
+
+PAUSED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "paused_guides.json")
 
 
 def write_zip(pack_dir, out):
@@ -50,10 +54,13 @@ def main(pack_dir, out_dir):
     manifest = json.load(open(manifest_path)) if os.path.exists(manifest_path) else {"packs": []}
     entry = {"id": pid, "name": meta["name"], "platform": meta.get("platform", ""), "version": version,
              "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "url": name}
+    paused = json.load(open(PAUSED))
+    if key == "packs" and pid in paused:
+        entry["paused"] = paused[pid]
     manifest[key] = sorted([p for p in manifest.get(key, []) if p["id"] != pid] + [entry], key=lambda p: p["name"].lower())
     with open(manifest_path, "w") as f:
         json.dump(manifest, f, indent=1)
-    print(f"{zip_path}: {len(data) / 1e6:.1f} MB, listed in {manifest_path}")
+    print(f"{zip_path}: {len(data) / 1e6:.1f} MB, listed in {manifest_path}" + (" (paused)" if "paused" in entry else ""))
 
 
 if __name__ == "__main__":
