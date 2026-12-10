@@ -6,7 +6,6 @@ area shapes, markers).
 Run from the project folder:  python3 tools/import_data.py [--refresh]
 Downloads are kept in data-src/ (not in git). The site's script file names change with every site
 build, so they are discovered from the page each time rather than hard-coded.
-For Jace's own Thor only: the data, sprites and maps belong to those sites and must not be pushed anywhere.
 """
 import hashlib, json, pathlib, re, sqlite3, sys, urllib.error, urllib.request
 
