@@ -452,8 +452,11 @@ def read(slug, game):
     outdoor = {m["ts"][0] for m in maps.values() if m["conns"]}
     typed = sum(m["type"] == 8 for m in maps.values()) >= 10
     inside = (lambda m: m["type"] == 8) if typed else (lambda m: m["ts"][0] not in outdoor)
+    # (a hack with no map types has its rooms told by tileset, or a town outside the guide's areas gets no houses:
+    # Brisk Emerald's Littleroot, Crestfall's Delmark City)
+    room = (lambda m: m["type"] in (4, 5, 8)) if typed else inside
 
-    def flood(seeds, block=(), room=lambda m: m["type"] in (4, 5, 8)):
+    def flood(seeds, block=()):
         reach, todo = set(seeds), list(seeds)
         while todo:
             c = todo.pop()
@@ -477,23 +480,18 @@ def read(slug, game):
     # the hack's own maps lead to it (a Pokémon Center it reuses), or where it stands apart from the old world (Elysium's
     # S.S. Challenger, the S.S. Anne boarded in a cutscene); with a door on an old town or route it is that one's house
     # or cave (Ceruleum's "Bammobo" rooms off Petalburg City; Crestfall's "Whitecaps", the Cave of Origin, off Sootopolis).
-    # There, a hack with no map types has its rooms told by tileset, or its towns outside the guide's areas lose the
-    # rooms they reuse (Crestfall's Delmark City). shortcut: not in the first pass, so a guide without leftovers reads
-    # as before: Brisk Emerald, the other one with no map types, draws no houses for its towns with no wild Pokémon.
     left, inherited, old = F.leftovers(r, maps, reach, place_raw)
     if left:
-        room = (lambda m: m["type"] in (4, 5, 8)) if typed else inside
-        own = flood([c for c in seeds if c not in inherited or f"{c[0]}.{c[1]}" in game.get("seeds", [])], left, room)
+        own = flood([c for c in seeds if c not in inherited or f"{c[0]}.{c[1]}" in game.get("seeds", [])], left)
         gone = lambda c: c in left or c in old and c not in own
         was, reach, seen = reach, set(own), set()
         for c in seeds:
             if c not in own and c not in seen and c not in left:
-                part = flood([c], left | own, room)
+                part = flood([c], left | own)
                 seen |= part
                 if not any(gone(t) for k in part for t in [k] + [w["to"] for w in maps[k]["warps"]] + [x[2] for x in maps[k]["conns"]]):
                     reach |= part
-        print(f"  left out: {len(left)} of them and {len(was - reach - left)} maps off them; "
-              f"{len(reach - was)} rooms more, of towns outside the guide's areas")
+        print(f"  left out: {len(left)} of them and {len(was - reach - left)} maps off them")
     print(f"  {len(maps)} maps, {len(reach)} reachable from {len(seeds)} in the guide's areas")
 
     F.PRET = os.path.join(ROOT, "data-src", "pokefirered" if r.game == "fr" else "pokeemerald")
