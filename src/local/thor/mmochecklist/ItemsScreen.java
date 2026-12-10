@@ -14,7 +14,6 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.PopupMenu;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -69,14 +68,10 @@ final class ItemsScreen {
         bar.addView(count);
         Button jump = a.button("Jump to category ▾");
         jump.setOnClickListener(v -> {
-            PopupMenu menu = new PopupMenu(a, jump);
-            for (int i = 0; i < categories.size(); i++) menu.getMenu().add(0, i, i, categories.get(i));
-            menu.setOnMenuItemClickListener(item -> {
-                int at = lines.indexOf(categories.get(item.getItemId()));
-                if (at >= 0) this.list.setSelection(at); else a.toast("Nothing in " + categories.get(item.getItemId()) + " matches your search");
-                return true;
+            a.pick("Jump to category", categories, i -> {
+                int at = lines.indexOf(categories.get(i));
+                if (at >= 0) this.list.setSelection(at); else a.toast("Nothing in " + categories.get(i) + " matches your search");
             });
-            menu.show();
         });
         bar.addView(jump);
         root.addView(bar);

@@ -6,7 +6,6 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.PopupMenu;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -183,16 +182,10 @@ final class MapScreen {
     }
 
     void pick(Button anchor, boolean regions) {
-        PopupMenu menu = new PopupMenu(a, anchor);
-        if (regions) for (String r : MainActivity.REGIONS) menu.getMenu().add(r);
-        else for (Dex.MapInfo m : mapsOf(current.region)) menu.getMenu().add(m.name);
-        menu.setOnMenuItemClickListener(item -> {
-            String picked = item.getTitle().toString();
-            if (regions) show(mainMapOf(picked));
-            else for (Dex.MapInfo m : mapsOf(current.region)) if (m.name.equals(picked)) show(m);
-            return true;
-        });
-        menu.show();
+        List<Dex.MapInfo> maps = mapsOf(current.region);
+        List<String> names = new ArrayList<>();
+        if (regions) names.addAll(java.util.Arrays.asList(MainActivity.REGIONS)); else for (Dex.MapInfo m : maps) names.add(m.name);
+        a.pick(regions ? "Region" : "Map", names, i -> show(regions ? mainMapOf(names.get(i)) : maps.get(i)));
     }
 
     void tapped(Dex.Shape s) {

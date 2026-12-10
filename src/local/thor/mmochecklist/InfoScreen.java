@@ -11,7 +11,6 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -69,10 +68,7 @@ final class InfoScreen {
         bar.addView(count);
         Button jump = a.button("Jump to section ▾");
         jump.setOnClickListener(v -> {
-            PopupMenu menu = new PopupMenu(a, jump);
-            for (int i = 0; i < headNames.size(); i++) menu.getMenu().add(0, i, i, headNames.get(i));
-            menu.setOnMenuItemClickListener(item -> { scrollTo(heads.get(item.getItemId())); return true; });
-            menu.show();
+            a.pick("Jump to section", headNames, i -> scrollTo(heads.get(i)));
         });
         bar.addView(jump);
         root.addView(bar);

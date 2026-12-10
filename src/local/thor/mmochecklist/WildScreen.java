@@ -13,7 +13,6 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.PopupMenu;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -75,13 +74,12 @@ public final class WildScreen {
         bar.addView(count);
         Button jump = a.button("Jump to area ▾");
         jump.setOnClickListener(v -> {
-            PopupMenu menu = new PopupMenu(a, jump);
+            List<String> names = new ArrayList<>();
             for (int i = 0; i < areas.size(); i++) {
                 Object[] h = lines.get(areas.get(i));
-                menu.getMenu().add(0, i, i, h[1] + (Base.game.builtIn() ? " · " + h[2] : "")); // PokeMMO has a Route 1 in two regions
+                names.add(h[1] + (Base.game.builtIn() ? " · " + h[2] : "")); // PokeMMO has a Route 1 in two regions
             }
-            menu.setOnMenuItemClickListener(item -> { showLine(areas.get(item.getItemId())); return true; });
-            menu.show();
+            a.pick("Jump to area", names, i -> showLine(areas.get(i)));
         });
         bar.addView(jump);
         a.addPaneButtons(bar, this);

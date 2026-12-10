@@ -125,7 +125,7 @@ final class AddGuides {
         actions.addView(close);
         sheet.addView(actions);
 
-        dialog = new AlertDialog.Builder(a).setView(sheet).setCancelable(true).create();
+        dialog = new Base.Look(a).setView(sheet).setCancelable(true).create();
         close.setOnClickListener(v -> dialog.dismiss());
         dialog.setOnDismissListener(d -> { if (onClose != null) onClose.run(); });
         install.setOnClickListener(v -> installTicked());

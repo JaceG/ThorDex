@@ -167,10 +167,7 @@ final class DexScreen {
         if (dex.hasInfo()) { // the guide's own sorts
             sortBtn = a.button("Sort: " + SORTS[sort] + " ▾");
             sortBtn.setOnClickListener(v -> {
-                android.widget.PopupMenu menu = new android.widget.PopupMenu(a, sortBtn);
-                for (int i = 0; i < SORTS.length; i++) menu.getMenu().add(0, i, i, SORTS[i]);
-                menu.setOnMenuItemClickListener(item -> { sort = item.getItemId(); sortBtn.setText("Sort: " + SORTS[sort] + " ▾"); sortDir.setText(direction()); refresh(); return true; });
-                menu.show();
+                a.pick("Sort by", java.util.Arrays.asList(SORTS), i -> { sort = i; sortBtn.setText("Sort: " + SORTS[sort] + " ▾"); sortDir.setText(direction()); refresh(); });
             });
             sortDir = a.button(direction());
             sortDir.setOnClickListener(v -> { sortDown = !sortDown; sortDir.setText(direction()); refresh(); });
