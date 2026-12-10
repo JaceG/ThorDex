@@ -5,7 +5,8 @@
 jobs.json: [{"out": png, "chunk": glb, "buildings": [[glb, x, y, z, yaw], ...]}], positions in the game's units (a tile is
 16, a piece's model is centred on 0, 0). glTF is Y-up, so the game's z (south) becomes Blender's -y. A job may also
 give "view": [x, z, width, height], what to show instead of the piece's own square (a whole map whose models spill
-past their pieces), and "ground", the height that stays on its tiles. The ground used is written to <png>.ground.
+past their pieces), and "ground", the height that stays on its tiles. The ground used is written to <png>.ground;
+a job with "ground only" writes just that, and draws nothing.
 
 The view is slanted like the games' own: whatever stands above the ground leans north by LEAN of its height, so house
 fronts and tree trunks show while the ground stays on its tiles (and the Atlas' pins with it). The picture is TOP px
@@ -54,6 +55,8 @@ def draw(job):
                                   @ o.matrix_world)
     bpy.context.view_layer.update()
     open(job["out"] + ".ground", "w").write(str(lean(list(bpy.data.objects), job.get("ground"))))
+    if job.get("ground only"):
+        return
     x0, z0, w, h = job.get("view", (-SIZE / 2, -SIZE / 2, SIZE, SIZE))
     sc = bpy.context.scene
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
