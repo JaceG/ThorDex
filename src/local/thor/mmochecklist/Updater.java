@@ -144,7 +144,7 @@ public final class Updater {
             return;
         }
         String notes = (r.notes.length() > 700 ? r.notes.substring(0, 700) + "…" : r.notes).replaceAll("(?m)^- ", "• "); // as What's New lists them
-        new AlertDialog.Builder(a)
+        new Base.Look(a)
                 .setTitle("Version " + r.tag.replaceFirst("^[vV]", "") + " is available")
                 .setMessage((notes.isEmpty() ? "" : notes + "\n\n") + "You have " + installedName(a) + ". Your characters and ticked steps are kept.")
                 .setPositiveButton("Update", (d, w) -> install(r))
@@ -176,7 +176,7 @@ public final class Updater {
         box.setPadding(a.dp(20), a.dp(12), a.dp(20), a.dp(4));
         box.addView(status);
         box.addView(bar);
-        AlertDialog progress = new AlertDialog.Builder(a).setTitle("Updating to " + r.tag.replaceFirst("^[vV]", "")).setView(box).setCancelable(false).show();
+        AlertDialog progress = new Base.Look(a).setTitle("Updating to " + r.tag.replaceFirst("^[vV]", "")).setView(box).setCancelable(false).show();
         File apk = new File(a.getCacheDir(), "update.apk");
         new Thread(() -> {
             String error = null;

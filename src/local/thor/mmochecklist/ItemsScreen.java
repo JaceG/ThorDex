@@ -164,7 +164,7 @@ final class ItemsScreen {
     static void dialog(Base a, Dex dex, Dex.Item it, LinearLayout box) {
         android.widget.ScrollView scroll = new android.widget.ScrollView(a);
         scroll.addView(box);
-        new AlertDialog.Builder(a).setTitle(it.name).setIcon(new android.graphics.drawable.BitmapDrawable(a.getResources(), dex.itemIcon(it)))
+        new Base.Look(a).setTitle(it.name).setIcon(new android.graphics.drawable.BitmapDrawable(a.getResources(), dex.itemIcon(it)))
                 .setView(scroll).setPositiveButton("OK", null).show();
     }
 

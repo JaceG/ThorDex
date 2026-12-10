@@ -712,7 +712,7 @@ public final class AtlasScreen {
     void openCluster(List<AtlasView.Placed> ms, List<Pin> ps) {
         String[] names = new String[ps.size()];
         for (int i = 0; i < names.length; i++) names[i] = glyph(ps.get(i).k) + "  " + ps.get(i).t + "  ·  " + layerName(ps.get(i).k);
-        new AlertDialog.Builder(a).setTitle(ps.size() + " nearby markers")
+        new Base.Look(a).setTitle(ps.size() + " nearby markers")
                 .setItems(names, (d, i) -> openPin(ms.get(i).m, ps.get(i)))
                 .setNegativeButton("Close", null).show();
     }
@@ -731,7 +731,7 @@ public final class AtlasScreen {
         }
         JSONObject t = p.trainer >= 0 ? trainers.optJSONObject(p.trainer) : null;
         if (t != null) trainerCard(box, t);
-        AlertDialog.Builder d = new AlertDialog.Builder(a).setTitle(p.t).setPositiveButton("OK", null);
+        AlertDialog.Builder d = new Base.Look(a).setTitle(p.t).setPositiveButton("OK", null);
         if (p.to != null && p.to.length > 0 && p.to[0] < maps.size()) d.setNeutralButton("Open destination ↗", (x, w) -> jump(p.to));
         ScrollView scroll = new ScrollView(a);
         scroll.addView(box);

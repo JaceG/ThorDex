@@ -78,7 +78,7 @@ final class AddGuides {
             a.runOnUiThread(() -> {
                 MainActivity m = Base.main; // the live window: switching guides recreates it while this runs
                 if (m == null || m.isFinishing()) return;
-                new AlertDialog.Builder(m)
+                new Base.Look(m)
                         .setTitle("Updates ready")
                         .setMessage(String.join(", ", names) + "\n\n" + (ids.size() == 1 ? "A newer version is" : "Newer versions are") + " ready to download. Your settings are kept.")
                         .setPositiveButton("Update", (d, w) -> new AddGuides(m, false, ids))

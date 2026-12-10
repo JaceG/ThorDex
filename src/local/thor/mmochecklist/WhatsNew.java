@@ -34,7 +34,7 @@ public final class WhatsNew {
     static void showAll(Base a) { show(a, "What's new", text(a, null, null)); }
 
     static AlertDialog show(Base a, String title, String text) {
-        return new AlertDialog.Builder(a).setTitle(title).setMessage(text).setPositiveButton("Close", null).show();
+        return new Base.Look(a).setTitle(title).setMessage(text).setPositiveButton("Close", null).show();
     }
 
     static boolean freshInstall(Base a) {

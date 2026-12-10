@@ -159,7 +159,7 @@ final class OptionsScreen {
         apps.sort((x, y) -> x[0].compareToIgnoreCase(y[0]));
         String[] names = new String[apps.size()];
         for (int i = 0; i < names.length; i++) names[i] = apps.get(i)[0];
-        new AlertDialog.Builder(a)
+        new Base.Look(a)
                 .setTitle("Swap screens with")
                 .setItems(names, (d, i) -> {
                     Base.prefs.edit().putString("swapApp:" + Base.game.id, apps.get(i)[1]).apply();
@@ -185,7 +185,7 @@ final class OptionsScreen {
         String[] names = new String[maps.size() + packs.size()];
         for (int i = 0; i < maps.size(); i++) names[i] = "PokeMMO maps: " + maps.get(i).name + " (" + Packs.size(maps.get(i).size) + ")";
         for (int i = 0; i < packs.size(); i++) names[maps.size() + i] = packs.get(i).name;
-        new AlertDialog.Builder(a)
+        new Base.Look(a)
                 .setTitle("Remove a guide")
                 .setItems(names, (d, i) -> { if (i < maps.size()) confirmRemove(maps.get(i)); else confirmRemove(packs.get(i - maps.size())); })
                 .setNegativeButton("Cancel", null)
@@ -193,7 +193,7 @@ final class OptionsScreen {
     }
 
     void confirmRemove(Regions.Region r) {
-        new AlertDialog.Builder(a)
+        new Base.Look(a)
                 .setTitle("Remove the " + r.name + " maps?")
                 .setMessage("This frees " + Packs.size(r.size) + ". You can download them again from the Atlas or the Map tab.")
                 .setPositiveButton("Remove", (d, w) -> {
@@ -206,7 +206,7 @@ final class OptionsScreen {
     }
 
     void confirmRemove(Game g) {
-        new AlertDialog.Builder(a)
+        new Base.Look(a)
                 .setTitle("Remove " + g.name + "?")
                 .setMessage("Its downloaded files and its settings here (filters, game version, Swap screens app) are deleted. "
                         + "You can download it again from Add a guide.")
@@ -230,7 +230,7 @@ final class OptionsScreen {
 
     /** Asks once per pick: with usage access, Swap screens finds the game in any emulator; without it, ThorDex guesses. */
     void offerUsageAccess() {
-        new AlertDialog.Builder(a)
+        new Base.Look(a)
                 .setTitle("Find your game in the emulator?")
                 .setMessage("For Swap screens to bring your running game across, ThorDex needs to see which screen of the emulator "
                         + "it's on. Android calls this Usage access: turn it on for ThorDex on the next screen.\n\n"

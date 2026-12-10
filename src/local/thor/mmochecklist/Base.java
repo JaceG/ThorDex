@@ -500,4 +500,26 @@ abstract class Base extends Activity {
     }
 
     void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+
+    /** Android's dialog in ThorDex's own look: the sheets' rounded dark panel, and sentence-case accent buttons. */
+    static final class Look extends android.app.AlertDialog.Builder {
+        final Base a;
+
+        Look(Base a) { super(a); this.a = a; }
+
+        @Override public android.app.AlertDialog create() {
+            android.app.AlertDialog d = super.create();
+            d.getWindow().setBackgroundDrawable(a.rounded(MainActivity.PANE, 8));
+            d.setOnShowListener(x -> {
+                for (int which : new int[]{android.app.AlertDialog.BUTTON_POSITIVE, android.app.AlertDialog.BUTTON_NEGATIVE, android.app.AlertDialog.BUTTON_NEUTRAL}) {
+                    Button b = d.getButton(which);
+                    if (b == null) continue;
+                    b.setAllCaps(false);
+                    b.setTextColor(MainActivity.ACCENT);
+                    b.setDefaultFocusHighlightEnabled(false); // no grey block behind the main button
+                }
+            });
+            return d;
+        }
+    }
 }

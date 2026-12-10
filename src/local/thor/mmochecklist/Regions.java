@@ -157,7 +157,7 @@ public final class Regions {
         if (r == null) r = all(a).get(0);
         Region pick = r;
         boolean[] downloading = {false};
-        new AlertDialog.Builder(a)
+        new Base.Look(a)
                 .setTitle("PokeMMO's maps are a download now")
                 .setMessage("To keep ThorDex small, PokeMMO's maps now download a region at a time. Once downloaded they work offline."
                         + "\n\nDownload the " + label(pick) + " now? You can get other regions from the Atlas, the Map tab or Options → Add a guide.")
