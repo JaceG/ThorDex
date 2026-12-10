@@ -55,8 +55,10 @@ GAMES = {
     "ceruleum": {"rom": "ceruleum.gba", "regions": [(0x100, "Ceruleum")],  # one new region, on Hoenn's and Kanto's sections
                  "trainers": {"anchor": "CALVIN", "stride": 48, "party": -15, "size": 13, "class": -3, "pic": -1, "mon": (36, 20, 26)},
                  "portraits": {"pics": 0x6796B4, "pals": 0x6796BC, "stride": 32},
-                 # (its "Altering Cave" is Emerald's, with Emerald's tables, its one door on Emerald's Route 103: no map)
-                 "areas": {"Blackstone Rd. West": ["0.121"], "Blackstone Rd. East": ["0.123"]}},
+                 # Altering Cave, Battle Pike and Battle Pyramid are Emerald's, with Emerald's own tables (the cave's one
+                 # door is on Emerald's Route 103): leftovers, named here so read() lists them as lists to hide
+                 "areas": {"Altering Cave": ["24.106"], "Battle Pike": ["26.39"], "Battle Pyramid": ["26.26"],
+                           "Blackstone Rd. West": ["0.121"], "Blackstone Rd. East": ["0.123"]}},
     "classic": {"rom": "classic.gba"},
     "crestfall": {"rom": "crestfall.gba", "regions": [(0x100, "Crestfall")],  # one new region, on Hoenn's and Kanto's sections
                   "trainers": {"anchor": "Calvin", "stride": 52, "party": -24, "size": (-2, 3), "class": -4, "pic": -1,
@@ -565,10 +567,11 @@ def read(slug, game):
         if moved:
             print(f"  {len(moved)} rooms under the base game's place names, named for the place that leads to them: "
                   + ", ".join(sorted({f"{place[maps[c]['mapsec']]} -> {place[sec]}" for c, sec in moved.items()})))
+        lost = named(was) - named(reach)  # the guide's areas that were on a map and are on none now
         for c, sec in moved.items():
             maps[c]["mapsec"] = sec
     else:
-        labels = F.pret_labels(maps, place)
+        labels, lost = F.pret_labels(maps, place), None
     print(f"  {len(maps)} maps, {len(reach)} reachable from {len(seeds)} in the guide's areas")
 
     room = F.room_labels(maps, reach, place, labels, True, floors=r.game == "fr")
@@ -625,7 +628,17 @@ def read(slug, game):
         mine = [s for s in dict.fromkeys(subs.get(e["name"], [])) if e.get("roomLabel") and bare(s) == bare(e["roomLabel"])]
         if e["wl"] and mine:
             e["ws"] = mine
-    R.alias_areas(ad["maps"], game.get("areas"))
+    # an area whose maps the leftover rule left out whole (by its name, or the maps GAMES "areas" gives it) was the
+    # base game's: its list is the base game's too, and import_romdocs leaves it out ("hide")
+    table, drawn = game.get("areas") or {}, {e["key"] for e in ad["maps"]}
+    if lost is not None:
+        lost |= {a for a, w in table.items() if not drawn & set(w)}
+        table = {a: {k: v for k, v in w.items() if k in drawn} if isinstance(w, dict) else [k for k in w if k in drawn]
+                 for a, w in table.items() if a not in lost}
+        ad["hide"] = sorted(lost - {e["name"] for e in ad["maps"]} - set(table))
+        if ad["hide"]:
+            print(f"  lists to hide, their places left out as the base game's: {', '.join(ad['hide'])}")
+    R.alias_areas(ad["maps"], table)
     unnamed = sorted({e["name"] for e in ad["maps"]} - set(areas))
     print(f"  areas with maps: {len({e['name'] for e in ad['maps']} & set(areas))} of {len(areas)}; "
           f"places not among the guide's areas: {len(unnamed)}")
@@ -658,6 +671,9 @@ def merge(parts):
         out["portraits"] += ad["portraits"]
         out["other"] += [i + mo for i in ad["other"]]
         imgs += im
+    # (a list is hidden only if no part of the game has a map for it)
+    out["hide"] = sorted(set().union(*(ad.get("hide", []) for ad, _ in parts))
+                         - {n for e in out["maps"] for n in [e["name"]] + [a[0] for a in e.get("areas", [])]})
     return out, imgs
 
 
