@@ -3,8 +3,9 @@
 
   python3 -I tools/rebuild_packs.py [-j 8] [slug ...]    # then: tools/compare_packs.py data-src/packs --against ...
 
-First the inputs the ROMDocs guides take from their ROMs (import_romatlas, import_gbcatlas, import_romgaps: all of
-them, data-src/romatlas and romgaps), then each guide by its reader (GUIDES). Each guide's output and time go to
+First the inputs the ROMDocs guides take from their ROMs (import_romgaps, then import_romatlas and import_gbcatlas,
+which pin the items it read: all of them, data-src/romgaps and romatlas), then each guide by its reader (GUIDES); no
+guide is built if an input failed. Each guide's output and time go to
 data-src/rebuild-logs/<slug>.log; a line per guide as it finishes, the slowest last. Ghost Grey and Recharged Yellow
 aren't rebuilt (they stay as published). A guide that fails is reported and the rest go on; exits 1 if any failed.
 """
@@ -13,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOGS = os.path.join(ROOT, "data-src", "rebuild-logs")
-PRE = [["import_romatlas.py", "--all"], ["import_gbcatlas.py", "--all"], ["import_romgaps.py", "--all"]]
+PRE = [[["import_romgaps.py", "--all"]], [["import_romatlas.py", "--all"], ["import_gbcatlas.py", "--all"]]]  # in turn
 ROMDOCS = ["aesthetic-red", "bills-secret-garden-dx", "brisk-emerald", "ceruleum", "classic", "crestfall", "crystal-inheritance",
            "elysium", "emerald-adventure", "gen-3-evolved", "lazarus", "mystic-crystal", "phoenix-red", "riverteal", "rowe",
            "silver-mirror"]
@@ -58,7 +59,11 @@ def main():
     os.makedirs(LOGS, exist_ok=True)
     t = time.time()
     with ThreadPoolExecutor(a.j) as ex:
-        pre = list(ex.map(lambda p: run(p[0].removesuffix(".py"), p), PRE if not a.slugs or set(a.slugs) & set(ROMDOCS) else []))
+        pre = []
+        for stage in PRE if not a.slugs or set(a.slugs) & set(ROMDOCS) else []:
+            pre += ex.map(lambda p: run(p[0].removesuffix(".py"), p), stage)
+            if not all(ok for _, ok, _ in pre):
+                sys.exit("an input failed (see data-src/rebuild-logs); no guide built")
         done = list(ex.map(lambda s: run(s, GUIDES[s]), a.slugs or sorted(GUIDES)))
     failed = [n for n, ok, _ in pre + done if not ok]
     print(f"{len(done)} guides in {(time.time() - t) / 60:.1f} min; slowest: "
