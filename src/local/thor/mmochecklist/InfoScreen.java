@@ -1,7 +1,6 @@
 package local.thor.mmochecklist;
 
 import android.text.Editable;
-import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
@@ -54,7 +53,7 @@ final class InfoScreen {
         search = new EditText(a);
         search.setHint(info.has("doc") ? "Search the guide's info" : "Search tutors, moves, abilities, items");
         search.setSingleLine();
-        search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        search.setInputType(Base.SEARCH_INPUT);
         // landscape keyboards otherwise go full-screen and hide the app
         search.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
         search.addTextChangedListener(new TextWatcher() {

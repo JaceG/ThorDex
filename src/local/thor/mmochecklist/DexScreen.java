@@ -7,7 +7,6 @@ import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
-import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.GestureDetector;
 import android.view.Gravity;
@@ -146,7 +145,7 @@ final class DexScreen {
         bar.setBackgroundColor(MainActivity.BAR);
         search.setHint(dex.hasInfo() ? "Name, type or ability" : "Search by name"); // fits the bar beside a guide's four buttons (measured on the Thor) // a guide's search covers all three
         search.setSingleLine();
-        search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        search.setInputType(Base.SEARCH_INPUT);
         // landscape keyboards otherwise go full-screen and hide the app
         search.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
         search.addTextChangedListener(new TextWatcher() {

@@ -15,7 +15,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.hardware.display.DisplayManager;
 import android.os.Bundle;
-import android.text.InputType;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.View;
@@ -337,7 +336,7 @@ public class MainActivity extends Base {
         EditText name = new EditText(this);
         name.setHint("New character name");
         name.setSingleLine();
-        name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        name.setInputType(NAME_INPUT);
         // landscape keyboards otherwise go full-screen and hide the app
         name.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
         addRow.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));

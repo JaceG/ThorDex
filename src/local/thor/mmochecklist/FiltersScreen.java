@@ -2,7 +2,6 @@ package local.thor.mmochecklist;
 
 import android.content.Context;
 import android.text.Editable;
-import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
@@ -35,7 +34,7 @@ final class FiltersScreen {
         name = new EditText(a);
         name.setHint("Search by name");
         name.setSingleLine();
-        name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        name.setInputType(Base.SEARCH_INPUT);
         // landscape keyboards otherwise go full-screen and hide the app
         name.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
         name.addTextChangedListener(new TextWatcher() {
