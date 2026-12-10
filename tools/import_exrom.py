@@ -37,11 +37,11 @@ HACKS = {
                      "credit": "Pokédex, encounters, items, maps and sprites read from the Pokémon Heart & Soul ROM (by "
                                "lildill01 and the PokemonHnS team), using pokeemerald-expansion 1.15's source for its formats.",
                      "date": "2026-12-04", "rev": 1, "region": "Johto", "regions": [("Kanto", [(19, 63)]), ("Alola", [(9, 19)])]},  # rev 1: hidden items
-    # its routes are drawn at random on every run, so its guide is a Pokédex alone (no Atlas, no wild tables)
+    # a run strings its maps together at random and fills them anew: no wild tables, its maps as pages (rogue_pages())
     "emeraldrogue": {"slug": "emerald-rogue", "name": "Emerald Rogue", "sha1": "7600af1fe08444c850c3c1227fd7dfd81336ae8e",
                      "credit": "Pokédex and items read from the Emerald Rogue ROM (v2.2.1a, by Pokabbie), using its source "
                                "(github.com/Pokabbie/pokeemerald-rogue, on pokeemerald-expansion 1.7.4) for its formats.",
-                     "date": "2026-12-04", "dex_only": True, "rev": 1},  # rev 1: map section names (Magnezone's New Mauville)
+                     "date": "2026-12-04", "pages": True, "rev": 2},  # rev 1: map section names (Magnezone's New Mauville); 2: Atlas
 }
 # include/constants/pokemon.h: TYPE_NONE 0, TYPE_NORMAL 1 ... TYPE_MYSTERY 10 ... TYPE_FAIRY 19, TYPE_STELLAR 20
 TYPES = ["none", "normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "???", "fire", "water",
@@ -829,6 +829,10 @@ def build(r, hack):
     G = {"DX": DX, "MV": MV, "EDGES": EDGES, "SPR": SPR, "IM": IM, "PL": PL, "ITEMS": ITEMS, "ITIMG": ITIMG,
          "NAMEKEY": {e["n"]: e["k"] for e in DX}, "DEX": {e["n"]: {"t": e["t"], "e": []} for e in DX},
          "ITCATS": F.ITCATS, "KINDL": F.KINDL, "METHODS": F.METHODS, "DAYPARTS": [], "REGION": ""}
+    if hack.get("pages"):  # Emerald Rogue: no wild tables (random), an Atlas of its fixed maps as pages
+        G.update({"DATA": []})
+        G["ATLASDATA"], G["ATLASIMGS"] = rogue_pages(r, name_of, ikey)
+        return G
     if hack.get("dex_only"):
         G.update({"DATA": [], "ATLASDATA": None, "ATLASIMGS": []})
         return G
@@ -1002,6 +1006,65 @@ def build(r, hack):
     return G
 
 
+# Emerald Rogue's pages: its maps (include/constants/map_groups.h) in groups 6 to 8, the routes, encounters, boss rooms
+# and legendaries' rooms a run strings together; groups 1 to 5 are the hub, its rooms, templates and tile tests
+ROGUE_GROUPS = {"KANTO": "Kanto", "JOHTO": "Johto", "SINNOH": "Sinnoh"}
+ROGUE_KINDS = {"FIELD": "Field", "FOREST": "Forest", "CAVE": "Cave", "MOUNTAIN": "Mountain", "WATER_FRONT": "Waterfront",
+               "URBAN": "Urban", "CHAOS": "Chaos"}
+ROGUE_NAMES = {"ETERNA_FOREST": "Eterna Forest", "MT_CORONET": "Mt. Coronet", "IRON_ISLAND": "Iron Island",
+               "SILPH_CO": "Silph Co.", "MT_CHIMNEY": "Mt. Chimney", "GALACTIC_HQ": "Galactic HQ", "POKE_BALL_FACTORY": "Poké Ball Factory",
+               "BOSS_0": "Gym", "BOSS_8": "Elite Four 1", "BOSS_9": "Elite Four 2", "BOSS_10": "Elite Four 3", "BOSS_11": "Elite Four 4",
+               "BOSS_12": "Champion", "BOSS_13": "Final Champion", "BOSS_FINAL": "Hall of Fame", "BOSS_VICTORY_LAP": "Victory Lap",
+               "HOOH": "Ho-Oh", "REGI": "Regis", "LAKE_GUARDIAN": "Lake Guardians", "GENERIC_WILD_MON": "Wild Pokémon",
+               "SOUTHERN_ISLAND_LATIOS": "Southern Island (Latios)", "SOUTHERN_ISLAND_LATIAS": "Southern Island (Latias)"}
+
+
+def rogue_pages(r, name_of, ikey):
+    """Emerald Rogue's Atlas: each of its route, encounter, boss and legendary maps on a page of its own, grouped (the
+    app lists a group's pages where a guide has no overview). A run picks the order and fills the routes with random
+    wild Pokémon, trainers and items, so the pages hold the maps and their fixed doors only; an exit whose destination
+    the run picks (a warp back to its own map) says so. ADVENTURE_PATHS (the path chooser) and 1x1 stubs are left out."""
+    src = open(os.path.join(ROOT, "data-src", "rogue-src", "include", "constants", "map_groups.h")).read()
+    consts = {(int(g), int(n)): k for k, n, g in re.findall(r"#define MAP_ROGUE_(\w+)\s+\((\d+) \| \((\d+) << 8\)\)", src)}
+    r.at["map_groups"] = A.find_map_groups(r, 9)
+    maps = F.read_maps(r)
+    r.NMETA, r.NTILE, r.NPAL, r.MTSIZE, r.IDMASK = A.tileset_format(r, maps)
+    keep = {c: k for c, k in consts.items() if c[0] >= 6 and c in maps and k != "ADVENTURE_PATHS" and maps[c]["w"] * maps[c]["h"] >= 4}
+    kinds = {}  # (group, kind) -> how many: "Field 1", "Field 2", but "Kanto Field"
+    for k in keep.values():
+        m = re.fullmatch(r"ROUTE_(?:(KANTO|JOHTO)_)?([A-Z_]+?)(\d+)", k)
+        if m:
+            kinds[m.group(1), m.group(2)] = kinds.get((m.group(1), m.group(2)), 0) + 1
+
+    def page(c, k):
+        if k.startswith("ROUTE_"):
+            if k.startswith("ROUTE_SINNOH_"):  # Sinnoh's: named for the places they copy
+                n = k[13:]
+                return "Sinnoh", ROGUE_NAMES.get(n) or "Route " + n
+            grp, kind, n = re.fullmatch(r"(?:(KANTO|JOHTO)_)?([A-Z_]+?)(\d+)", k[6:]).groups()
+            name = (ROGUE_GROUPS[grp] + " " if grp else "") + ROGUE_KINDS[kind]
+            return ROGUE_GROUPS.get(grp, "Routes"), name + (f" {int(n) + 1}" if kinds[grp, kind] > 1 else "")
+        if k.startswith("BOSS_"):
+            return "Bosses", ROGUE_NAMES[k]
+        if c[0] == 8:
+            k = k.removeprefix("SPECIAL_")
+            return "Legendaries", ROGUE_NAMES.get(k) or re.sub(r"Gen(\d) Mon", r"Gen \1 Pokémon", k.replace("_", " ").title())
+        k = k.removeprefix("ENCOUNTER_")
+        return "Encounters", ROGUE_NAMES.get(k) or k.replace("_", " ").title()
+    pages = {c: page(c, k) for c, k in keep.items()}
+    ad, imgs = F.build_atlas(r, maps, set(pages), {}, {c: [] for c in pages}, lambda c: (pages[c][1], ""), lambda m: None,
+                             name_of, ikey, {})
+    order = ["Routes", "Kanto", "Johto", "Sinnoh", "Encounters", "Bosses", "Legendaries"]
+    for e in ad["maps"]:
+        e.pop("world", None)
+        e["region"] = pages[tuple(map(int, e["key"].split(".")))][0]
+        for p in e["pins"]:
+            if p[0] == "warp" and p[4] and p[4][0] == e["id"]:  # a warp to its own map: where the run sends you on
+                p[3], p[4], p[5] = "Exit", [], "To the run's next stop"
+    ad.update({"regions": order, "other": []})
+    return ad, imgs
+
+
 def main(args):
     if len(args) != 1 or args[0] not in HACKS:
         sys.exit(__doc__)
@@ -1078,10 +1141,17 @@ def check_heartandsoul(c):
 
 
 def check_emeraldrogue(c):
-    """Emerald Rogue: a Pokédex alone (its routes are random). Mega Raichu X's stats as its source has them
-    (src/data/pokemon/species_info/gen_1.h), Bulbasaur's moves from its profile, TMs from their items."""
+    """Emerald Rogue: a Pokédex, and its maps as pages (its routes' order and contents are random). Mega Raichu X's
+    stats as its source has them (src/data/pokemon/species_info/gen_1.h), Bulbasaur's moves from its profile, TMs from
+    their items."""
     dx = {e["k"]: e for e in c["DX"]}
-    assert not c["DATA"] and not c["ATLASDATA"] and len(dx) == len(c["DX"]) > 1200
+    assert not c["DATA"] and len(dx) == len(c["DX"]) > 1200
+    ms = {(m["region"], m["name"]): m for m in c["ATLASDATA"]["maps"]}
+    assert len(ms) == len(c["ATLASDATA"]["maps"]) == 102 and not any("world" in m or m["wl"] for m in ms.values())
+    assert {("Kanto", "Kanto Urban 2"), ("Sinnoh", "Route 205"), ("Routes", "Field 1"), ("Bosses", "Hall of Fame"),
+            ("Legendaries", "Ho-Oh"), ("Encounters", "Silph Co.")} <= set(ms), sorted(ms)
+    assert not any(p[0] in ("item", "trainer", "pokemon") for m in ms.values() for p in m["pins"])
+    assert any(p[0] == "warp" and p[3] == "Exit" and not p[4] for p in ms["Routes", "Field 1"]["pins"])
     b = dx["bulbasaur"]
     assert b["s"] == [45, 49, 49, 65, 65, 45] and b["t"] == ["grass", "poison"] and [a[0] for a in b["ab"]] == ["Overgrow", "Chlorophyll"]
     assert b["lv"][:3] == [[1, "m33"], [1, "m45"], [3, "m22"]] and ["TM06", "m92"] in b["tm"] and b["tu"]

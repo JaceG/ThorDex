@@ -82,6 +82,7 @@ final class AtlasScreen {
     final List<AMap> maps = new ArrayList<>();
     final List<AMap> sorted = new ArrayList<>();
     final List<int[]> other = new ArrayList<>();
+    boolean pages = true; // no overview (Emerald Rogue's maps): a region lists all of its maps
     final List<String> regions = new ArrayList<>();
     final List<Button> regionButtons = new ArrayList<>();
     JSONArray trainers = new JSONArray();
@@ -228,6 +229,7 @@ final class AtlasScreen {
         }
         sorted.addAll(maps);
         for (AMap m : maps) for (Pin p : m.pins) kinds.add(p.k);
+        for (AMap m : maps) if (m.world != null) pages = false;
         for (AMap m : maps) if (m.rom != null) byRom.computeIfAbsent(m.rom, k -> new ArrayList<>()).add(m);
         sorted.sort((x, y) -> { int c = compareNatural(x.name, y.name); return c != 0 ? c : Integer.compare(x.id, y.id); });
     }
@@ -558,7 +560,7 @@ final class AtlasScreen {
         if (!q.isEmpty()) { renderSearch(q); return; }
         if (selected == null) {
             title(REGION_NAMES.getOrDefault(region, region == null ? "Atlas" : region), "Select a map to see its encounters");
-            for (AMap m : sorted) if (m.world != null && region != null && region.equals(m.region)) row(m.title(), m.subtitle(), "›", () -> { remember(); openMap(m, null); });
+            for (AMap m : sorted) if ((m.world != null || pages) && region != null && region.equals(m.region)) row(m.title(), m.subtitle(), "›", () -> { remember(); openMap(m, null); });
             if (!other.isEmpty()) {
                 heading("Other areas");
                 for (int[] id : other) { AMap m = maps.get(id[0]); row(m.name, "Reached by a scripted trip", "›", () -> { remember(); openMap(m, null); }); }
