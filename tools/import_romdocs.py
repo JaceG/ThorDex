@@ -62,6 +62,14 @@ FLAGS_AT = {
     "polished-crystal": 0xDA5A, "crystal-legacy": 0xDA7D, "prism": 0xDA72, "orange": 0xD952, "lavender": 0xDA58,
     "mystic-crystal": 0xDA2D, "silver-mirror": 0xDA8E, "yellow-legacy": 0xD6EF, "static-yellow": 0xD6EF,
 }
+# The guide's console, as the app labels it ("GBA · 6.6 MB" in Add a guide, "GBA" in Options): Game Boy Color for the
+# guides tools/site_guides.py lists as Game Boy and Game Boy Color, Game Boy for Yellow Rediscovered (a .gb ROM), every
+# other guide is for a Game Boy Advance game. A reader can say otherwise (PLATFORM).
+def platform(slug):
+    from site_guides import GB
+    return "gb" if slug == "yellow-rediscovered" else "gbc" if slug in GB else "gba"
+
+
 # What each guide shows, decided one guide at a time with Jace. Unlisted guides get the default below.
 GUIDE = {
     # its encounter tables switch between two modes; the Pokédex is the same in both. rev 1: Route 28 and Silver Cave
@@ -692,7 +700,7 @@ def import_guide(slug, names, ver="", page=None):
     parts = {p for a in DATA for r in a["rows"] for p in (
         [l for labels, _ in r["g"] for l in labels] if "g" in r else ["Day", "Night"] if r.get("n", "same") != "same" else [])}
     times = [p for p in PARTS if p in parts]
-    json.dump({"id": slug, "name": name, "platform": "", "version": version, "tabs": tabs,
+    json.dump({"id": slug, "name": name, "platform": const("PLATFORM") or platform(slug), "version": version, "tabs": tabs,
                "credit": (const("CREDIT") or CREDIT) + (" Maps read from the game itself." if from_rom else "")
                + (" Where ROMDocs has gaps, filled in from the game itself." if os.path.isfile(os.path.join(ROMGAPS, slug + ".json")) else ""),
                "filters": [f for f in guide["filters"] if f != "time" or times], "methods": methods,
