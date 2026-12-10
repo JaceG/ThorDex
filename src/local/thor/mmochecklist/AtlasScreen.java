@@ -395,7 +395,8 @@ final class AtlasScreen {
                 List<AMap> to = r.map == null ? null : byRom.get(r.map);
                 AMap target = to == null ? null : to.get(0);
                 String step = i == 0 ? "Next" : "Step " + (i + 1);
-                row(r.label + (target != null ? " · " + target.title() : ""), step + (r.note != null ? " · " + r.note : ""),
+                boolean same = target != null && target.title().equalsIgnoreCase(r.label); // "Catching contest"
+                row(r.label + (target != null && !same ? " · " + target.title() : ""), step + (r.note != null ? " · " + r.note : ""),
                         target != null ? "›" : "", () -> { if (target != null) { remember(); openMap(target, null); } });
             }
     }
@@ -448,12 +449,14 @@ final class AtlasScreen {
         if (on.size() == 1) lastPart = m.romPart; // a map only one ROM has says which ROM is running
         int[] spot = {x * 16 + 8, y * 16 + 8}; // the middle of your step, in the map picture's pixels (drawn at 1x)
         if (m.crop != null) { spot[0] -= m.crop[0]; spot[1] -= m.crop[1]; }
-        if (m != selected) openMap(m, spot);
-        map.setYou(m, spot[0], spot[1]);
-        followNote.setVisibility(View.GONE);
-        youOn = m;
+        boolean moved = m != youOn;
+        youOn = m; // before openMap: its panel shows Emerald Rogue's run only on the map you're on
         youX = spot[0];
         youY = spot[1];
+        if (m != selected) openMap(m, spot);
+        else if (moved && run != null) renderPanel();
+        map.setYou(m, spot[0], spot[1]);
+        followNote.setVisibility(View.GONE);
         finderNote();
     }
 
