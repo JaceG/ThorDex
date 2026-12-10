@@ -75,11 +75,16 @@ public final class AtlasScreen {
 
     final Base a;
     final Dex dex;
-    final LinearLayout root, panel, chips;
-    final EditText search;
-    final AtlasView map;
-    final TextView crumb;
-    final Button overview, back;
+    final LinearLayout root;
+    // the rest of the screen is built once atlas.json is read (build); until then only waits for it
+    LinearLayout panel, chips;
+    EditText search;
+    AtlasView map;
+    TextView crumb;
+    Button overview, back;
+    boolean ready; // atlas.json read and the screen built
+    boolean dropped; // taken out of its window before it was ready
+    final List<Runnable> waiting = new ArrayList<>(); // asked for before it was ready: run once it is
     Button clear; // not final: the search's watcher can fire before the constructor sets it
     final List<AMap> maps = new ArrayList<>();
     final List<AMap> sorted = new ArrayList<>();
@@ -108,14 +113,40 @@ public final class AtlasScreen {
     RogueRun.State run; // Emerald Rogue: the run as Follow last read it (null: none, or no such guide)
     AMap youOn; int youX, youY; // where Follow last saw you
 
+    /**
+     * atlas.json is read on a worker: on the UI thread it held the window 0.7 s for PokeMMO's (1,990 maps), 0.45 s for
+     * Elysium's and 0.3 s for Emerald Extended Cut's, cold on the Thor (2026-12-09). The screen is built when it's in.
+     */
     AtlasScreen(Base a, Dex dex) {
         this.a = a;
         this.dex = dex;
-        load();
+        root = a.vbox();
+        TextView loading = GuideEntry.dimmed(a.label("Loading the Atlas…", 15, false, 0));
+        loading.setPadding(a.dp(16), a.dp(16), a.dp(16), a.dp(16));
+        root.addView(loading);
+        // a screen dropped while loading (the top screen switched layout) is never built: built unseen, Follow would run on
+        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            public void onViewAttachedToWindow(View v) { dropped = false; }
+            public void onViewDetachedFromWindow(View v) { dropped = true; }
+        });
+        new Thread(() -> {
+            String failed = load();
+            a.runOnUiThread(() -> {
+                if (a.isDestroyed() || dropped) return; // its window was closed or rebuilt meanwhile, or it left it
+                if (failed != null) a.toast("Couldn't read this guide's atlas: " + failed);
+                root.removeView(loading);
+                ready = true; // before build(): it draws the panel through the same methods the waiting callers use
+                build();
+                for (Runnable r : waiting) r.run();
+                waiting.clear();
+            });
+        }, "Atlas").start();
+    }
+
+    void build() {
         String last = Base.game.builtIn() ? Regions.lastRegion(a) : null; // where the player was, so its maps offer themselves first
         region = regions.contains(last) ? last : regions.isEmpty() ? null : regions.get(0);
 
-        root = a.vbox();
         LinearLayout bar = a.hbox();
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(a.dp(16), a.dp(6), a.dp(8), a.dp(6));
@@ -225,7 +256,9 @@ public final class AtlasScreen {
 
     // ---------- data ----------
 
-    void load() {
+    /** Reads atlas.json, off the UI thread (no views here); null, or what went wrong. */
+    String load() {
+        String failed = null;
         try (InputStream in = dex.assets.open("atlas/atlas.json")) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[65536];
@@ -245,7 +278,7 @@ public final class AtlasScreen {
             JSONArray ks = j.optJSONArray("packs");
             for (int i = 0; ks != null && i < ks.length(); i++) packs.add(new Object[]{ks.getJSONArray(i).getInt(0), ks.getJSONArray(i).getString(1)});
         } catch (Exception e) {
-            a.toast("Couldn't read this guide's atlas: " + e.getMessage());
+            failed = String.valueOf(e.getMessage());
         }
         sorted.addAll(maps);
         for (AMap m : maps) for (Pin p : m.pins) kinds.add(p.k);
@@ -254,6 +287,7 @@ public final class AtlasScreen {
             for (AMap m : maps) if (m.rom != null) byRom.computeIfAbsent(m.rom, k -> new ArrayList<>()).add(m);
         sorted.sort((x, y) -> { int c = compareNatural(x.name, y.name); return c != 0 ? c : Integer.compare(x.id, y.id); });
         warmSearch();
+        return failed;
     }
 
     /**
@@ -560,9 +594,10 @@ public final class AtlasScreen {
     }
 
     /** For Back (between windows' screens; the Atlas's own Back is nav): the map open (by id), or the region. */
-    Object[] save() { return new Object[]{selected == null ? -1 : selected.id, region}; }
+    Object[] save() { return ready ? new Object[]{selected == null ? -1 : selected.id, region} : null; }
 
     void restore(Object[] s) {
+        if (!ready) { waiting.add(() -> restore(s)); return; }
         region = (String) s[1];
         int id = (int) s[0];
         if (id < 0 || id >= maps.size()) { selected = null; showRegion(); } else openMap(maps.get(id), null);
@@ -604,7 +639,9 @@ public final class AtlasScreen {
     }
 
     /** One of the guide's areas (from a Pokémon's locations): its region map, else its first map. False if it has none. */
-    boolean openArea(String area) {
+    /** Opens a place's map; false if the Atlas has none. Asked before it's ready, it opens later, or runs elsewhere. */
+    boolean openArea(String area, Runnable elsewhere) {
+        if (!ready) { waiting.add(() -> { if (!openArea(area, null) && elsewhere != null) elsewhere.run(); }); return true; }
         AMap best = null;
         for (AMap m : sorted) if (m.places().contains(area) && (best == null || best.world == null && m.world != null)) best = m;
         if (best == null) return false;
@@ -641,6 +678,7 @@ public final class AtlasScreen {
 
     /** A region was downloaded or removed: offer it, or show its pictures. */
     void regionsChanged() {
+        if (!ready) return; // build() shows them as they are
         syncBar();
         map.invalidate();
     }
@@ -675,6 +713,7 @@ public final class AtlasScreen {
     // ---------- the side panel ----------
 
     void renderPanel() {
+        if (!ready) return; // a filter change before the Atlas is in: build() renders it
         panel.removeAllViews();
         String q = norm(search.getText().toString());
         if (clear != null) clear.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);

@@ -259,8 +259,13 @@ public class TopActivity extends Base {
         leaving();
         if (wild == null && areaOpensMap()) {
             if (atlas == null) build("Hunt");
-            if (atlas.openArea(area)) return;
+            if (atlas.openArea(area, () -> areaTable(area))) return;
         }
+        areaTable(area);
+    }
+
+    /** The place in Area's tables, when the Atlas has no map for it. */
+    void areaTable(String area) {
         if (!hasTab("wild")) return;
         if (wild == null) build("Area");
         wild.jumpTo(area);

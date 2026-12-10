@@ -51,7 +51,11 @@ GAMES = {
                      maptex="fielddata/areadata/area_map_tex/map_tex_set.narc", bld="fielddata/build_model/build_model.narc",
                      bldtex="fielddata/areadata/area_build_model/areabm_texset.narc",
                      scripts="fielddata/script/scr_seq.narc", balls=(404, 0, 0x28, 0x8008), keep=lambda code, cells: True,
-                     anchors={1: "Twinleaf Town", 16: "Route 201"}),
+                     # skip: C04GYM0102 is Diamond and Pearl's Eterna Gym, left in Platinum. Nobody can reach it: its only
+                     # door is on a blocked tile in the new gym's back wall, behind three blocked rows. And it is broken:
+                     # its floor grid and door lie 4 tiles east and south of its model. Not a rule: other doors with no
+                     # walkable tile beside them are real (stairs in houses, the lakes' exits)
+                     skip=("C04GYM0102",), anchors={1: "Twinleaf Town", 16: "Route 201"}),
     "heartgold": dict(sha1="4fcded0e2713dc03929845de631d0932ea2b5a37", code="IPKE", region="Johto", headers=(0xF6BE0, 540),
                       header=(1, 4, 16, 18), msg=("a/0/2/7", 279, 222, 750), tms=(0x1000CC, [(328, 100)]), hidden=0xFA558,
                       land="a/0/6/5", matrix="a/0/4/1", events="a/0/3/2", area="a/0/4/2", maptex="a/0/4/4",
@@ -425,7 +429,7 @@ def zones(r, G, H, codes, names):
     for i, h in enumerate(H):
         w, hh, hdr, land = M[h["matrix"]] if h["matrix"] < len(M) else (0, 0, None, [])
         cells = [(c % w, c // w, land[c]) for c in range(w * hh) if land[c] != 0xFFFF and (hdr is None or hdr[c] == i)]
-        if cells and codes[i] not in ("EVERYWHERE", "NOTHING", "UNION"):  # the overworld's filler, and the link room
+        if cells and codes[i] not in ("EVERYWHERE", "NOTHING", "UNION", *G.get("skip", ())):  # the overworld's filler, the link room
             # matrix: the one it lies in if that names each cell's map, so several maps lie side by side in it
             z = Z[i] = {"cells": cells, "outdoor": h["matrix"] == 0, "name": names[h["name"]], "code": codes[i],
                         "area": h["area"], "label": h.get("label"), "raw": E[h["events"]],
@@ -868,6 +872,9 @@ def check(game, ad):
         assert ["item", 11 * TILE + 8, 29 * TILE + 8, "odd-keystone", [], "h", ""] in tw["pins"], tw["pins"]
         assert any(l[1] == "Route 201" and l[0] == "North" for l in tw["links"]), tw["links"]
         # the Great Marsh's six areas lie side by side, joined by no door: each links to its neighbours
+        # Eterna Gym is its one flower-clock room, with its way out to the city (see skip)
+        gym = [m for m in ad["maps"] if m["key"].startswith("C04GYM")]
+        assert [m["key"] for m in gym] == ["C04GYM0101"] and [p[3] for p in gym[0]["pins"] if p[0] == "warp"] == ["Eterna City · South"], gym
         gm = [m for m in ad["maps"] if m["name"] == "Great Marsh"]
         assert len(gm) == 6 and all(m["links"] for m in gm), [m["links"] for m in gm]
     elif game == "black":
