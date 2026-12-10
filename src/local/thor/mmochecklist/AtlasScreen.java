@@ -607,7 +607,7 @@ public final class AtlasScreen {
             for (int[] id : other) if (here == null || here.equals(blockOf(packs, id[0]))) others.add(maps.get(id[0]));
             if (!others.isEmpty()) {
                 heading("Other areas");
-                for (AMap m : others) row(m.name, "Not on the region map", "›", () -> { remember(); openMap(m, null); });
+                for (AMap m : others) row(m.title(), "Not on the region map", "›", () -> { remember(); openMap(m, null); }); // title: "Underwater · Route 129"
             }
             return;
         }
