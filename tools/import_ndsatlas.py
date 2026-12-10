@@ -60,6 +60,7 @@ GAMES = {
     # room playing that tune is (the sound archive names its tunes). rails: the rail files (a/0/7/9: n files of lines,
     # then n of their widths) and which map walks which. No table in the ROM was found to link them (2026-12-09): each
     # is the one file all of the map's rail doors and people fit, checked by drawing its lines over the map's picture.
+    # (the League's plaza, 137, by its four doors on its four stairways).
     # Skyarrow Bridge (249) fits file 11, but its rails run far outside its map pieces, where no model of theirs lies:
     # it is left out, so its two doors get no pin
     "black": dict(gen=5, sha1="a2ade0c5398e65ae856e55d184991bf551c7c3f8", code="IRBO", region="Unova", zones="a/0/1/2",
@@ -68,8 +69,11 @@ GAMES = {
                   rooms="a/2/3/0", bldtex="a/1/7/6", roomtex="a/1/7/7", scripts="a/0/5/7", balls=(864, 2, 0x28, 0x800C),
                   keep=lambda code, cells: True, anchors={4: "Nuvema Town", 6: "Striaton City"},
                   tunes={"SEQ_BGM_POKECEN": "Pokémon Center", "SEQ_BGM_GYM": "Gym", "SEQ_BGM_GYM_C05": "Gym", "SEQ_BGM_LABO": "Pokémon Lab"},
-                  rails=("a/0/7/9", {28: 5, 30: 6, 36: 0, 66: 1, 209: 7, 211: 8, 214: 9, 255: 12, 338: 13, 339: 14, 340: 15,
-                                     341: 16})),
+                  # also: the League (the badge gates' path ends at its plaza) with N's Castle around it, the floors
+                  # Castelia's lifts go to, and Nimbasa's stadium and court on their days
+                  also=(136, 138, 145, 45, 46, 48, 50, 55, 57, 59, 61, 81, 82, 83, 86, 87),
+                  rails=("a/0/7/9", {28: 5, 30: 6, 36: 0, 66: 1, 137: 4, 209: 7, 211: 8, 214: 9, 255: 12, 338: 13, 339: 14,
+                                     340: 15, 341: 16})),
 }
 
 
@@ -387,8 +391,10 @@ def zones(r, G, H, codes, names):
         w, hh, hdr, land = M[h["matrix"]] if h["matrix"] < len(M) else (0, 0, None, [])
         cells = [(c % w, c // w, land[c]) for c in range(w * hh) if land[c] != 0xFFFF and (hdr is None or hdr[c] == i)]
         if cells and codes[i] not in ("EVERYWHERE", "NOTHING", "UNION"):  # the overworld's filler, and the link room
+            # matrix: the one it lies in if that names each cell's map, so several maps lie side by side in it
             z = Z[i] = {"cells": cells, "outdoor": h["matrix"] == 0, "name": names[h["name"]], "code": codes[i],
-                        "area": h["area"], "label": h.get("label"), "raw": E[h["events"]]}
+                        "area": h["area"], "label": h.get("label"), "raw": E[h["events"]],
+                        "matrix": h["matrix"] if hdr is not None else None}
             if i in rail_of:
                 z["rails"], z["ground"] = rails(RL[rail_of[i]], RL[len(RL) // 2 + rail_of[i]]), {}
                 # pieces without a grid ("NG") hold models that spill past them, and some rails leave their pieces east,
@@ -406,12 +412,17 @@ def zones(r, G, H, codes, names):
     # another region's maps (HeartGold's Kanto) are left out, with the rooms named for its places (Saffron's station)
     away = {z["name"] for i, z in Z.items() if z["outdoor"] and not G["keep"](z["code"], z["cells"])}
     Z = {i: z for i, z in Z.items() if z["name"] not in away}
-    reach, todo = set(), [i for i, z in Z.items() if z["outdoor"]]
+    beside = collections.defaultdict(list)  # rooms side by side in one matrix are walked between: the Great Marsh's areas
+    for i, z in Z.items():
+        if z["matrix"]:
+            beside[z["matrix"]].append(i)
+    # also: places no door leads to, which a script takes the player to
+    reach, todo = set(), [i for i, z in Z.items() if z["outdoor"] or i in G.get("also", ())]
     while todo:
         i = todo.pop()
         if i not in reach:
             reach.add(i)
-            todo += [w[2] for w in Z[i]["warps"] if w[2] in Z]
+            todo += [w[2] for w in Z[i]["warps"] if w[2] in Z] + beside.get(Z[i]["matrix"], [])
     Z = {i: Z[i] for i in sorted(reach)}
     # a room's walkable tiles, in its matrix's tiles: its picture is cut to them (and its walls), as some rooms' models
     # carry big backdrops beyond them (an orange sky behind a HeartGold Pokémon Center)
@@ -420,14 +431,19 @@ def zones(r, G, H, codes, names):
             walk = []
             for cx, cy, piece in z["cells"]:
                 d = L[piece]
+                side = CHUNK
                 if gen == 5:  # Black: a container's first collision section, 8 bytes a tile, behaviour 1 is a wall
                     if d[:2] not in (b"WB", b"GC"):
                         continue
                     sec = struct.unpack_from("<I", d, 8)[0]
-                    blocked = [struct.unpack_from("<H", d, sec + 4 + 8 * t + 4)[0] == 1 for t in range(1024)]
+                    side = struct.unpack_from("<H", d, sec)[0]
+                    blocked = [struct.unpack_from("<H", d, sec + 4 + 8 * t + 4)[0] == 1 for t in range(side * side)]
+                    if side != CHUNK:  # one piece is 64 tiles a side, a map by itself (the way up to the League): drawn whole
+                        assert len(z["cells"]) == 1 and struct.unpack_from("<HH", d, sec) == (side, side)
+                        z["side"], z["view"] = side, (0, 0, side * TILE, side * TILE)
                 else:  # Gen 4: a u16 a tile, bit 15 blocks
                     blocked = [v & 0x8000 for v in struct.unpack_from("<1024H", d, land_sizes(d)[3])]
-                walk += [(cx * CHUNK + t % CHUNK, cy * CHUNK + t // CHUNK) for t in range(1024) if not blocked[t]]
+                walk += [(cx * CHUNK + t % side, cy * CHUNK + t // side) for t in range(side * side) if not blocked[t]]
             # its doors and items: some stand on wall tiles, or where Black's first grid layer has no floor
             keep = [q[:2] for q in z["warps"] + [q for q in z["scripts"] if 7000 <= q[2] < 9000] if q[0] is not None]
             if keep:
@@ -550,8 +566,9 @@ def draw(r, G, Z, todo, maps, path, mpath):
                 dx, dz = (cx - cx0) * side, (cy - cy0) * side
                 blds += [[c, dx, 0, dz, 0]] + [[m, x + dx, y, z + dz, yaw] for m, x, y, z, yaw in more]
             x0, z0, w, h = Z[i]["view"]
-            jobs.append({"out": mpath(i), "chunk": chunk, "buildings": blds, "ground": Z[i]["ground"][None],
-                         "view": [x0 - cx0 * side - side // 2, z0 - cy0 * side - side // 2, w, h]})
+            half = Z[i].get("side", CHUNK) * TILE // 2  # a model is centred on its piece
+            jobs.append({"out": mpath(i), "chunk": chunk, "buildings": blds, "ground": Z[i].get("ground", {}).get(None),
+                         "view": [x0 - cx0 * side - half, z0 - cy0 * side - half, w, h]})
         jf = os.path.join(tmp, "jobs.json")
         json.dump(jobs, open(jf, "w"))
         print(f"  drawing {len(jobs)} map pieces in Blender…", flush=True)
@@ -616,11 +633,11 @@ def build(G, Z, pieces, give, names):
         return Z[u["zone"]]["name"] + (" · " + u["label"] if u["label"] else f" · part {u['part']}" if u["part"] else "")
 
     where = {(u["zone"], c[0], c[1]): n for n, u in enumerate(units) for c in u["cells"]}
-    ground = {(c[0], c[1]): n for n, u in enumerate(units) if Z[u["zone"]]["outdoor"] for c in u["cells"]}
+    ground = {(Z[u["zone"]]["matrix"], c[0], c[1]): n for n, u in enumerate(units) if Z[u["zone"]]["matrix"] is not None for c in u["cells"]}
 
-    def unit(zone, x, y):  # the map a zone's tile is on: outdoors that may be a neighbour's (a hidden item two routes list)
+    def unit(zone, x, y):  # the map a zone's tile is on: it may be a neighbour's in its matrix (a hidden item two routes list)
         c = (x // CHUNK, y // CHUNK)
-        n = where.get((zone, *c), ground.get(c) if Z[zone]["outdoor"] else None)
+        n = where.get((zone, *c), ground.get((Z[zone]["matrix"], *c)))
         return next(n for n, u in enumerate(units) if u["zone"] == zone) if n is None else n
 
     maps, imgs, crops, seen = [], [], [], {}
@@ -707,13 +724,13 @@ def build(G, Z, pieces, give, names):
                 pin = ["item", *at(n, x, y), key, [], "g" if ball else "h", f"×{count}" if count > 1 else ""]
                 if pin not in maps[n]["pins"]:  # Black lists some hidden items twice on one tile, at two heights
                     maps[n]["pins"].append(pin)
-    # links: outdoor maps (and parts of one) whose cells touch
-    for (x, y), a in ground.items():
+    # links: maps (and parts of one) whose cells touch in a matrix: outdoors, and the Great Marsh's areas
+    for (mtx, x, y), a in ground.items():
         for d, (dx, dy) in (("North", (0, -1)), ("South", (0, 1)), ("West", (-1, 0)), ("East", (1, 0))):
-            b = ground.get((x + dx, y + dy))
+            b = ground.get((mtx, x + dx, y + dy))
             if b is not None and b != a and not any(l[2] == [b] for l in maps[a]["links"]):
                 maps[a]["links"].append([d, title(b), [b]])
-    reached = {p[4][0] for e in maps for p in e["pins"] if p[0] == "warp"} | {e["id"] for e in maps if "world" in e}
+    reached = {p[4][0] for e in maps for p in e["pins"] if p[0] == "warp"} | {e["id"] for e in maps if "world" in e or e["links"]}
     return {"maps": maps, "trainers": [], "portraits": [], "other": [e["id"] for e in maps if e["id"] not in reached]}, imgs, used
 
 
@@ -730,6 +747,9 @@ def check(game, ad):
         # Twinleaf's Odd Keystone is hidden in a tree on the pond's left side (tile 11, 29)
         assert ["item", 11 * TILE + 8, 29 * TILE + 8, "odd-keystone", [], "h", ""] in tw["pins"], tw["pins"]
         assert any(l[1] == "Route 201" and l[0] == "North" for l in tw["links"]), tw["links"]
+        # the Great Marsh's six areas lie side by side, joined by no door: each links to its neighbours
+        gm = [m for m in ad["maps"] if m["name"] == "Great Marsh"]
+        assert len(gm) == 6 and all(m["links"] for m in gm), [m["links"] for m in gm]
     elif game == "black":
         nu = next(m for m in ad["maps"] if m["name"] == "Nuvema Town" and "world" in m)
         assert nu["region"] == "Unova" and sum(p[0] == "warp" for p in nu["pins"]) >= 3, nu
@@ -748,7 +768,10 @@ def check(game, ad):
         rooms = collections.Counter(m.get("roomLabel") for m in ad["maps"] if m["name"] == "Striaton City")
         assert rooms["Pokémon Center"] == rooms["Gym"] == 1 and rooms["Room (7)"] == 1 and len(rooms) == 10, rooms
         ca = collections.Counter((m.get("roomLabel") or "").split()[0] for m in ad["maps"] if m["name"] == "Castelia City")
-        assert ca == {"Part": 12, "Room": 10, "Gym": 1, "Pokémon": 1}, ca  # 12 streets and piers
+        assert ca == {"Part": 12, "Room": 18, "Gym": 1, "Pokémon": 1}, ca  # 12 streets and piers; 8 rooms up lifts
+        # places no door leads to: the League's 11 maps and N's Castle's 15
+        names = collections.Counter(m["name"] for m in ad["maps"])
+        assert names["Pokémon League"] == 11 and names["N's Castle"] == 15, names
     else:
         nb = pin("T20")
         assert nb["name"] == "New Bark Town" and nb["region"] == "Johto", nb
