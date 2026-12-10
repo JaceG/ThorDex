@@ -297,7 +297,7 @@ final class DexScreen {
     /** How and at what level a row's Pokémon is met, with its season unless one season is already picked. */
     static String how(Dex.Row r, Filters f) {
         String season = f.season.active() || r.season.equals("Any") ? "" : " · " + r.season;
-        return r.methodLabel() + " · Lv " + Dex.levels(r.min, r.max) + season;
+        return r.methodLabel() + " · Lv. " + Dex.levels(r.min, r.max) + season;
     }
 
     /** A scoped pane's list: one tile per Pokémon at the place, with its chance by time of day (MonGroups). */
