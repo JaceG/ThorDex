@@ -294,6 +294,8 @@ SCRIPT_LEN = bytes.fromhex(
     "010103050606010505050102050f03050304020404040404040605050503040101010103060606040304030203030205030403030105"
     "090103010203060509030505010505080103030306010505050606050506030303020801040205010101060303010308040506")
 TRAINERBATTLE_PTRS = [2, 3, 3, 1, 3, 2, 4, 3, 4, 2]  # its text / script pointers by TRAINER_BATTLE_* type
+GFX_ITEM_BALL = 92  # FireRed's OBJ_EVENT_GFX_ITEM_BALL
+VAR_RESULT = 0x800D  # an item ball's shared script finds the item a native call put here
 STD_GIVE, STD_FIND = 0, 1  # callstd STD_OBTAIN_ITEM / STD_FIND_ITEM after setorcopyvar 0x8000 item, 0x8001 amount
 # the game's characters (charmap.txt), 0x00-0xF6; 0x53/0x54 are PK MN
 CHARS = (" ÀÁÂÇÈÉÊËÌ\0ÎÏÒÓÔŒÙÚÛÑßàá\0çèéêëì\0îïòóôœùúûñºª\0&+" + "\0" * 6 + "=;" + "\0" * 26 + "¿¡" + "\0" * 7
@@ -647,7 +649,7 @@ def read_map(r, h, lay, ev):
     for i in range(nobj):
         o = r.ptr(ev + 4) + 24 * i
         m["objects"].append({"gfx": r.d[o + 1], "kind": r.d[o + 2], "x": r.s16(o + 4), "y": r.s16(o + 6),
-                             "trainer": r.u16(o + 12), "script": r.ptr(o + 16)})
+                             "trainer": r.u16(o + 12), "script": r.ptr(o + 16), "tree": r.u16(o + 14), "rx": r.d[o + 10] & 0xF})
     for i in range(nwarp):
         o = r.ptr(ev + 8) + 8 * i
         m["warps"].append({"x": r.s16(o), "y": r.s16(o + 2), "id": r.d[o + 5], "to": (r.d[o + 7], r.d[o + 6])})
@@ -770,6 +772,10 @@ def room_labels(maps, reach, place, labels, connected_first=False, floors=True):
 def map_facts(r, maps, reach):
     """{map: [(kind, x, y, data)]}: everything the reachable maps' scripts and events hold (script_facts())."""
     facts = {}  # map -> [(kind, x, y, data)]
+    # pokeemerald-expansion 1.15 on packs a hidden item as 11 bits of item, 13 of flag, 7 of quantity: its low half
+    # then reads past every item id (Gen 3's keeps the item alone there)
+    args = [b["arg"] for c in reach for b in maps[c]["bgs"] if b["kind"] == 7]
+    packed = r.game == "e" and sum(a & 0xFFFF > 0x7FF for a in args) > len(args) / 2
     for c in sorted(reach):
         m, f = maps[c], []
         sources = [(o["x"], o["y"], o["script"], o) for o in m["objects"]] + [(e["x"], e["y"], e["script"], None) for e in m["coords"]] \
@@ -786,6 +792,10 @@ def map_facts(r, maps, reach):
             if len({i for i, _, _ in items}) > 8:  # a random draw, not a place (Ash Gray's Rock Smash rocks: 47 items)
                 items = []
             for item, qty, how in items:
+                if item == VAR_RESULT and isinstance(obj, dict) and obj["tree"]:  # pokeemerald-expansion's item ball: one
+                    item, qty = obj["tree"], max(obj["rx"], 1)  # shared script; the item and amount are the object's own
+                elif how == "n" and isinstance(obj, dict) and r.game == "fr" and obj["gfx"] == GFX_ITEM_BALL and len(items) == 1:
+                    how = "g"  # an item ball whose own script hands the item over (Odyssey's: additem, no finditem)
                 f.append(("item", x, y, (item, qty, how)))
             if len({sp for sp, _, note in mons if note == "One-time battle"}) >= 3:  # a random battle: Glazed's headbutt trees
                 mons = [x for x in mons if x[2] != "One-time battle"]
@@ -801,7 +811,7 @@ def map_facts(r, maps, reach):
                 f.append(("trainer", x, y, min(trainers) if getattr(r, "lowest_trainer", False) else trainers[0]))
         for b in m["bgs"]:
             if b["kind"] == 7:  # BG_EVENT_HIDDEN_ITEM: item, flag, quantity in one word
-                f.append(("item", b["x"], b["y"], (b["arg"] & 0xFFFF, max(b["arg"] >> 24 & 0x7F, 1), "h", hidden_flag(r, b["arg"]))))
+                f.append(("item", b["x"], b["y"], hidden_item(r, b["arg"], packed)))
         facts[c] = f
     return facts
 
@@ -813,6 +823,13 @@ def map_facts(r, maps, reach):
 # quantity above it), Emerald and Ruby in the high half.
 HIDDEN_START = {"fr": 0x3E8, "e": 0x1F4, "r": 0x258}
 FLAGS_AT = {"fr": 0xEE0, "e": 0x1270, "r": 0x1220}
+
+
+def hidden_item(r, arg, packed=False):
+    """(item, quantity, "h", flag) of a hidden item's word."""
+    if packed:
+        return arg & 0x7FF, max(arg >> 24 & 0x7F, 1), "h", HIDDEN_START["e"] + (arg >> 11 & 0x1FFF)
+    return arg & 0xFFFF, max(arg >> 24 & 0x7F, 1), "h", hidden_flag(r, arg)
 
 
 def hidden_flag(r, arg):

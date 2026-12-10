@@ -325,10 +325,13 @@ def hidden_flags(slug, game, const, html):
         return out, R.FLAGS_AT.get(slug)
     rom = A.Rom(os.path.join(A.ROMS, game["flags"]["rom"]))
     rom.at["map_groups"] = A.find_map_groups(rom)
-    for (g, n), m in F.read_maps(rom).items():
+    maps = F.read_maps(rom)
+    args = [b["arg"] for m in maps.values() for b in m["bgs"] if b["kind"] == 7]
+    packed = rom.game == "e" and sum(a & 0xFFFF > 0x7FF for a in args) > len(args) / 2  # as F.map_facts tells them
+    for (g, n), m in maps.items():
         for b in m["bgs"]:
             if b["kind"] == 7:  # BG_EVENT_HIDDEN_ITEM
-                out.setdefault(f"{g}.{n}", []).append([b["x"], b["y"], F.hidden_flag(rom, b["arg"])])
+                out.setdefault(f"{g}.{n}", []).append([b["x"], b["y"], F.hidden_item(rom, b["arg"], packed)[3]])
     return out, F.flags_at(rom)
 
 
