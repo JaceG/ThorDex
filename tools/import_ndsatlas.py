@@ -55,7 +55,7 @@ GAMES = {
                       keep=lambda code, cells: code != "T10" and max(c[0] for c in cells) < 29,
                       anchors={126: "New Bark Town"}),
     # Gen 5: zone headers (48 bytes: area at 2, matrix at 4, spring's tune at 12, events at 22, name at 26), item balls
-    # are people of model 110 whose script 7000+n (file 864) sets 0x800C to the item, hidden items are things to press A
+    # are people whose script 7000+n (file 864) sets 0x800C to the item, hidden items are things to press A
     # at whose script 8000+n (file 865) sets 0x8000; outdoor and room buildings and their textures apart. tunes: what a
     # room playing that tune is (the sound archive names its tunes). rails: the rail files (a/0/7/9: n files of lines,
     # then n of their widths) and which map walks which. No table in the ROM was found to link them (2026-12-09): each
@@ -66,12 +66,11 @@ GAMES = {
                   msg=("a/0/0/2", 89, 54, 203), tms=(0x9AAA0, [(328, 92), (420, 6), (618, 3)]), hidden=(865, 2, 0x2A, 0x8000),
                   land="a/0/0/8", matrix="a/0/0/9", events="a/1/2/5", area="a/0/1/3", maptex="a/0/1/4", bld="a/2/2/9",
                   rooms="a/2/3/0", bldtex="a/1/7/6", roomtex="a/1/7/7", scripts="a/0/5/7", balls=(864, 2, 0x28, 0x800C),
-                  ball_model=110, keep=lambda code, cells: True, anchors={4: "Nuvema Town", 6: "Striaton City"},
+                  keep=lambda code, cells: True, anchors={4: "Nuvema Town", 6: "Striaton City"},
                   tunes={"SEQ_BGM_POKECEN": "Pokémon Center", "SEQ_BGM_GYM": "Gym", "SEQ_BGM_GYM_C05": "Gym", "SEQ_BGM_LABO": "Pokémon Lab"},
                   rails=("a/0/7/9", {28: 5, 30: 6, 36: 0, 66: 1, 209: 7, 211: 8, 214: 9, 255: 12, 338: 13, 339: 14, 340: 15,
                                      341: 16})),
 }
-ITEM_BALL = 87  # the item balls' sprite in Platinum and HeartGold
 
 
 def apicula():
@@ -158,7 +157,7 @@ def blz(data):
 
 
 # ---------- Gen 4 text ----------
-CHARS = {0x1DE: " ", 0x188: "é", 0x1AE: ".", 0x1B3: "'"}
+CHARS = {0x1DE: " ", 0x188: "é", 0x1AC: "?", 0x1AE: ".", 0x1B3: "'", 0x1BE: "-"}
 CHARS.update({0x121 + i: str(i) for i in range(10)})
 CHARS.update({0x12B + i: chr(65 + i) for i in range(26)})
 CHARS.update({0x145 + i: chr(97 + i) for i in range(26)})
@@ -366,7 +365,8 @@ def read(game, G):
                   name=r.arm9[o + n]) for o in range(at, at + 24 * count, 24)]
         mn = r.file("fielddata/maptable/mapname.bin")
         codes = [mn[i:i + 16].rstrip(b"\0").decode() for i in range(0, len(mn), 16)]
-        names = text_bank(r.narc(G["msg"][0])[G["msg"][1]])
+        # the games write a Pokémon's name in capitals: SLOWPOKE Well, ROTOM's Room
+        names = [re.sub(r"[A-Z]{5,}", lambda m: m.group().capitalize(), n) for n in text_bank(r.narc(G["msg"][0])[G["msg"][1]])]
         assert len(codes) == count
     assert all(names[k] == v for k, v in G["anchors"].items())
     assert room("C01PC0102") == ("Pokémon Center", 2) and room("D05R0101") == (None, 0)
@@ -428,11 +428,11 @@ def zones(r, G, H, codes, names):
                 else:  # Gen 4: a u16 a tile, bit 15 blocks
                     blocked = [v & 0x8000 for v in struct.unpack_from("<1024H", d, land_sizes(d)[3])]
                 walk += [(cx * CHUNK + t % CHUNK, cy * CHUNK + t // CHUNK) for t in range(1024) if not blocked[t]]
-            if gen == 5:  # its doors and items: some stand where Black's first grid layer has no floor, or nothing is drawn
-                keep = [q[:2] for q in z["warps"] + [q for q in z["scripts"] if 7000 <= q[2] < 9000] if q[0] is not None]
-                if keep:
-                    z["keep"] = (math.floor(min(x for x, y in keep)), math.floor(min(y for x, y in keep)),
-                                 math.ceil(max(x for x, y in keep)), math.ceil(max(y for x, y in keep)))
+            # its doors and items: some stand on wall tiles, or where Black's first grid layer has no floor
+            keep = [q[:2] for q in z["warps"] + [q for q in z["scripts"] if 7000 <= q[2] < 9000] if q[0] is not None]
+            if keep:
+                z["keep"] = (math.floor(min(x for x, y in keep)), math.floor(min(y for x, y in keep)),
+                             math.ceil(max(x for x, y in keep)), math.ceil(max(y for x, y in keep)))
             if "rails" in z:  # and its rails, as wide as they are
                 spot = rail_spots(z)
                 walk += [spot(k, f, side) for k, line in enumerate(z["rails"]) for f in range(line[2] + 1) for side in (-line[5], line[5])]
@@ -616,7 +616,12 @@ def build(G, Z, pieces, give, names):
         return Z[u["zone"]]["name"] + (" · " + u["label"] if u["label"] else f" · part {u['part']}" if u["part"] else "")
 
     where = {(u["zone"], c[0], c[1]): n for n, u in enumerate(units) for c in u["cells"]}
-    unit = lambda zone, x, y: where.get((zone, x // CHUNK, y // CHUNK), next(n for n, u in enumerate(units) if u["zone"] == zone))
+    ground = {(c[0], c[1]): n for n, u in enumerate(units) if Z[u["zone"]]["outdoor"] for c in u["cells"]}
+
+    def unit(zone, x, y):  # the map a zone's tile is on: outdoors that may be a neighbour's (a hidden item two routes list)
+        c = (x // CHUNK, y // CHUNK)
+        n = where.get((zone, *c), ground.get(c) if Z[zone]["outdoor"] else None)
+        return next(n for n, u in enumerate(units) if u["zone"] == zone) if n is None else n
 
     maps, imgs, crops, seen = [], [], [], {}
     with tempfile.TemporaryDirectory() as tmp:
@@ -692,7 +697,8 @@ def build(G, Z, pieces, give, names):
     used = {}  # the items the pins name: key -> name
     for i, z in Z.items():
         for x, y, script, sprite in z["scripts"]:
-            ball, hidden = 7000 <= script < 8000 and sprite == G.get("ball_model", ITEM_BALL), 8000 <= script < 9000 and sprite is None
+            # an item ball is a person, whatever it looks like (Black's in tall grass are no ball), a hidden item is none
+            ball, hidden = 7000 <= script < 8000 and sprite is not None, 8000 <= script < 9000 and sprite is None
             if (ball or hidden) and script in give and x is not None:
                 item, count = give[script]
                 key = key_of(names[item].split()[0] if names[item].startswith(("TM", "HM")) else names[item])
@@ -702,10 +708,9 @@ def build(G, Z, pieces, give, names):
                 if pin not in maps[n]["pins"]:  # Black lists some hidden items twice on one tile, at two heights
                     maps[n]["pins"].append(pin)
     # links: outdoor maps (and parts of one) whose cells touch
-    cell = {(c[0], c[1]): n for n, u in enumerate(units) if Z[u["zone"]]["outdoor"] for c in u["cells"]}
-    for (x, y), a in cell.items():
+    for (x, y), a in ground.items():
         for d, (dx, dy) in (("North", (0, -1)), ("South", (0, 1)), ("West", (-1, 0)), ("East", (1, 0))):
-            b = cell.get((x + dx, y + dy))
+            b = ground.get((x + dx, y + dy))
             if b is not None and b != a and not any(l[2] == [b] for l in maps[a]["links"]):
                 maps[a]["links"].append([d, title(b), [b]])
     reached = {p[4][0] for e in maps for p in e["pins"] if p[0] == "warp"} | {e["id"] for e in maps if "world" in e}
@@ -715,6 +720,10 @@ def build(G, Z, pieces, give, names):
 def check(game, ad):
     """Spot checks against the games (Bulbapedia for the items)."""
     pin = lambda key: next(m for m in ad["maps"] if m["key"] == key)
+    inside = lambda m, x, y: 0 <= x < m["w"] and 0 <= y < m["h"]
+    out = [(m["name"], m.get("roomLabel"), p) for m in ad["maps"] for p in m["pins"] if not inside(m, p[1], p[2])
+           or p[0] == "warp" and len(p[4]) == 3 and not inside(ad["maps"][p[4][0]], *p[4][1:])]
+    assert not out, out  # nothing pinned outside its picture, no door landing outside the map it leads to
     if game == "platinum":
         tw = pin("T01")
         assert tw["name"] == "Twinleaf Town" and tw["w"] == tw["h"] == 512 and sum(p[0] == "warp" for p in tw["pins"]) == 4, tw
@@ -734,11 +743,9 @@ def check(game, ad):
         r3 = [h[0] for m in ad["maps"] if m["name"] == "Route 3" for h in hid(m)]
         assert sorted(r3) == ["rare-candy", "rare-candy", "ultra-ball"], r3
         assert sum(p[0] == "item" and p[5] == "h" for m in ad["maps"] for p in m["pins"]) == 147
+        # an item ball in tall grass looks like grass, not a ball: Bulbapedia's Dawn Stone "in the dark grass" of Route 10
+        assert any(p[3] == "dawn-stone" and p[5] == "g" for m in ad["maps"] if m["name"] == "Route 10" for p in m["pins"])
         rooms = collections.Counter(m.get("roomLabel") for m in ad["maps"] if m["name"] == "Striaton City")
-        inside = lambda m, x, y: 0 <= x < m["w"] and 0 <= y < m["h"]
-        out = [(m["name"], m.get("roomLabel"), p) for m in ad["maps"] for p in m["pins"] if not inside(m, p[1], p[2])
-               or p[0] == "warp" and len(p[4]) == 3 and not inside(ad["maps"][p[4][0]], *p[4][1:])]
-        assert not out, out  # nothing pinned outside its picture, no door landing outside the map it leads to
         assert rooms["Pokémon Center"] == rooms["Gym"] == 1 and rooms["Room (7)"] == 1 and len(rooms) == 10, rooms
         ca = collections.Counter((m.get("roomLabel") or "").split()[0] for m in ad["maps"] if m["name"] == "Castelia City")
         assert ca == {"Part": 12, "Room": 10, "Gym": 1, "Pokémon": 1}, ca  # 12 streets and piers
