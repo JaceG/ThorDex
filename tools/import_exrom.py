@@ -28,7 +28,7 @@ HACKS = {
     "imperium": {"slug": "emerald-imperium", "name": "Emerald Imperium", "sha1": "1d20091c4d936f5eb122db8780554dd0829ffb63",
                  "credit": "Pokédex, encounters, items, maps and sprites read from the Emerald Imperium ROM (by Yakkie), "
                            "using pokeemerald-expansion 1.10's source for its formats.",
-                 "date": "2026-12-03", "region": "Hoenn", "rev": 1},  # rev 1: no Mega-to-Mega links, no empty TMs
+                 "date": "2026-12-03", "region": "Hoenn", "rev": 2},  # rev 1: no Mega-to-Mega links, no empty TMs; 2: item balls
     "valiant": {"slug": "valiant", "name": "Pokémon Valiant", "sha1": "4153c9741076810b8e2ff9673bd18b1580c747fe",
                 "credit": "Pokédex, encounters, items, maps and sprites read from the Pokémon Valiant ROM (by Shahar), "
                           "using pokeemerald-expansion 1.16's source for its formats.",
