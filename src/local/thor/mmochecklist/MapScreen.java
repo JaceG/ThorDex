@@ -228,7 +228,7 @@ final class MapScreen {
         String kind = selected.kind == null ? "" : selected.kind + " · ";
         panel.addView(dim(a.label(kind + count(rows), 13, false, 0)));
         if (rows.isEmpty()) {
-            String why = selected.locKey == null ? "No encounter data for this place."
+            String why = selected.locKey == null ? "No wild Pokémon here."
                     : a.filters.activeCount() > 0 ? "Nothing here matches your filters." : "No wild Pokémon here.";
             panel.addView(dim(a.label(why, 13, false, 8)));
             return;

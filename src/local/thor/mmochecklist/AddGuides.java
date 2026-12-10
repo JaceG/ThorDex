@@ -79,8 +79,8 @@ final class AddGuides {
                 MainActivity m = Base.main; // the live window: switching guides recreates it while this runs
                 if (m == null || m.isFinishing()) return;
                 new AlertDialog.Builder(m)
-                        .setTitle("Guide updates: " + String.join(", ", names))
-                        .setMessage("Newer versions of " + (ids.size() == 1 ? "this guide are" : "these guides are") + " ready to download. Your settings for them are kept.")
+                        .setTitle("Updates ready")
+                        .setMessage(String.join(", ", names) + "\n\n" + (ids.size() == 1 ? "A newer version is" : "Newer versions are") + " ready to download. Your settings are kept.")
                         .setPositiveButton("Update", (d, w) -> new AddGuides(m, false, ids))
                         .setNegativeButton("Later", null)
                         .show();
@@ -112,7 +112,7 @@ final class AddGuides {
         bar.setVisibility(View.GONE);
         sheet.addView(bar);
         LinearLayout actions = a.hbox();
-        install = a.button("Install");
+        install = a.button("Download");
         close = a.button(firstLaunch ? "Not now" : "Close");
         a.toggle(install, true);
         canInstall(false);
@@ -158,7 +158,7 @@ final class AddGuides {
             int have = p.region ? Regions.installed(a, p.id) : 0;
             boolean got = have > 0;
             for (Game g : installed) if (!p.region && g.id.equals(p.id)) { got = true; have = g.version; }
-            String state = !got ? "" : have < p.version ? " · update available" : " · installed";
+            String state = !got ? "" : have < p.version ? " · update available" : " · downloaded";
             CheckBox box = new CheckBox(a);
             box.setText(p.name);
             box.setTextSize(16);
@@ -229,8 +229,8 @@ final class AddGuides {
         dialog.setCancelable(true);
         int ok = todo.size() - failed.size();
         if (maps && !games && failed.isEmpty()) { dialog.dismiss(); testInstall = null; a.toast("Maps downloaded"); return; } // straight back to them
-        status.setText((ok > 0 ? ok + (ok == 1 ? " guide" : " guides") + " installed." + (games ? " Switch games in Options → Game." : "") : "")
-                + (failed.isEmpty() ? "" : (ok > 0 ? "\n" : "") + "Couldn't install " + String.join("; ", failed)));
+        status.setText((ok > 0 ? ok + (ok == 1 ? " download" : " downloads") + " finished." + (games ? " Switch games in Options → Game." : "") : "")
+                + (failed.isEmpty() ? "" : (ok > 0 ? "\n" : "") + "Couldn't download " + String.join("; ", failed)));
         // a guide that was open when it was updated reopens on its new files
         for (Packs.Pack p : todo) if ((p.id.equals(Base.game.id) || p.id.equals(testInstall)) && !failedIds.contains(p.id)) {
             testInstall = null;

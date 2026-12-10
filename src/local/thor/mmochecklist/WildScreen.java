@@ -53,7 +53,7 @@ public final class WildScreen {
         bar.setPadding(a.dp(16), a.dp(6), a.dp(8), a.dp(6));
         bar.setBackgroundColor(MainActivity.BAR);
         search = new EditText(a);
-        search.setHint("Search species, type or ability");
+        search.setHint(dex.hasInfo() ? "Search by name, type or ability" : "Search by name"); // PokeMMO's matches names only
         search.setSingleLine();
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         // landscape keyboards otherwise go full-screen and hide the app
@@ -228,7 +228,7 @@ public final class WildScreen {
             ((TextView) text.getChildAt(0)).setText(m.name);
             String ev = GuideEntry.evText(m.ev);
             ((TextView) text.getChildAt(1)).setText((r.note != null ? r.note : ev.isEmpty() ? "" : "EVs: " + ev));
-            ((TextView) box.getChildAt(2)).setText("L" + Dex.levels(r.min, r.max));
+            ((TextView) box.getChildAt(2)).setText(Dex.levels(r.min, r.max)); // under the "Lv." heading
             boolean chances = r.note == null;
             for (int k = 0; k < times.length; k++) {
                 String at = r.at(times[k]);

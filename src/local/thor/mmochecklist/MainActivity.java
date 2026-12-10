@@ -65,7 +65,7 @@ public class MainActivity extends Base {
             {"Story", "Checklist + the Pokémon where your next step is"},
             {"Area", "Wild Encounters + Pokémon entry"},
             {"Browse", "Pokédex list + Pokémon entry"},
-            {"Compare", "Locations + catch rates for one Pokémon"}};
+            {"Compare", "Locations + catch odds for one Pokémon"}};
 
     LinearLayout rail;
     FrameLayout content;

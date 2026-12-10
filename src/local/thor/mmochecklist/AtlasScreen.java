@@ -35,7 +35,7 @@ import java.util.Map;
  * region (Kanto, the Sevii Islands, Hoenn) or one indoor scene, with the guide's pins in the guide's layers. Search
  * covers map names, wild Pokémon and every marker. Data: atlas/atlas.json, from tools/import_romdocs.py.
  */
-final class AtlasScreen {
+public final class AtlasScreen {
     static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
     /** The guide's marker layers: kind, glyph, name. */
     static final String[][] LAYERS = {{"warp", "↗", "Entrances"}, {"item", "●", "Items"}, {"tm", "T", "TMs / HMs"},
@@ -67,7 +67,7 @@ final class AtlasScreen {
         List<String> places() { return areas.isEmpty() ? java.util.Collections.singletonList(name) : areas; }
 
         /** As the guide names a map: "Route 21 · North", or "Cave · part 2". */
-        String title() { return name + (roomLabel != null ? " · " + roomLabel : part > 0 ? (name.equals("Day Care Fields") ? " · Section " : " · part ") + part : ""); }
+        String title() { return name + (roomLabel != null ? " · " + roomLabel : part > 0 ? (name.equals("Day Care Fields") ? " · Section " : " · Part ") + part : ""); }
         String subtitle() { return roomLabel != null ? roomLabel : world == null ? "Area map" : "Region map"; }
     }
 
@@ -116,7 +116,7 @@ final class AtlasScreen {
         bar.setPadding(a.dp(16), a.dp(6), a.dp(8), a.dp(6));
         bar.setBackgroundColor(MainActivity.BAR);
         search = new EditText(a);
-        search.setHint(trainers.length() > 0 ? "Find a map, item, or trainer" : "Find a map or item"); // PokeMMO's has no trainers
+        search.setHint("Search the Atlas"); // maps, items and, in a guide, trainers: short, as the bar is narrow
         search.setSingleLine();
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         // landscape keyboards otherwise go full-screen and hide the app
@@ -540,9 +540,15 @@ final class AtlasScreen {
 
     /** The region guide with this map's picture, or null (another game, or the pictures are built in). */
     Regions.Region packOf(AMap m) {
-        String id = null;
-        for (Object[] p : packs) if ((int) p[0] <= m.id) id = (String) p[1];
+        String id = blockOf(packs, m.id);
         return id == null || !Base.game.builtIn() ? null : Regions.byId(a, id);
+    }
+
+    /** PokeMMO: the game a map id comes from, by atlas.json "packs" ({first id, guide id}, by id); null without them. */
+    public static String blockOf(List<Object[]> packs, int id) {
+        String b = null;
+        for (Object[] p : packs) if ((int) p[0] <= id) b = (String) p[1];
+        return b;
     }
 
     /** A region was downloaded or removed: offer it, or show its pictures. */
@@ -586,11 +592,17 @@ final class AtlasScreen {
         if (clear != null) clear.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
         if (!q.isEmpty()) { renderSearch(q); return; }
         if (selected == null) {
-            title(REGION_NAMES.getOrDefault(region, region == null ? "Atlas" : region), "Select a map to see its encounters");
-            for (AMap m : sorted) if (m.world != null && region != null && region.equals(m.region)) row(m.title(), m.subtitle(), "›", () -> { remember(); openMap(m, null); });
-            if (!other.isEmpty()) {
+            title(REGION_NAMES.getOrDefault(region, region == null ? "Atlas" : region), "Tap a map to see its Pokémon");
+            String here = null; // PokeMMO: which game's maps this region is among, so Other areas lists only its own
+            for (AMap m : sorted) if (m.world != null && region != null && region.equals(m.region)) {
+                row(m.title(), null, "›", () -> { remember(); openMap(m, null); }); // every one is a region map: no subtitle
+                if (here == null) here = blockOf(packs, m.id);
+            }
+            List<AMap> others = new ArrayList<>();
+            for (int[] id : other) if (here == null || here.equals(blockOf(packs, id[0]))) others.add(maps.get(id[0]));
+            if (!others.isEmpty()) {
                 heading("Other areas");
-                for (int[] id : other) { AMap m = maps.get(id[0]); row(m.name, "Reached by a scripted trip", "›", () -> { remember(); openMap(m, null); }); }
+                for (AMap m : others) row(m.name, "Not on the region map", "›", () -> { remember(); openMap(m, null); });
             }
             return;
         }
@@ -598,7 +610,7 @@ final class AtlasScreen {
         title(m.title(), "Wild Pokémon encounters");
         if (m.place != null) placeTiles(m); // PokeMMO: its own encounters, PokeMMO Hub's rows for the place
         else {
-            if (m.wild.isEmpty()) panel.addView(GuideEntry.dimmed(a.label("No regular wild encounters in this area.", 14, false, 6)));
+            if (m.wild.isEmpty()) panel.addView(GuideEntry.dimmed(a.label("No wild Pokémon here.", 14, false, 6)));
             if (a.listsPlaceMons()) for (Object[] w : m.wild) encounterCard((String) w[0], (JSONArray) w[1]); // tiles beside, in room
             else wildTiles(m);
         }
@@ -921,7 +933,7 @@ final class AtlasScreen {
         h.setTextColor(DexScreen.WHITE);
         panel.addView(h);
         float[] w = {3f, 1.4f, 1.2f};
-        panel.addView(headRow(w, "Pokémon", "Level", "Rate"));
+        panel.addView(headRow(w, "Pokémon", "Lv.", "Chance"));
         for (int i = 0; i < rows.length(); i++) {
             JSONArray r = rows.optJSONArray(i);
             LinearLayout line = a.hbox();

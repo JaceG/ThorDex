@@ -513,11 +513,11 @@ public final class Dex {
 
     public static String levels(int min, int max) { return min == max ? String.valueOf(min) : min + "-" + max; }
 
-    /** "National #10 · Kanto #10 · Johto #24 · Unova #208", leaving out the regional dexes it isn't in. */
+    /** "National #010 · Kanto #010 · Johto #024 · Unova #208", leaving out the regional dexes it isn't in. */
     public static String dexLine(int id, int[] regional) {
-        StringBuilder b = new StringBuilder("National #").append(id);
+        StringBuilder b = new StringBuilder("National ").append(number(id));
         for (int r = 0; r < regional.length; r++)
-            if (regional[r] != 0) b.append(" · ").append(MainActivity.REGIONS[r]).append(" #").append(regional[r]);
+            if (regional[r] != 0) b.append(" · ").append(MainActivity.REGIONS[r]).append(" ").append(number(regional[r]));
         return b.toString();
     }
 

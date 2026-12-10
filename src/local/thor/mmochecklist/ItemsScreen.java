@@ -135,7 +135,7 @@ final class ItemsScreen {
             dialog(a, dex, it, box);
             return;
         }
-        TextView where = a.label("WHERE TO FIND IT", 14, true, 12);
+        TextView where = a.label("LOCATIONS", 14, true, 12);
         where.setTextColor(MainActivity.ACCENT);
         box.addView(where);
         try {

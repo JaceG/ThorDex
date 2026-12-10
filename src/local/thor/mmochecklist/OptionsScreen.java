@@ -69,7 +69,7 @@ final class OptionsScreen {
         body.addView(title("SWAP SCREENS WITH"));
         String pkg = Base.swapApp();
         body.addView(row(pkg == null ? "Not picked yet" : appName(pkg), "Swap screens trades places with this app while " + Base.game.name
-                + " is open. Pick the emulator, not a launcher: the game runs inside the emulator.", "Change", false, this::pickApp));
+                + " is open. Pick the emulator, not a launcher: the game runs inside the emulator.", pkg == null ? "Choose" : "Change", false, this::pickApp));
 
         body.addView(title("CONTROLLER"));
         body.addView(row("Keep controls on the game", "Tapping ThorDex leaves the controller on your game. A search box still takes it "
@@ -195,7 +195,7 @@ final class OptionsScreen {
     void confirmRemove(Regions.Region r) {
         new AlertDialog.Builder(a)
                 .setTitle("Remove the " + r.name + " maps?")
-                .setMessage("Their pictures are deleted to free " + Packs.size(r.size) + ". The Atlas and Map tab offer to download them again.")
+                .setMessage("This frees " + Packs.size(r.size) + ". You can download them again from the Atlas or the Map tab.")
                 .setPositiveButton("Remove", (d, w) -> {
                     Packs.delete(Regions.dir(a, r.id));
                     a.toast(r.name + " maps removed");

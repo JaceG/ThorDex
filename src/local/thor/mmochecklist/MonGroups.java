@@ -87,7 +87,7 @@ public final class MonGroups extends BaseAdapter {
             min = Math.min(min, r.min);
             max = Math.max(max, r.max);
         }
-        return String.join(", ", how) + " · Lv " + Dex.levels(min, max);
+        return String.join(", ", how) + " · Lv. " + Dex.levels(min, max);
     }
 
     public int getCount() { return lines.size(); }

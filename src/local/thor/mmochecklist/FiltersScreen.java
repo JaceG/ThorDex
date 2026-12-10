@@ -33,7 +33,7 @@ final class FiltersScreen {
         bar.setPadding(a.dp(16), a.dp(6), a.dp(8), a.dp(6));
         bar.setBackgroundColor(MainActivity.BAR);
         name = new EditText(a);
-        name.setHint("Pokémon name");
+        name.setHint("Search by name");
         name.setSingleLine();
         name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         // landscape keyboards otherwise go full-screen and hide the app

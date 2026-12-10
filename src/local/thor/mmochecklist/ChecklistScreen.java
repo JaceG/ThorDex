@@ -75,7 +75,7 @@ final class ChecklistScreen {
         Button next = a.button("Next step");
         bar.addView(next);
         if (onOptions != null) {
-            Button options = a.button("Options");
+            Button options = a.button("Character"); // the Character and region screen; the rail has Options
             options.setOnClickListener(v -> onOptions.run());
             bar.addView(options);
         }

@@ -155,7 +155,7 @@ final class InfoScreen {
             matches += rows.size();
             if (!rows.isEmpty() || words[0].isEmpty()) {
                 section("Move Changes", mc.length() + " moves");
-                body.addView(head(w, "Move", "Type", "Cat.", "Power", "Acc.", "PP", "Effect"));
+                body.addView(head(w, "Move", "Type", "Kind", "Power", "Acc.", "PP", "Effect"));
                 for (View r : rows) body.addView(r);
             }
         }

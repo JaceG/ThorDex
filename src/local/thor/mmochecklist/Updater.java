@@ -102,7 +102,7 @@ public final class Updater {
         new Thread(() -> {
             Release found = null;
             String error = null;
-            try { found = latest(feed); } catch (Exception e) { error = e.getMessage(); }
+            try { found = latest(feed); } catch (Exception e) { error = Packs.why(e); }
             Release r = found;
             String err = error;
             a.runOnUiThread(() -> {
@@ -143,7 +143,7 @@ public final class Updater {
             then.run();
             return;
         }
-        String notes = r.notes.length() > 700 ? r.notes.substring(0, 700) + "…" : r.notes;
+        String notes = (r.notes.length() > 700 ? r.notes.substring(0, 700) + "…" : r.notes).replaceAll("(?m)^- ", "• "); // as What's New lists them
         new AlertDialog.Builder(a)
                 .setTitle("Version " + r.tag.replaceFirst("^[vV]", "") + " is available")
                 .setMessage((notes.isEmpty() ? "" : notes + "\n\n") + "You have " + installedName(a) + ". Your characters and ticked steps are kept.")
@@ -176,7 +176,7 @@ public final class Updater {
         box.setPadding(a.dp(20), a.dp(12), a.dp(20), a.dp(4));
         box.addView(status);
         box.addView(bar);
-        AlertDialog progress = new AlertDialog.Builder(a).setTitle("Updating to " + r.tag).setView(box).setCancelable(false).show();
+        AlertDialog progress = new AlertDialog.Builder(a).setTitle("Updating to " + r.tag.replaceFirst("^[vV]", "")).setView(box).setCancelable(false).show();
         File apk = new File(a.getCacheDir(), "update.apk");
         new Thread(() -> {
             String error = null;

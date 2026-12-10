@@ -222,7 +222,7 @@ final class GuideEntry {
             col.addView(screen.catchRates(m));
         }
 
-        col.addView(title("WHERE TO FIND IT"));
+        col.addView(title("LOCATIONS"));
         places(col, m, in);
         return scroll;
     }
