@@ -68,7 +68,7 @@ public final class AtlasScreen {
 
         /** As the guide names a map: "Route 21 · North", or "Cave · part 2". */
         String title() { return name + (roomLabel != null ? " · " + roomLabel : part > 0 ? (name.equals("Day Care Fields") ? " · Section " : " · Part ") + part : ""); }
-        String subtitle() { return roomLabel != null ? roomLabel : world == null ? "Area map" : "Region map"; }
+        String subtitle() { return roomLabel != null ? null : world == null ? "Area map" : "Region map"; } // a room's label is in its title already
     }
 
     final Base a;
