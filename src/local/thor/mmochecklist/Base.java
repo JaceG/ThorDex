@@ -34,6 +34,15 @@ import java.util.List;
 abstract class Base extends Activity {
     static final String GAME = "eu.pokemmo.client";
 
+    /**
+     * Every search box: no autocorrect and no capitals, so a place or Pokémon name ("Eterna", "Farfetch'd") arrives as
+     * typed. NO_SUGGESTIONS alone didn't stop Gboard on the Thor turning "Eterna" into "Eternal" (2026-12-09).
+     */
+    static final int SEARCH_INPUT = android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_FILTER
+            | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+    /** A character's name: capitals kept, no autocorrect (as a person's name, Gboard still corrected it). */
+    static final int NAME_INPUT = SEARCH_INPUT | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS;
+
     static SharedPreferences prefs;
     static SQLiteDatabase guide, save;
     static Dex dex;

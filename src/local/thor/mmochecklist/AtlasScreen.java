@@ -3,7 +3,6 @@ package local.thor.mmochecklist;
 import android.app.AlertDialog;
 import android.graphics.BitmapFactory;
 import android.text.Editable;
-import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
@@ -154,7 +153,7 @@ public final class AtlasScreen {
         search = new EditText(a);
         search.setHint("Search the Atlas"); // maps, items and, in a guide, trainers: short, as the bar is narrow
         search.setSingleLine();
-        search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        search.setInputType(Base.SEARCH_INPUT);
         // landscape keyboards otherwise go full-screen and hide the app
         search.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
         search.addTextChangedListener(new TextWatcher() {
