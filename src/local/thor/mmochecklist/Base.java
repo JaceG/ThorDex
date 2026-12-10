@@ -69,7 +69,32 @@ abstract class Base extends Activity {
     /** Keep the controller on the game: Option "Keep controls on the game", on unless turned off. */
     static boolean keepPad() { return prefs.getBoolean("keepPad", true); }
 
-    @Override protected void onResume() { super.onResume(); setTakesPad(!keepPad()); Saves.watch(); }
+    /**
+     * Keep the controller on the game: ThorDex's windows refuse key focus, so a tap on them leaves it on the game. But a
+     * window that Android has just focused (a launch, a search box) must keep taking keys until it loses focus to the
+     * game, or Android keeps its screen "focused" with nothing to send keys to, and a controller button then raises
+     * "ThorDex isn't responding" (seen on the Thor, 2026-12-09). So: focusable on resume and while typing, and not
+     * focusable from the moment focus goes elsewhere; a window that never got focus becomes not focusable soon after.
+     */
+    @Override protected void onResume() {
+        super.onResume();
+        setTakesPad(true);
+        if (keepPad()) getWindow().getDecorView().postDelayed(() -> { if (!hasWindowFocus() && keepPad()) setTakesPad(false); }, 1000);
+        Saves.watch();
+    }
+
+    @Override public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (!has && keepPad()) setTakesPad(false); // the game (or anything else) has the keys now: taps here won't take them
+    }
+
+    /** While ThorDex holds key focus with the controller kept for the game, its buttons and D-pad do nothing here. */
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        int k = e.getKeyCode();
+        boolean pad = android.view.KeyEvent.isGamepadButton(k) || (k >= android.view.KeyEvent.KEYCODE_DPAD_UP && k <= android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+        if (pad && keepPad() && !(getCurrentFocus() instanceof android.widget.EditText)) return true;
+        return super.dispatchKeyEvent(e);
+    }
 
     @Override
     protected void onActivityResult(int request, int result, android.content.Intent data) {
@@ -89,7 +114,7 @@ abstract class Base extends Activity {
             boolean text = textAt(getWindow().getDecorView(), (int) e.getRawX(), (int) e.getRawY());
             if (!text) ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
                     .hideSoftInputFromWindow(getWindow().getDecorView().getWindowToken(), 0);
-            setTakesPad(text);
+            if (text) setTakesPad(true); // giving it up waits for the focus to go: see onResume
         }
         return super.dispatchTouchEvent(e);
     }

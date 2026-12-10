@@ -72,10 +72,10 @@ final class OptionsScreen {
                 + " is open. Pick the emulator, not a launcher: the game runs inside the emulator.", pkg == null ? "Choose" : "Change", false, this::pickApp));
 
         body.addView(title("CONTROLLER"));
-        body.addView(row("Keep controls on the game", "Tapping ThorDex leaves the controller on your game. A search box still takes it "
-                + "while you type: tap the game once to get it back.", Base.keepPad() ? "On" : "Off", false, () -> {
+        body.addView(row("Keep controls on the game", "Tapping ThorDex leaves the controller on your game. Right after ThorDex opens, or while you "
+                + "type in a search box, ThorDex has it, and its buttons do nothing: tap the game once to get it back.", Base.keepPad() ? "On" : "Off", false, () -> {
             Base.prefs.edit().putBoolean("keepPad", !Base.keepPad()).apply();
-            for (Base w : new Base[]{Base.main, Base.top}) if (w != null) w.setTakesPad(!Base.keepPad());
+            for (Base w : new Base[]{Base.main, Base.top}) if (w != null) w.setTakesPad(!Base.keepPad() || w.hasWindowFocus()); // a focused window lets go when focus does
             refresh();
         }));
 
