@@ -77,7 +77,8 @@ GUIDE = {
     "bills-secret-garden-dx": {"rev": 1}, "classic": {"rev": 1}, "crestfall": {"rev": 2},  # Crestfall rev 2: item balls, hidden items
     "crystal-inheritance": {"rev": 1},  # rev 1: trainer portraits in its Atlas, wild held items (with_gaps)
     "elysium": {"rev": 1},  # rev 1: items, tutor moves, held items and move effects from its ROMs (with_gaps)
-    "ceruleum": {"rev": 1},  # rev 1: its 29 Pokémon missing from ROMDocs' Pokédex, move descriptions, held items (with_gaps)
+    "ceruleum": {"rev": 2},  # rev 1: its 29 Pokémon missing from ROMDocs' Pokédex, move descriptions, held items (with_gaps)
+    # rev 2: pokeemerald-expansion's item balls on the Atlas
     "lazarus": {"rev": 1},  # rev 1: its rooms' own maps, drawn from the ROM (tools/import_romgaps.py: add_maps)
     # the contest is held in the National Park, which has no map of its own for it here: the park shows both
     # Mystic Crystal's towers and dungeons have no drawn insides, only a pin on their town's map (Jace, 2026-12-02: put
