@@ -193,6 +193,8 @@ public class SelfCheck {
         check(f3.saveBlock(sb, 0) == 2, "SaveBlock1: a map reference the Atlas leaves out neither counts nor fails");
         sb[28] = 3; sb[29] = 1; sb[32] = 12;                   // 3.1 is 10 steps wide: x 12 is off it
         check(f3.saveBlock(sb, 0) == 0, "SaveBlock1: a map reference with its spot off its map fails");
+        sb[28] = 1; sb[29] = 1; sb[32] = 4;                    // Emerald Rogue: every reference at its hub, 1.1
+        check(f3.saveBlock(sb, 0) == 1, "SaveBlock1: your map and spot alone score 1 (what a guide's own pointer needs)");
         java.util.Map<String, int[]> gen1 = new java.util.HashMap<>();
         gen1.put("12", new int[]{10, 18});
         Follow f1 = new Follow(gen1, 0, 0, null);

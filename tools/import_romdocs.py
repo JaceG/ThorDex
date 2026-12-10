@@ -47,6 +47,11 @@ FOLLOW_AT = {
     "polished-crystal": 0xDCAC, "crystal-legacy": 0xDCC0, "prism": 0xDCB5, "orange": 0xDBA2, "lavender": 0xDCA3,
     "crystal-clear": 0xDA3A, "mystic-crystal": 0xDC83, "silver-mirror": 0xDCCF, "crystal-inheritance": 0xDCA2,
     "yellow-legacy": 0xD3AB, "static-yellow": 0xD35D, "yellow-rediscovered": 0xD371,
+    # Game Boy Advance: gSaveBlock1Ptr, where Follow's search would miss it. Emerald Rogue's run points SaveBlock1's
+    # other map references at its hub, which its Atlas leaves out. Its SetSaveBlocksPointers' literal pool (0x13E0E8)
+    # holds gSaveBlock2Ptr, gSaveBlock1Ptr, gPokemonStoragePtr at 0x3003618, 0x3003614, 0x300361C, as Emerald's
+    # (0x76C0C) holds 0x3005D90, 0x3005D8C, 0x3005D94
+    "emerald-rogue": 0x03003614,
 }
 # The item finder: where a Game Boy game keeps the flags its hidden items set (wEventFlags on Crystal's engine,
 # wObtainedHiddenItemsFlags on Yellow's), from the .sym files above, Orange's own comments (byte $D952) and, for the

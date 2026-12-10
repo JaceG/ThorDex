@@ -22,7 +22,7 @@ import java.util.Map;
  * - Game Boy Advance: SaveBlock1 starts with your spot (x, y) and your map (group, number), then four more map
  *   references (where Continue, a warp, the last Pokémon Center and Escape Rope lead). FireRed and Emerald keep a
  *   pointer to it at a fixed address, Ruby keeps it at one; a hack compiled anew moves the pointer, so IWRAM is searched
- *   for a pointer to a block that passes the same check.
+ *   for a pointer to a block that passes the same check. A guide can name the pointer (pack.json "followAt").
  * - Game Boy Color (pokecrystal's engine): map group, map number, y, x in a row in WRAM. Game Boy (pokered's): map,
  *   then y and x three and four bytes on. The guide's own address (pack.json "followAt") or else Crystal's and Yellow's
  *   is taken once it moves a step as you walk; with neither, any place that fits and walks five spots a step at a time.
@@ -60,7 +60,7 @@ public final class Follow implements Runnable {
     int misses, lastState;
     String last;
 
-    final int at; // the guide's own address for a Game Boy game (Game.followAt), 0 if it has none
+    final int at; // the guide's own address (Game.followAt): a Game Boy game's map byte, a GBA game's SaveBlock1 pointer; 0 if none
     final int flagsAt; // the item finder: SaveBlock1's flags' offset (GBA), or the flags' address (GB); 0 for none
     volatile boolean wantFlags; // read them only while the item finder is on
     int polls;
@@ -110,6 +110,13 @@ public final class Follow implements Runnable {
     // ---------- Game Boy Advance ----------
 
     int gba() {
+        if (pointer == 0 && block == 0 && at != 0) {
+            // the guide's own pointer (Emerald Rogue's): a run points every other map reference at its hub, which the
+            // Atlas leaves out, so your map and spot alone must fit
+            int sb = u32(read(at, 4), 0);
+            if (!ewram(sb) || saveBlock(read(sb, 44), 0) < 1) return LOOKING;
+            pointer = at;
+        }
         if (pointer == 0 && block == 0) {
             for (int p : GBA_POINTERS) {
                 int sb = u32(read(p, 4), 0);

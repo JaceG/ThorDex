@@ -31,7 +31,7 @@ final class Game {
      *  the first at the pack's root; and what Options calls them. */
     List<String[]> versions = new ArrayList<>();
     String versionsTitle = "Game version";
-    int followAt; // Follow: where this Game Boy game keeps the map you're on (pack.json "followAt"); 0 if not given
+    int followAt; // Follow: where this game keeps the map you're on, or (GBA) its SaveBlock1 pointer (pack.json "followAt"); 0 if not given
     /** The guide's note on when each time of day is: "Morning 6:00 AM – 9:59 AM · Day …", or "". */
     String dayparts = "";
 
