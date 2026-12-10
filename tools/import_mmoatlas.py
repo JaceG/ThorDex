@@ -44,6 +44,9 @@ def part(name):
     ad["trainers"], ad["portraits"] = [], []
     for m in ad["maps"]:  # the games' fixed Pokémon (Snorlax, the legendaries) aren't PokeMMO's either
         m["pins"] = [p for p in m["pins"] if p[0] not in ("trainer", "pokemon")]
+        # nor is a door outside its map one a player walks through (Emerald's ferry door at Slateport's Harbor, the
+        # Battle Dome's leftovers): it couldn't be tapped there
+        m["pins"] = [p for p in m["pins"] if 0 <= p[1] < m["w"] and 0 <= p[2] < m["h"]]
     return (ad, c["ATLASIMGS"]), c["ITEMS"]
 
 
@@ -100,6 +103,10 @@ def main():
             p.pop("f", None)
     # which region guide holds each map's picture: [first map id, guide id], by ROM (Sevii's maps are FireRed's: Kanto's)
     out["packs"] = sorted([s, "mmo-" + r.lower()] for r, s in first.items())
+    inside = lambda m, x, y: 0 <= x < m["w"] and 0 <= y < m["h"]
+    stray = [(m["id"], p["t"]) for m in out["maps"] for p in m["pins"] if not inside(m, p["x"], p["y"])
+             or p["k"] == "warp" and len(p["to"]) == 3 and not inside(out["maps"][p["to"][0]], *p["to"][1:])]
+    assert not stray, stray  # no pin outside its picture, no door landing outside the map it leads to
     json.dump(out, open(path, "w"), ensure_ascii=False)
     print(f"{len(out['maps'])} maps, {len(imgs)} pictures; {len(matched)} of {len(names)} places named as a PokeMMO Hub place")
     print("not matched:", ", ".join(n for n in names if n not in matched))
