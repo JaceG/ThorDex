@@ -586,6 +586,12 @@ public final class AtlasScreen {
         return id == null || !Base.game.builtIn() ? null : Regions.byId(a, id);
     }
 
+    /** PokeMMO: the region a map is in, by its game ("mmo-hoenn" -> "Hoenn"; Sevii's maps are FireRed's: Kanto); null for a guide. */
+    String regionName(AMap m) {
+        String b = blockOf(packs, m.id);
+        return b == null ? null : Character.toUpperCase(b.charAt(4)) + b.substring(5);
+    }
+
     /** PokeMMO: the game a map id comes from, by atlas.json "packs" ({first id, guide id}, by id); null without them. */
     public static String blockOf(List<Object[]> packs, int id) {
         String b = null;
@@ -708,16 +714,24 @@ public final class AtlasScreen {
         List<Object[]> hits = new ArrayList<>();
         for (AMap m : sorted) for (Pin p : m.pins) if (matches(pinText(p), q)) hits.add(new Object[]{m, p});
         title("Search results", areas.size() + " maps · " + hits.size() + " markers");
+        // PokeMMO: a name found in more than one region ("Victory Road · 1F") says which region each row is from
+        Map<String, java.util.Set<String>> regionsOf = new java.util.HashMap<>();
+        for (AMap m : areas) regionsOf.computeIfAbsent(m.title(), k -> new java.util.HashSet<>()).add(String.valueOf(blockOf(packs, m.id)));
+        for (Object[] h : hits) regionsOf.computeIfAbsent(((Pin) h[1]).t, k -> new java.util.HashSet<>()).add(String.valueOf(blockOf(packs, ((AMap) h[0]).id)));
         if (!areas.isEmpty()) {
             heading("Maps");
-            for (AMap m : areas) row(m.title(), m.subtitle(), "›", () -> { remember(); openMap(m, null); });
+            for (AMap m : areas) {
+                String r = regionsOf.get(m.title()).size() > 1 ? regionName(m) : null, sub = m.subtitle();
+                row(m.title(), r == null ? sub : sub == null ? r : r + " · " + sub, "›", () -> { remember(); openMap(m, null); });
+            }
         }
         if (!hits.isEmpty()) {
             heading("Markers");
             for (Object[] h : hits) {
                 AMap m = (AMap) h[0];
                 Pin p = (Pin) h[1];
-                row(p.t, m.title() + " · " + (p.contents != null ? joined(p.contents) : layerName(p.k)), glyph(p.k), () -> goPin(m, p));
+                String r = regionsOf.get(p.t).size() > 1 ? regionName(m) : null;
+                row(p.t, (r == null ? "" : r + " · ") + m.title() + " · " + (p.contents != null ? joined(p.contents) : layerName(p.k)), glyph(p.k), () -> goPin(m, p));
             }
         }
         if (areas.isEmpty() && hits.isEmpty()) panel.addView(GuideEntry.dimmed(a.label("No matching maps or markers.", 14, false, 8)));
