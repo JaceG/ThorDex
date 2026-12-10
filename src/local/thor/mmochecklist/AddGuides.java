@@ -143,6 +143,10 @@ final class AddGuides {
 
     void show(List<Packs.Pack> packs) {
         List<Game> installed = Game.installed(a.getFilesDir());
+        List<String> order = new ArrayList<>(); // PokeMMO's regions in the app's order (Kanto first), not by name
+        for (Regions.Region r : Regions.all(a)) order.add(r.id);
+        packs = new ArrayList<>(packs);
+        packs.sort(java.util.Comparator.comparingInt(p -> p.region ? order.indexOf(p.id) : Integer.MAX_VALUE)); // stable: games keep the feed's order
         for (Packs.Pack p : packs) {
             if (p.region && Regions.byId(a, p.id) == null) continue; // a region this version has no data for
             int have = p.region ? Regions.installed(a, p.id) : 0;

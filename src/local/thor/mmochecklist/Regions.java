@@ -120,7 +120,7 @@ final class Regions {
             get = a.button("");
             a.toggle(get, true);
             get.setOnClickListener(v -> { if (region != null) download(a, region); });
-            root.addView(get);
+            root.addView(get, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             at.topMargin = a.dp(12);
             root.addView(note, at);

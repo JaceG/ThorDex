@@ -49,7 +49,7 @@ final class OptionsScreen {
             body.addView(row(g.name, g.builtIn() ? "Built in" : g.platform.isEmpty() ? "Guide" : g.platform.toUpperCase(java.util.Locale.US), on ? "on now" : null,
                     on, () -> { if (!on) a.switchGame(g); }));
         }
-        body.addView(row("Add a guide", "Download guides for more games", null, false, () -> new AddGuides(a, false)));
+        body.addView(row("Add a guide", "Download PokeMMO's maps, or guides for more games", null, false, () -> new AddGuides(a, false)));
         if (Game.installed(a.getFilesDir()).size() > 1 || !downloadedMaps().isEmpty())
             body.addView(row("Remove a guide", "Delete a downloaded guide or region's maps to free space", null, false, this::pickRemove));
 
@@ -183,7 +183,7 @@ final class OptionsScreen {
         List<Game> packs = Game.installed(a.getFilesDir());
         packs.remove(0); // the built-in game
         String[] names = new String[maps.size() + packs.size()];
-        for (int i = 0; i < maps.size(); i++) names[i] = "PokeMMO maps: " + Regions.label(maps.get(i));
+        for (int i = 0; i < maps.size(); i++) names[i] = "PokeMMO maps: " + maps.get(i).name + " (" + Packs.size(maps.get(i).size) + ")";
         for (int i = 0; i < packs.size(); i++) names[maps.size() + i] = packs.get(i).name;
         new AlertDialog.Builder(a)
                 .setTitle("Remove a guide")
