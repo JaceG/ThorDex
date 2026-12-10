@@ -32,7 +32,7 @@ HACKS = {
     "valiant": {"slug": "valiant", "name": "Pokémon Valiant", "sha1": "4153c9741076810b8e2ff9673bd18b1580c747fe",
                 "credit": "Pokédex, encounters, items, maps and sprites read from the Pokémon Valiant ROM (by Shahar), "
                           "using pokeemerald-expansion 1.16's source for its formats.",
-                "date": "2026-12-04", "region": "Lavan", "sections": (210, 0x10000)},
+                "date": "2026-12-04", "region": "Lavan", "sections": (210, 0x10000), "rev": 1},  # rev 1: item balls, hidden items
     "heartandsoul": {"slug": "heart-and-soul", "name": "Pokémon Heart & Soul", "sha1": "79ee6df0869c1773c8c6a5f764afc1f8d833d8bb",
                      "credit": "Pokédex, encounters, items, maps and sprites read from the Pokémon Heart & Soul ROM (by "
                                "lildill01 and the PokemonHnS team), using pokeemerald-expansion 1.15's source for its formats.",
