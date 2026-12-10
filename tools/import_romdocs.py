@@ -400,6 +400,20 @@ def import_atlas(html, dest, DATA, ITEMS, const=None, shown=None):
                 keep["crop"] = m["crop"]  # the picture starts this far into the map (a ROMDocs page's Saffron City)
         keep.update({"wild": wild, "pins": pins, "items": items, "inWild": area is not None})
         out.append(keep)
+    if platform(os.path.basename(dest)) in ("gb", "gbc"):
+        # the Game Boy games' map names drop the possessive's apostrophe ("Loreleis Room"): put it back in map names,
+        # room labels and door titles; a name the guide's wild areas use stays, as the Wild tab links it by name
+        wild_names = {m["name"] for m in out if m["inWild"] or m.get("areas")}
+        renamed = set()
+        for m in out:
+            for k in ("name", "roomLabel"):
+                if m.get(k) and (k != "name" or m[k] not in wild_names) and possessive(m[k]) != m[k]:
+                    renamed.add(m["id"])
+                    m[k] = possessive(m[k])
+            for p in m["pins"]:
+                if p["k"] == "warp":
+                    p["t"] = possessive(p["t"])
+        print(f"  {len(renamed)} maps renamed with a possessive")
     flags_at = ad.get("flagsAt") or FLAGS_AT.get(os.path.basename(dest))  # the item finder: where the game keeps its flags
     json.dump({"maps": out, "trainers": ad.get("trainers") or [], "other": ad.get("other") or [],
                **({"flagsAt": flags_at} if flags_at else {}),
@@ -407,6 +421,23 @@ def import_atlas(html, dest, DATA, ITEMS, const=None, shown=None):
                + sorted({m["region"] for m in out if m.get("region") and m["region"] not in ("Johto", "Kanto", "Sevii", "Hoenn")})},
               open(os.path.join(dest, "atlas", "atlas.json"), "w"), ensure_ascii=False)
     return True
+
+
+def possessive(name):
+    """'Loreleis Room' -> "Lorelei's Room", 'Mr Brineys House' -> "Mr. Briney's House"; plurals stay ('Low Tide Stairs
+    Room'). As tools/import_mmoatlas.py's, with é (Mr Pokémons House)."""
+    name = re.sub(r"\bMr ", "Mr. ", name)
+    name = re.sub(r"\b(Bill|Player)s (?=[A-Z])", r"\1's ", name)  # before another word too: "Bills Older Sisters House"
+    return re.sub(r"\b([A-Z][a-zé]+)s (Room|House)\b", lambda g: g[0] if g[1] in ("Stair", "Event") or g[1].endswith("s")
+                  else f"{g[1]}s' {g[2]}" if g[1] == "Sibling" else f"{g[1]}'s {g[2]}", name)  # (not "Glass House", "Boss Room")
+
+
+assert possessive("Glass House") == "Glass House" and possessive("Boss Room") == "Boss Room"
+assert possessive("Bills Older Sisters House") == "Bill's Older Sister's House" and possessive("Players House 1F") == "Player's House 1F"
+assert possessive("Day Of Week Siblings House") == "Day Of Week Siblings' House"
+assert possessive("Loreleis Room") == "Lorelei's Room" and possessive("Mr Brineys House") == "Mr. Briney's House"
+assert possessive("Low Tide Stairs Room") == "Low Tide Stairs Room" and possessive("Mr Pokémons House") == "Mr. Pokémon's House"
+assert possessive("Indigo Plateau · Lances Room") == "Indigo Plateau · Lance's Room" and possessive("Bills House") == "Bill's House"
 
 
 def event_flags(src):
