@@ -175,6 +175,12 @@ abstract class Base extends Activity {
         w.addFlags(android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);
     }
 
+    /** A window closed or rebuilt (a guide opened after a download) closes its dialogs first, or Android logs them as leaked. */
+    @Override protected void onDestroy() {
+        for (android.app.Dialog d : new ArrayList<>(dialogs)) if (d.isShowing()) d.dismiss();
+        super.onDestroy();
+    }
+
     boolean openDialog() {
         dialogs.removeIf(d -> !d.isShowing());
         return !dialogs.isEmpty();
