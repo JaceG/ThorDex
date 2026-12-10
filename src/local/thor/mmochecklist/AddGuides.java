@@ -155,8 +155,7 @@ final class AddGuides {
         List<String> order = new ArrayList<>(); // PokeMMO's regions in the app's order (Kanto first), not by name
         for (Regions.Region r : Regions.all(a)) order.add(r.id);
         packs = new ArrayList<>(packs);
-        packs.sort(java.util.Comparator.<Packs.Pack>comparingInt(p -> p.region ? order.indexOf(p.id) : Integer.MAX_VALUE)
-                .thenComparing(p -> p.region ? "" : p.name.toLowerCase(java.util.Locale.ROOT))); // games by name, as the feed lists them: a paused one in its usual place
+        packs.sort(java.util.Comparator.comparingInt(p -> p.region ? order.indexOf(p.id) : Integer.MAX_VALUE)); // stable: games keep the feed's order
         for (Packs.Pack p : packs) {
             if (p.region && Regions.byId(a, p.id) == null) continue; // a region this version has no data for
             if (!updateNow.isEmpty() && !updateNow.contains(p.id)) continue; // opened to get these: only they are listed

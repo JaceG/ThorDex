@@ -3,9 +3,9 @@
 
 <pack-dir> holds pack.json ({"id", "name", "platform", "version"}), dex.db and the images (sprites/, maps/). A
 PokeMMO region's pictures (regions/<id>, from tools/split_regions.py) have "for": "mmo" and no dex.db; they are
-listed under "regions", which app versions before 1.2.3 don't read. A guide in tools/paused_guides.json ({id: why}) is
-listed under "paused" with its "why": 1.2.3 and later grey it out but still update installed copies, and older versions
-don't offer it at all. Taking its id out of that file (and publishing) lists it under "packs" again.
+listed under "regions", which app versions before 1.2.3 don't read. A guide in tools/paused_guides.json ({id: why}) gets
+"paused": why on its entry: 1.2.3 and later grey it out unless installed (installed copies still update); older
+versions don't read the key, so for them it's an ordinary guide. Taking its id out of that file and publishing unpauses it.
 Writes <out-dir>/<id>-<version>.zip and adds or replaces that pack's entry in <out-dir>/packs.json, with a url
 relative to packs.json, so the zips and packs.json are uploaded together. Safe to run again after a data update:
 bump "version" in pack.json so installed copies are offered the update.
@@ -37,9 +37,8 @@ def main(pack_dir, out_dir):
     meta = json.load(open(os.path.join(pack_dir, "pack.json")))
     pid, version = meta["id"], int(meta["version"])
     assert re.fullmatch(r"[a-z0-9-]+", pid) and pid != "mmo", f"bad pack id {pid!r}"
-    paused = json.load(open(PAUSED))
-    key = "regions" if meta.get("for") else "paused" if pid in paused else "packs"
-    if key != "regions":
+    key = "regions" if meta.get("for") else "packs"
+    if key == "packs":
         db = os.path.join(pack_dir, "dex.db")
         tables = {r[0] for r in sqlite3.connect(db).execute("SELECT name FROM sqlite_master WHERE type='table'")}
         missing = {"pokemon", "location", "map", "area", "marker", "switch"} - tables  # what the app reads, even when empty
@@ -55,16 +54,13 @@ def main(pack_dir, out_dir):
     manifest = json.load(open(manifest_path)) if os.path.exists(manifest_path) else {"packs": []}
     entry = {"id": pid, "name": meta["name"], "platform": meta.get("platform", ""), "version": version,
              "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "url": name}
-    if key == "paused":
-        entry["why"] = paused[pid]
-    for k in ("packs", "paused", "regions"):  # off whichever list it was on before (paused, or back)
-        if k in manifest:
-            manifest[k] = [p for p in manifest[k] if p["id"] != pid]
-    manifest[key] = sorted(manifest.get(key, []) + [entry], key=lambda p: p["name"].lower())
-    manifest = {k: v for k, v in manifest.items() if v or k == "packs"}  # no empty "paused" list
+    paused = json.load(open(PAUSED))
+    if key == "packs" and pid in paused:
+        entry["paused"] = paused[pid]
+    manifest[key] = sorted([p for p in manifest.get(key, []) if p["id"] != pid] + [entry], key=lambda p: p["name"].lower())
     with open(manifest_path, "w") as f:
         json.dump(manifest, f, indent=1)
-    print(f"{zip_path}: {len(data) / 1e6:.1f} MB, listed in {manifest_path}" + (" (paused)" if key == "paused" else ""))
+    print(f"{zip_path}: {len(data) / 1e6:.1f} MB, listed in {manifest_path}" + (" (paused)" if "paused" in entry else ""))
 
 
 if __name__ == "__main__":

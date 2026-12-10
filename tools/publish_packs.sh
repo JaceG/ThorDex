@@ -37,14 +37,14 @@ for d in data-src/packs/*/ regions/*/; do  # regions/: PokeMMO's map pictures, o
 done
 count=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1]))['packs']))" $OUT/packs.json)
 echo "$count packs in $OUT/packs.json"
-# a paused guide (tools/paused_guides.json) is listed under "paused" only: never also under "packs", and never missing
+# paused guides (tools/paused_guides.json): each one built carries "paused", and no other guide does
 python3 -I -c '
 import json, sys
-j, want = json.load(open(sys.argv[1])), set(json.load(open(sys.argv[2])))
-packs, paused = {p["id"] for p in j["packs"]}, {p["id"] for p in j.get("paused", [])}
-assert not packs & paused, f"in both packs and paused: {sorted(packs & paused)}"
-assert paused == want & (packs | paused), f"paused lists {sorted(paused)}, tools/paused_guides.json wants {sorted(want & (packs | paused))}"
-print(f"{len(paused)} paused: {sorted(paused)}" if paused else "none paused")' $OUT/packs.json tools/paused_guides.json || { echo "nothing uploaded"; exit 1; }
+packs, want = json.load(open(sys.argv[1]))["packs"], set(json.load(open(sys.argv[2])))
+marked, built = {p["id"] for p in packs if "paused" in p}, {p["id"] for p in packs}
+assert marked == want & built, f"marked paused: {sorted(marked)}, tools/paused_guides.json wants {sorted(want & built)}"
+assert all(isinstance(p["paused"], str) and p["paused"] for p in packs if "paused" in p), "a paused guide without its message"
+print(f"{len(marked)} paused: {sorted(marked)}" if marked else "none paused")' $OUT/packs.json tools/paused_guides.json || { echo "nothing uploaded"; exit 1; }
 # the feed must keep PokeMMO's region maps: a checkout without regions/ would publish a list without them, and --delete their zips
 regions=(regions/*/pack.json(N))
 listed=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1])).get('regions', [])))" $OUT/packs.json)

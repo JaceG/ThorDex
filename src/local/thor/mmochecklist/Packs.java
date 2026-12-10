@@ -21,8 +21,8 @@ import java.util.zip.ZipInputStream;
  * "url"}]}); a url may be relative to packs.json, so the packs can move host together with it. A pack is a zip of
  * pack.json, dex.db and its images, unpacked into files/packs/<id>/. packs.json's "regions" lists PokeMMO's map pictures
  * the same way, one pack per region (see Regions), unpacked into files/regions/<id>/; versions before 1.2.3 don't read it.
- * Its "paused" lists guides that are closed to new downloads, with a "why": a copy already installed still gets its
- * updates. Versions before 1.2.3 don't read it either, so they simply don't offer those guides.
+ * A guide's "paused": "<why>" closes it to new downloads from 1.2.3 on (a copy already installed still gets its updates);
+ * versions before 1.2.3 don't read the key and offer it as usual.
  */
 public final class Packs {
     // shortcut: the manifest's home is fixed here; move it by publishing a packs.json there that points elsewhere
@@ -30,7 +30,7 @@ public final class Packs {
 
     public static final class Pack { String id, name, platform, url, sha256, paused; int version; long size; boolean region; }
 
-    /** Said for a paused guide whose entry has no "why" of its own. */
+    /** Said for a paused guide whose marker has no text of its own. */
     static final String PAUSED = "New downloads of this guide are paused for now. If you already have it, it keeps working and still gets updates.";
 
     private Packs() { }
@@ -50,21 +50,16 @@ public final class Packs {
             p.region = true;
             if (p.id.matches("mmo-[a-z0-9-]+")) out.add(p);
         }
-        for (int i = 0; i < a.length(); i++) {
-            Pack p = parse(feed, a.getJSONObject(i));
-            if (p.id.matches("[a-z0-9-]+") && !p.id.equals(Game.BUILT_IN)) out.add(p);
-        }
-        JSONArray paused = all.optJSONArray("paused");
         List<String> ids = new ArrayList<>();
-        for (int i = 0; paused != null && i < paused.length(); i++) {
-            JSONObject j = paused.getJSONObject(i);
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject j = a.getJSONObject(i);
             Pack p = parse(feed, j);
-            boolean listed = false; // also in "packs" (publish_packs.sh refuses that): downloadable wins
-            for (Pack q : out) listed |= q.id.equals(p.id);
-            if (listed || !p.id.matches("[a-z0-9-]+") || p.id.equals(Game.BUILT_IN)) continue;
-            p.paused = j.optString("why", "").isEmpty() ? PAUSED : j.getString("why");
+            if (!p.id.matches("[a-z0-9-]+") || p.id.equals(Game.BUILT_IN)) continue;
+            if (j.has("paused")) {
+                p.paused = j.optString("paused", "").isEmpty() ? PAUSED : j.getString("paused");
+                ids.add(p.id);
+            }
             out.add(p);
-            ids.add(p.id);
         }
         Base.prefs.edit().putString("pausedIds", String.join(",", ids)).apply(); // for Remove a guide's warning, offline too
         return out;
