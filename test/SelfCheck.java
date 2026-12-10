@@ -291,6 +291,10 @@ public class SelfCheck {
         List<Object[]> packs = Arrays.asList(new Object[]{0, "mmo-kanto"}, new Object[]{392, "mmo-hoenn"});
         check("mmo-kanto".equals(AtlasScreen.blockOf(packs, 2)) && "mmo-hoenn".equals(AtlasScreen.blockOf(packs, 392)), "a map's game by its id");
         check(AtlasScreen.blockOf(new java.util.ArrayList<>(), 5) == null, "a guide without packs lists all its other areas");
+        // the Atlas search: texts normalized once, every word must be in one text; a section lists at most 50 rows
+        String pokeTxt = AtlasScreen.norm("Pokémon League · Part 2");
+        check(AtlasScreen.hasAll(pokeTxt, AtlasScreen.norm("pokemon  part").split("\\s+")) && !AtlasScreen.hasAll(pokeTxt, new String[]{"league", "3"}), "search words, accents ignored");
+        check(AtlasScreen.shownOf(1783).equals("50 of 1,783 shown. Type more to narrow it down."), "a capped search says how many it found");
 
         // the maps offer after an update, launch by launch (MainActivity: updated = an earlier version ran here)
         check(Regions.afterUpdate(false, false, true, true, false) == Regions.SPENT, "a new install's first launch spends the offer");

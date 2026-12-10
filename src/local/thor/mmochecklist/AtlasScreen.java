@@ -46,11 +46,13 @@ public final class AtlasScreen {
     static final class Pin {
         String k, t, d; int x, y, trainer = -1; int[] to; String[][] contents;
         boolean hidden; int flag = -1; // the item finder: a hidden item, and its flag in the game (set once picked up)
+        String found; // what the search looks in, normalized once
     }
 
     static final class AMap {
         int id, w, h, im, part;
         String name, region, roomLabel;
+        String[] found; // what the search looks in, normalized once: its title, then each wild Pokémon row
         String place; // PokeMMO: the Hub's own key for the map's place ("Kanto|route 1"): its name alone is ambiguous
         String rom; // the map's number in the game ("group.number", or "number" on Game Boy), for Follow; null if unknown
         int romPart; // a game in several ROMs (Elysium): which one, from 0; its maps' numbers repeat between ROMs
@@ -127,7 +129,8 @@ public final class AtlasScreen {
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int i, int j, int k) { }
             public void onTextChanged(CharSequence s, int i, int j, int k) { }
-            public void afterTextChanged(Editable s) { renderPanel(); }
+            // a moment after the last key, so typing a word searches once; a newer key drops the waiting search
+            public void afterTextChanged(Editable s) { search.removeCallbacks(searchSoon); search.postDelayed(searchSoon, 200); }
         });
         bar.addView(search, new LinearLayout.LayoutParams(0, WRAP, 1));
         clear = a.button("×");
@@ -250,6 +253,41 @@ public final class AtlasScreen {
         if (!Base.game.builtIn()) // PokeMMO doesn't run in RetroArch: no Follow, whatever its maps carry
             for (AMap m : maps) if (m.rom != null) byRom.computeIfAbsent(m.rom, k -> new ArrayList<>()).add(m);
         sorted.sort((x, y) -> { int c = compareNatural(x.name, y.name); return c != 0 ? c : Integer.compare(x.id, y.id); });
+        warmSearch();
+    }
+
+    /**
+     * The search's texts, normalized on a worker as the Atlas opens (about 0.3 s for PokeMMO's, measured on the Thor), so
+     * the first letter typed doesn't wait for them. They're put in place on the UI thread; a search typed sooner makes its own.
+     */
+    void warmSearch() {
+        List<AMap> ms = new ArrayList<>(maps);
+        new Thread(() -> {
+            String[][] texts = new String[ms.size()][], pinTexts = new String[ms.size()][];
+            for (int i = 0; i < ms.size(); i++) {
+                texts[i] = searchTexts(ms.get(i));
+                pinTexts[i] = new String[ms.get(i).pins.size()];
+                for (int k = 0; k < pinTexts[i].length; k++) pinTexts[i][k] = norm(pinText(ms.get(i).pins.get(k)));
+            }
+            a.runOnUiThread(() -> {
+                for (int i = 0; i < ms.size(); i++) {
+                    AMap m = ms.get(i);
+                    if (m.found == null) m.found = texts[i];
+                    for (int k = 0; k < pinTexts[i].length; k++) if (m.pins.get(k).found == null) m.pins.get(k).found = pinTexts[i][k];
+                }
+            });
+        }, "Atlas search").start();
+    }
+
+    /** What the search looks in for a map, normalized: its title, then each wild Pokémon row. */
+    static String[] searchTexts(AMap m) {
+        List<String> f = new ArrayList<>();
+        f.add(norm(m.title()));
+        for (Object[] w : m.wild) {
+            JSONArray rows = (JSONArray) w[1];
+            for (int i = 0; i < rows.length(); i++) f.add(norm(rows.optJSONArray(i).optString(0) + " " + w[0]));
+        }
+        return f.toArray(new String[0]);
     }
 
     static AMap parse(JSONObject o) throws org.json.JSONException {
@@ -325,11 +363,13 @@ public final class AtlasScreen {
         return x.compareToIgnoreCase(y);
     }
 
-    static String norm(String s) { return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.US).trim(); }
+    public static String norm(String s) { return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.US).trim(); }
 
-    static boolean matches(String text, String q) {
-        String t = norm(text);
-        for (String w : q.split("\\s+")) if (!w.isEmpty() && !t.contains(w)) return false;
+    static boolean matches(String text, String q) { return hasAll(norm(text), q.split("\\s+")); }
+
+    /** Does an already normalized text hold every word? */
+    public static boolean hasAll(String t, String[] words) {
+        for (String w : words) if (!w.isEmpty() && !t.contains(w)) return false;
         return true;
     }
 
@@ -701,18 +741,26 @@ public final class AtlasScreen {
         }
     }
 
+    /**
+     * Rows a search lists per section. A row for every hit froze the window: one letter in PokeMMO's Atlas
+     * ("T": 1,783 maps, 6,464 markers) took 2 to 3.7 s per key on the Thor (2026-12-09).
+     */
+    static final int SHOWN = 50;
+
+    final Runnable searchSoon = this::renderPanel;
+
     void renderSearch(String q) {
+        String[] words = q.split("\\s+");
         List<AMap> areas = new ArrayList<>();
         for (AMap m : sorted) {
-            boolean hit = matches(m.title(), q);
-            for (Object[] w : m.wild) {
-                JSONArray rows = (JSONArray) w[1];
-                for (int i = 0; !hit && i < rows.length(); i++) hit = matches(rows.optJSONArray(i).optString(0) + " " + w[0], q);
-            }
-            if (hit) areas.add(m);
+            if (m.found == null) m.found = searchTexts(m); // normally ready: warmSearch
+            for (String t : m.found) if (hasAll(t, words)) { areas.add(m); break; }
         }
         List<Object[]> hits = new ArrayList<>();
-        for (AMap m : sorted) for (Pin p : m.pins) if (matches(pinText(p), q)) hits.add(new Object[]{m, p});
+        for (AMap m : sorted) for (Pin p : m.pins) {
+            if (p.found == null) p.found = norm(pinText(p));
+            if (hasAll(p.found, words)) hits.add(new Object[]{m, p});
+        }
         title("Search results", areas.size() + " maps · " + hits.size() + " markers");
         // PokeMMO: a name found in more than one region ("Victory Road · 1F") says which region each row is from
         Map<String, java.util.Set<String>> regionsOf = new java.util.HashMap<>();
@@ -720,22 +768,31 @@ public final class AtlasScreen {
         for (Object[] h : hits) regionsOf.computeIfAbsent(((Pin) h[1]).t, k -> new java.util.HashSet<>()).add(String.valueOf(blockOf(packs, ((AMap) h[0]).id)));
         if (!areas.isEmpty()) {
             heading("Maps");
-            for (AMap m : areas) {
+            for (AMap m : areas.subList(0, Math.min(SHOWN, areas.size()))) {
                 String r = regionsOf.get(m.title()).size() > 1 ? regionName(m) : null, sub = m.subtitle();
                 row(m.title(), r == null ? sub : sub == null ? r : r + " · " + sub, "›", () -> { remember(); openMap(m, null); });
             }
+            more(areas.size());
         }
         if (!hits.isEmpty()) {
             heading("Markers");
-            for (Object[] h : hits) {
+            for (Object[] h : hits.subList(0, Math.min(SHOWN, hits.size()))) {
                 AMap m = (AMap) h[0];
                 Pin p = (Pin) h[1];
                 String r = regionsOf.get(p.t).size() > 1 ? regionName(m) : null;
                 row(p.t, (r == null ? "" : r + " · ") + m.title() + " · " + (p.contents != null ? joined(p.contents) : layerName(p.k)), glyph(p.k), () -> goPin(m, p));
             }
+            more(hits.size());
         }
         if (areas.isEmpty() && hits.isEmpty()) panel.addView(GuideEntry.dimmed(a.label("No matching maps or markers.", 14, false, 8)));
     }
+
+    /** Under a section cut at SHOWN rows: how many it found. */
+    void more(int found) {
+        if (found > SHOWN) panel.addView(GuideEntry.dimmed(a.label(shownOf(found), 13, false, 4)));
+    }
+
+    public static String shownOf(int found) { return String.format(Locale.US, "%d of %,d shown. Type more to narrow it down.", SHOWN, found); }
 
     /** What a marker's search looks in: its name, what it is, a trainer's team, what is inside. */
     String pinText(Pin p) {
