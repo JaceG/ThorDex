@@ -37,10 +37,6 @@ for d in data-src/packs/*/ regions/*/; do  # regions/: PokeMMO's map pictures, o
 done
 count=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1]))['packs']))" $OUT/packs.json)
 echo "$count packs in $OUT/packs.json"
-# the feed must keep PokeMMO's region maps: a checkout without regions/ would publish a list without them, and --delete their zips
-regions=(regions/*/pack.json(N))
-listed=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1])).get('regions', [])))" $OUT/packs.json)
-(( $#regions > 0 && listed == $#regions )) || { echo "packs.json lists $listed region guides, regions/ has $#regions: nothing uploaded"; exit 1; }
 # a paused guide (tools/paused_guides.json) is listed under "paused" only: never also under "packs", and never missing
 python3 -I -c '
 import json, sys
@@ -49,6 +45,10 @@ packs, paused = {p["id"] for p in j["packs"]}, {p["id"] for p in j.get("paused",
 assert not packs & paused, f"in both packs and paused: {sorted(packs & paused)}"
 assert paused == want & (packs | paused), f"paused lists {sorted(paused)}, tools/paused_guides.json wants {sorted(want & (packs | paused))}"
 print(f"{len(paused)} paused: {sorted(paused)}" if paused else "none paused")' $OUT/packs.json tools/paused_guides.json || { echo "nothing uploaded"; exit 1; }
+# the feed must keep PokeMMO's region maps: a checkout without regions/ would publish a list without them, and --delete their zips
+regions=(regions/*/pack.json(N))
+listed=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1])).get('regions', [])))" $OUT/packs.json)
+(( $#regions > 0 && listed == $#regions )) || { echo "packs.json lists $listed region guides, regions/ has $#regions: nothing uploaded"; exit 1; }
 (( DRY )) && { echo "dry run: nothing uploaded"; exit 0; }
 
 # zips first and packs.json last, so the list never names a zip that isn't there yet; old zips go after
