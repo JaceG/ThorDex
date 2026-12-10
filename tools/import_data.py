@@ -73,8 +73,10 @@ def synergy_regions():
     return [maps for _, maps in sorted(found, key=lambda f: f[0])]
 
 
-# the site's own typos in the Map tab's place labels
-LABELS = {"Saffron CIty": "Saffron City", "GoldenRod": "Goldenrod City"}
+# the site's own typos and spellings in the Map tab's place labels, as the games write them. Only what's shown: places
+# are matched by their lowercased names, and these then match the checklist's headings ("GOLDENROD CITY")
+LABELS = {"Saffron CIty": "Saffron City", "GoldenRod": "Goldenrod City", "Vermillion City": "Vermilion City",
+          "Sunnyshore City": "Sunyshore City"}
 
 
 def import_maps(db, hub_keys):
