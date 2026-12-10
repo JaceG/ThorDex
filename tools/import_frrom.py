@@ -125,7 +125,7 @@ HACKS = {
     "odyssey": {"slug": "odyssey", "name": "Odyssey", "sha1": "8745ddbdbfadf6abaf66de4e9055923b62eb4668",
                 "credit": "Pokédex, encounters, items, maps and sprites read from the Odyssey ROM (by PacoScarso), "
                           "using the pret FireRed decompilation for its formats.",
-                "date": "2025-07-01", "rev": 0, "connected_first": True, "kanto": "Talrega", "sevii": "Talrega"},  # v4.1.1's month: the ROM shows no version
+                "date": "2025-07-01", "rev": 1, "connected_first": True, "kanto": "Talrega", "sevii": "Talrega"},  # v4.1.1's month: the ROM shows no version; rev 1: item balls
     "ghostgrey": {"slug": "ghost-grey", "name": "Ghost Grey", "sha1": "fc52390b8cb831745620e1f0e02c34ba09406d55",
                   "credit": "Pokédex, encounters, items, maps and sprites read from the Ghost Grey ROM (by JoeyZeed), "
                             "using the pret FireRed decompilation for its formats.",
