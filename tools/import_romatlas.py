@@ -240,8 +240,9 @@ def is_name(r, o):
     return is_text(r, o) and (0xA1 <= r.d[o] <= 0xAC or 0xBB <= r.d[o] <= 0xEE or r.d[o] == 0x53) and max(r.d[o:o + 24].split(b"\xff")[0] or b"\0") < 0xFA
 
 
-def find_map_groups(r):
-    """gMapGroups: the longest list of pointers to lists whose first entry is a map header (layout, events, ...)."""
+def find_map_groups(r, least=15):
+    """gMapGroups: the longest list of pointers to lists whose first entry is a map header (layout, events, ...), of at
+    least `least` groups (Emerald Rogue has 9)."""
     def layout_ok(lay):
         if lay is None or lay % 4 or not r.ok(lay, 24):
             return False
@@ -252,12 +253,12 @@ def find_map_groups(r):
         h = r.ptr(g) if g is not None and r.ok(g) else None
         return h is not None and h % 4 == 0 and r.ok(h) and layout_ok(r.ptr(h))
     best = (0, None)
-    for m in re.finditer(rb"(?:...[\x08\x09]){15,}", r.d, re.S):
-        for o in range(m.start() + (-m.start()) % 4, m.end() - 60, 4):
+    for m in re.finditer(rb"(?:...[\x08\x09]){%d,}" % least, r.d, re.S):
+        for o in range(m.start() + (-m.start()) % 4, m.end() - 60 if least >= 15 else m.end() - 4 * least + 1, 4):
             k = 0
             while group_ok(o + 4 * k):
                 k += 1
-            if k >= 15:
+            if k >= least:
                 best = max(best, (k, o))
                 break
     assert best[1] is not None, "no map groups"

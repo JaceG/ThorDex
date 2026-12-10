@@ -47,6 +47,11 @@ FOLLOW_AT = {
     "polished-crystal": 0xDCAC, "crystal-legacy": 0xDCC0, "prism": 0xDCB5, "orange": 0xDBA2, "lavender": 0xDCA3,
     "crystal-clear": 0xDA3A, "mystic-crystal": 0xDC83, "silver-mirror": 0xDCCF, "crystal-inheritance": 0xDCA2,
     "yellow-legacy": 0xD3AB, "static-yellow": 0xD35D, "yellow-rediscovered": 0xD371,
+    # Game Boy Advance: gSaveBlock1Ptr, where Follow's search would miss it. Emerald Rogue's run points SaveBlock1's
+    # other map references at its hub, which its Atlas leaves out. Its SetSaveBlocksPointers' literal pool (0x13E0E8)
+    # holds gSaveBlock2Ptr, gSaveBlock1Ptr, gPokemonStoragePtr at 0x3003618, 0x3003614, 0x300361C, as Emerald's
+    # (0x76C0C) holds 0x3005D90, 0x3005D8C, 0x3005D94
+    "emerald-rogue": 0x03003614,
 }
 # The item finder: where a Game Boy game keeps the flags its hidden items set (wEventFlags on Crystal's engine,
 # wObtainedHiddenItemsFlags on Yellow's), from the .sym files above, Orange's own comments (byte $D952) and, for the
@@ -692,7 +697,8 @@ def import_guide(slug, names, ver="", page=None):
                "versions": versions(html, slug) if alt or guide.get("modes") else [],
                "versionsTitle": guide.get("modes", {}).get("title", "Game version"),
                "dayparts": [d for d in const("DAYPARTS") or [] if d[0] in times],  # [label, hours], as the guide notes them
-               **({"followAt": FOLLOW_AT[slug]} if slug in FOLLOW_AT else {})},
+               **({"followAt": FOLLOW_AT[slug]} if slug in FOLLOW_AT else {}),
+               **({"rogueRun": const("ROGUERUN")} if const("ROGUERUN") else {})},  # Emerald Rogue's run (import_exrom.rogue_run)
               open(os.path.join(dest, "pack.json"), "w"), ensure_ascii=False, indent=1)
     print(f"{slug}: {name}, {len(DX)} Pokémon, {rows} encounter rows, {len(items)} items, tabs {tabs}, version {version}"
           + (f"; bare entries for {len(stubs)}" if stubs else "") + (f"; DROPPED, no data at all for {sorted(unknown)}" if unknown else ""))

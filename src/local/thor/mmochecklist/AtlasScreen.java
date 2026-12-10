@@ -82,6 +82,7 @@ final class AtlasScreen {
     final List<AMap> maps = new ArrayList<>();
     final List<AMap> sorted = new ArrayList<>();
     final List<int[]> other = new ArrayList<>();
+    boolean pages = true; // no overview (Emerald Rogue's maps): a region lists all of its maps
     final List<String> regions = new ArrayList<>();
     final List<Button> regionButtons = new ArrayList<>();
     JSONArray trainers = new JSONArray();
@@ -101,6 +102,7 @@ final class AtlasScreen {
     final List<Object[]> packs = new ArrayList<>(); // PokeMMO's: {first map id, region guide id}, by id (atlas.json "packs")
     Regions.Offer offer; // over the map when its region's pictures aren't downloaded
     byte[] flags; // as last read
+    RogueRun.State run; // Emerald Rogue: the run as Follow last read it (null: none, or no such guide)
     AMap youOn; int youX, youY; // where Follow last saw you
 
     AtlasScreen(Base a, Dex dex) {
@@ -241,6 +243,7 @@ final class AtlasScreen {
         }
         sorted.addAll(maps);
         for (AMap m : maps) for (Pin p : m.pins) kinds.add(p.k);
+        for (AMap m : maps) if (m.world != null) pages = false;
         if (!Base.game.builtIn()) // PokeMMO doesn't run in RetroArch: no Follow, whatever its maps carry
             for (AMap m : maps) if (m.rom != null) byRom.computeIfAbsent(m.rom, k -> new ArrayList<>()).add(m);
         sorted.sort((x, y) -> { int c = compareNatural(x.name, y.name); return c != 0 ? c : Integer.compare(x.id, y.id); });
@@ -368,7 +371,9 @@ final class AtlasScreen {
             public void at(String rom, int x, int y) { followed(rom, x, y); }
             public void state(int state) { followState(state); }
             public void flags(byte[] f) { flags = f; finderNote(); }
+            public void extra(byte[][] b) { runRead(Base.game.rogueRun.decode(b[0], b[1])); }
         });
+        if (Base.game.rogueRun != null) reader.extra = Base.game.rogueRun.blocks();
         reader.wantFlags = finder != null;
         Thread t = new Thread(reader, "Follow");
         t.setDaemon(true);
@@ -378,6 +383,36 @@ final class AtlasScreen {
     void stopReader() {
         if (reader != null) reader.stop();
         reader = null;
+        runRead(null);
+    }
+
+    /** Emerald Rogue: a new read of the run; the panel redraws only if what it shows changed. */
+    void runRead(RogueRun.State s) {
+        String was = run == null ? null : run.sig(), now = s == null ? null : s.sig();
+        run = s;
+        if (!java.util.Objects.equals(was, now) && selected != null) renderPanel();
+    }
+
+    /** "This run": the room you're in (when Follow has you on its map), its wild Pokémon, and the path ahead. */
+    void runSection(AMap m) {
+        heading("This run");
+        for (String[] w : run.wild) {
+            Dex.Mon mon = monNamed(w[1]);
+            row(w[1], w[0] + " · on this route this run", mon != null ? "›" : "", () -> { if (mon != null) a.openEntry(mon, null); });
+        }
+        if (run.wild.isEmpty()) panel.addView(GuideEntry.dimmed(a.label("No wild Pokémon in this room.", 14, false, 6)));
+        heading("Ahead on the path");
+        if (run.ahead.isEmpty()) panel.addView(GuideEntry.dimmed(a.label("Only the boss is left.", 14, false, 6)));
+        else panel.addView(GuideEntry.dimmed(a.label("Routes ahead have no wild Pokémon yet: the game picks them as you head in.", 13, false, 6)));
+        for (int i = 0; i < run.ahead.size(); i++)
+            for (RogueRun.Room r : run.ahead.get(i)) {
+                List<AMap> to = r.map == null ? null : byRom.get(r.map);
+                AMap target = to == null ? null : to.get(0);
+                String step = i == 0 ? "Next" : "Step " + (i + 1);
+                boolean same = target != null && target.title().equalsIgnoreCase(r.label); // "Catching contest"
+                row(r.label + (target != null && !same ? " · " + target.title() : ""), step + (r.note != null ? " · " + r.note : ""),
+                        target != null ? "›" : "", () -> { if (target != null) { remember(); openMap(target, null); } });
+            }
     }
 
     /** The item finder: the stick lights lead you to the hidden items on your map (needs Follow). */
@@ -428,12 +463,14 @@ final class AtlasScreen {
         if (on.size() == 1) lastPart = m.romPart; // a map only one ROM has says which ROM is running
         int[] spot = {x * 16 + 8, y * 16 + 8}; // the middle of your step, in the map picture's pixels (drawn at 1x)
         if (m.crop != null) { spot[0] -= m.crop[0]; spot[1] -= m.crop[1]; }
-        if (m != selected) openMap(m, spot);
-        map.setYou(m, spot[0], spot[1]);
-        followNote.setVisibility(View.GONE);
-        youOn = m;
+        boolean moved = m != youOn;
+        youOn = m; // before openMap: its panel shows Emerald Rogue's run only on the map you're on
         youX = spot[0];
         youY = spot[1];
+        if (m != selected) openMap(m, spot);
+        else if (moved && run != null) renderPanel();
+        map.setYou(m, spot[0], spot[1]);
+        followNote.setVisibility(View.GONE);
         finderNote();
     }
 
@@ -587,7 +624,7 @@ final class AtlasScreen {
         if (!q.isEmpty()) { renderSearch(q); return; }
         if (selected == null) {
             title(REGION_NAMES.getOrDefault(region, region == null ? "Atlas" : region), "Select a map to see its encounters");
-            for (AMap m : sorted) if (m.world != null && region != null && region.equals(m.region)) row(m.title(), m.subtitle(), "›", () -> { remember(); openMap(m, null); });
+            for (AMap m : sorted) if ((m.world != null || pages) && region != null && region.equals(m.region)) row(m.title(), m.subtitle(), "›", () -> { remember(); openMap(m, null); });
             if (!other.isEmpty()) {
                 heading("Other areas");
                 for (int[] id : other) { AMap m = maps.get(id[0]); row(m.name, "Reached by a scripted trip", "›", () -> { remember(); openMap(m, null); }); }
@@ -596,9 +633,11 @@ final class AtlasScreen {
         }
         AMap m = selected;
         title(m.title(), "Wild Pokémon encounters");
+        boolean inRun = run != null && m == youOn && run.here.equals(m.rom);
+        if (inRun) runSection(m);
         if (m.place != null) placeTiles(m); // PokeMMO: its own encounters, PokeMMO Hub's rows for the place
         else {
-            if (m.wild.isEmpty()) panel.addView(GuideEntry.dimmed(a.label("No regular wild encounters in this area.", 14, false, 6)));
+            if (m.wild.isEmpty() && !inRun) panel.addView(GuideEntry.dimmed(a.label("No regular wild encounters in this area.", 14, false, 6)));
             if (a.listsPlaceMons()) for (Object[] w : m.wild) encounterCard((String) w[0], (JSONArray) w[1]); // tiles beside, in room
             else wildTiles(m);
         }
