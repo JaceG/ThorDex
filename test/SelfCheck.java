@@ -245,6 +245,13 @@ public class SelfCheck {
         db.delete();
         check(got.equals("1,2/0"), "ticks made before a character move to the first one added (got " + got + ")");
 
+        // download errors in plain words: a dropped connection as the Thor showed it, offline, ours, and one with no text
+        check(Packs.why(new java.io.IOException("unexpected end of stream on com.android.okhttp.Address@2595a2c7", new java.io.EOFException()))
+                .equals("the connection was cut off"), "a dropped connection, not Android's raw words");
+        check(Packs.why(new java.net.UnknownHostException("dl.getthordex.com")).equals("no connection"), "offline says no connection");
+        check(Packs.why(new java.io.IOException("download answered 404")).equals("download answered 404"), "our own words stay");
+        check(Packs.why(new IllegalStateException()).equals("IllegalStateException"), "an error with no text is never empty");
+
         // the maps offer after an update, launch by launch (MainActivity: updated = an earlier version ran here)
         check(Regions.afterUpdate(false, false, true, true, false) == Regions.SPENT, "a new install's first launch spends the offer");
         check(Regions.afterUpdate(true, true, true, true, false) == Regions.NOT_NOW, "so its second launch, which looks updated, isn't offered");

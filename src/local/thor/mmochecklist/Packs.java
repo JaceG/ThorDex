@@ -103,10 +103,17 @@ public final class Packs {
         }
     }
 
-    /** What went wrong, for the person reading it: "no connection" offline, else the error's own words, else its kind. */
-    static String why(Exception e) {
-        if (e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException
-                || e instanceof java.net.NoRouteToHostException || e instanceof java.net.SocketTimeoutException) return "no connection";
+    /**
+     * What went wrong, for the person reading it: "no connection" offline, "the connection was cut off" when it dropped
+     * (Android's raw words name its internals), else the error's own words, else its kind.
+     */
+    public static String why(Exception e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.net.UnknownHostException || t instanceof java.net.ConnectException
+                    || t instanceof java.net.NoRouteToHostException || t instanceof java.net.SocketTimeoutException) return "no connection";
+            if (t instanceof java.io.EOFException || t instanceof java.net.SocketException
+                    || String.valueOf(t.getMessage()).startsWith("unexpected end of stream")) return "the connection was cut off";
+        }
         return e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
     }
 
