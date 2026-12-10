@@ -85,12 +85,22 @@ abstract class Base extends Activity {
         Saves.watch();
     }
 
-    boolean topResumed; // on the screen that has the controller, as Android last said
+    boolean topResumed, wantKeyboard; // on the screen that has the controller, as Android last said
 
     @Override public void onTopResumedActivityChanged(boolean top) {
         super.onTopResumedActivityChanged(top);
         topResumed = top;
         if (keepPad()) setTakesPad(top); // the game (or anything else) has the keys now: taps here won't take them
+    }
+
+    /** After a search box tap brought ThorDex to the front: the keyboard can only open once the window has focus. */
+    @Override public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (has && wantKeyboard) getWindow().getDecorView().post(() -> {
+            wantKeyboard = false;
+            if (getCurrentFocus() instanceof android.widget.EditText)
+                ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(getCurrentFocus(), 0);
+        });
     }
 
     /** While ThorDex holds key focus with the controller kept for the game, its buttons and D-pad do nothing here. */
@@ -124,6 +134,7 @@ abstract class Base extends Activity {
         if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && keepPad()) {
             boolean text = textAt(getWindow().getDecorView(), (int) e.getRawX(), (int) e.getRawY());
             if (!text) {
+                wantKeyboard = false;
                 ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
                         .hideSoftInputFromWindow(getWindow().getDecorView().getWindowToken(), 0);
                 if (getCurrentFocus() instanceof android.widget.EditText) { // or Android shows the keyboard again on its own
@@ -133,6 +144,12 @@ abstract class Base extends Activity {
                 }
             }
             if (text) setTakesPad(true); // giving it up waits for the focus to go: see onResume
+            // a tap on a window that couldn't take focus doesn't move Android's focused screen: bring ThorDex to the
+            // front so this one tap opens the keyboard (onWindowFocusChanged shows it)
+            if (text && !topResumed) {
+                wantKeyboard = true;
+                startActivity(new android.content.Intent(this, getClass()).addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            }
         }
         return super.dispatchTouchEvent(e);
     }
