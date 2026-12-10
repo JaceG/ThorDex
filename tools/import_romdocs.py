@@ -80,6 +80,7 @@ GUIDE = {
     "ceruleum": {"rev": 2},  # rev 1: its 29 Pokémon missing from ROMDocs' Pokédex, move descriptions, held items (with_gaps)
     # rev 2: pokeemerald-expansion's item balls on the Atlas
     "emerald-adventure": {"rev": 1},  # rev 1: its item balls on the Atlas
+    "rowe": {"rev": 1},  # rev 1: its item balls on the Atlas
     "lazarus": {"rev": 1},  # rev 1: its rooms' own maps, drawn from the ROM (tools/import_romgaps.py: add_maps)
     # the contest is held in the National Park, which has no map of its own for it here: the park shows both
     # Mystic Crystal's towers and dungeons have no drawn insides, only a pin on their town's map (Jace, 2026-12-02: put
